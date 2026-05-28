@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025 - 2026, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 # install_quark.ps1 - Quark installation and conda environment management script
@@ -19,6 +19,7 @@
 #   - verify_quark_basic_import: Verify basic Quark import works
 #   - verify_quark_import_with_kernel_build: Verify Quark imports with kernel compilation
 #   - detect_pytorch_extension_subdir: Detect PyTorch extension subdirectory
+#   - find_precompiled_setuptools_ext: Locate pre-compiled setuptools _C extension for a module
 #   - check_kernel_binaries: Verify kernel binaries exist after compilation
 #   - clean_quark_torch_extensions_cache: Clean PyTorch extensions cache
 #   - install_quark_from_current_src: Install Quark from source (editable or wheel)
@@ -63,8 +64,14 @@ function Invoke-WithVisualStudio {
         exit 1
     }
 
-    # Execute command with Visual Studio environment
-    & cmd /c "`"${VS_VCVARS_PATH}`" && ${Command}"
+    # DISTUTILS_USE_SDK=1 tells distutils/setuptools that the VC env is already
+    # set up by vcvars and must NOT be re-activated. Without it, torch's
+    # cpp_extension._check_abi raises UserWarning when it sees vcvars-set
+    # VS_INCLUDE / VCToolsInstallDir without DISTUTILS_USE_SDK -- and under
+    # ``python -m build`` (isolated PEP 517 build env) that warning escalates
+    # to a hard build_wheel failure. Set inside the cmd subshell so it's scoped
+    # to the wrapped command and never leaks to the parent PowerShell.
+    & cmd /c "`"${VS_VCVARS_PATH}`" && set DISTUTILS_USE_SDK=1 && ${Command}"
     if (${LASTEXITCODE} -ne 0) {
         Write-Error "Command failed: ${Command}"
         exit 1
@@ -475,6 +482,33 @@ print(torch.version.hip)
     return ${extensionSubdir}
 }
 
+function Find-PrecompiledSetuptoolsExt {
+    param([string]$Module)
+
+    if (-not ${env:CONDA_PREFIX}) {
+        Write-Error "CONDA_PREFIX is not set. Conda environment must be activated."
+        exit 1
+    }
+    ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
+
+    ${pythonCode} = @"
+import importlib, pathlib
+from quark.common import torch_cpp_ext
+m = importlib.import_module('${Module}')
+p = pathlib.Path(*'${Module}'.split('.'))
+r = torch_cpp_ext.find_setuptools_extension(pathlib.Path(m.__file__).parent, p)
+print(r or '')
+"@
+    ${result} = (& "${pythonCmd}" -c ${pythonCode} 2>$null) | Out-String
+    # Python exit code is intentionally ignored here (2>$null + "no result" is a
+    # legitimate fallback path); reset $LASTEXITCODE so a non-zero leak doesn't
+    # poison the downstream Check-FileExists / $LASTEXITCODE guards in
+    # Check-KernelBinaries (those guards check the *cmdlet* state, but PS
+    # functions don't reset $LASTEXITCODE on their own).
+    $global:LASTEXITCODE = 0
+    return ${result}.Trim()
+}
+
 <#
 .SYNOPSIS
     Verifies that kernel binaries exist after compilation.
@@ -513,16 +547,14 @@ function Check-KernelBinaries {
     }
 
     ${torchExtensionsDir} = "${env:LocalAppData}\torch_extensions\"
-    # Uncomment to list the contents of the torch_extensions directory
-    # Write-Host "Listing the contents of the torch_extensions directory at ${torchExtensionsDir}..."
-    # Get-ChildItem -Path ${torchExtensionsDir} -Recurse -ErrorAction SilentlyContinue | Format-Table
 
-    # PyTorch >= 2.10 produces the stable-ABI build; older torch produces the
-    # legacy ``kernel_ext``. Detect via the cache to avoid re-invoking Python
-    # right after Invoke-WithVisualStudio (env-pollution risk).
+    ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
+    ${hwEmulationSetuptoolsExt} = Find-PrecompiledSetuptoolsExt -Module "quark.torch.kernel.hw_emulation"
     ${stableAbiLib} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\quark_hw_emulation_stable_abi\quark_hw_emulation_stable_abi.lib"
     ${kernelExtLib} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\kernel_ext\kernel_ext.lib"
-    if (Test-Path ${stableAbiLib}) {
+    if (-not [string]::IsNullOrEmpty(${hwEmulationSetuptoolsExt})) {
+        Write-Host "found hw_emulation setuptools _C extension at ${hwEmulationSetuptoolsExt}"
+    } elseif (Test-Path ${stableAbiLib}) {
         Check-FileExists ${stableAbiLib}
         if (${LASTEXITCODE} -ne 0) {
             exit 1
@@ -536,45 +568,48 @@ function Check-KernelBinaries {
 
     # Probe torch version directly: importing ``quark.onnx`` has logging
     # side effects we don't want in CI step output. Mirrors ``torch_supports_stable_abi``.
-    ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
     ${supportsStableAbi} = (& "${pythonCmd}" -c "import torch; v = torch.__version__.split('+', 1)[0].split('.'); print((int(v[0]), int(v[1])) >= (2, 10))" 2>$null) | Out-String
     ${supportsStableAbi} = ${supportsStableAbi}.Trim()
     Write-Host "PyTorch supports stable-ABI custom ops: ${supportsStableAbi}"
 
     ${customOpsDllDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops"
-    Check-FileExists "${customOpsDllDir}\custom_ops.dll"
-    if (${LASTEXITCODE} -ne 0) {
-        exit 1
-    }
-
-    # GPU kernel binaries are checked only if nvidia-smi is available and succeeds
-    # Note: ROCm support on Windows is not yet enabled
-    ${nvidiaSmiCmd} = Get-Command nvidia-smi -ErrorAction SilentlyContinue
-    if (${nvidiaSmiCmd}) {
-        & nvidia-smi 2>&1 | Out-Null
-        if (${LASTEXITCODE} -eq 0) {
-            ${customOpsGpuDll} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops\custom_ops_gpu.dll"
-            Check-FileExists ${customOpsGpuDll}
-            if (${LASTEXITCODE} -ne 0) {
-                exit 1
-            }
-        }
-    }
 
     if (${supportsStableAbi} -eq "True") {
-        ${stableAbiDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\quark_custom_ops_stable_abi"
-        ${stableAbiLib} = Get-ChildItem -Path ${stableAbiDir} -Filter "quark_custom_ops_stable_abi.*" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not ${stableAbiLib}) {
-            Write-Error "NOT found stable-ABI custom ops library at ${stableAbiDir}"
-            exit 1
+        ${customOpsSetuptoolsExt} = Find-PrecompiledSetuptoolsExt -Module "quark.onnx.operators.custom_ops"
+        if (-not [string]::IsNullOrEmpty(${customOpsSetuptoolsExt})) {
+            Write-Host "found ONNX custom_ops setuptools _C extension at ${customOpsSetuptoolsExt}"
+        } else {
+            ${stableAbiDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\quark_custom_ops_stable_abi"
+            ${stableAbiLib} = Get-ChildItem -Path ${stableAbiDir} -Filter "quark_custom_ops_stable_abi.*" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not ${stableAbiLib}) {
+                Write-Error "NOT found pre-compiled setuptools _C extension nor stable-ABI custom ops library at ${stableAbiDir}"
+                exit 1
+            }
+            Write-Host "found stable-ABI custom ops library at $(${stableAbiLib}.FullName)"
         }
-        Write-Host "found stable-ABI custom ops library at $(${stableAbiLib}.FullName)"
 
         # Test-only artifact — must NOT exist after a bare ``import quark.onnx``.
         ${torchLegacyDll} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops_torch_legacy\custom_ops_torch_legacy.dll"
         if (Test-Path ${torchLegacyDll}) {
             Write-Error "UNEXPECTED custom_ops_torch_legacy.dll present after import-time build"
             exit 1
+        }
+    } else {
+        Check-FileExists "${customOpsDllDir}\custom_ops.dll"
+        if (${LASTEXITCODE} -ne 0) {
+            exit 1
+        }
+
+        ${nvidiaSmiCmd} = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+        if (${nvidiaSmiCmd}) {
+            & nvidia-smi 2>&1 | Out-Null
+            if (${LASTEXITCODE} -eq 0) {
+                ${customOpsGpuDll} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops\custom_ops_gpu.dll"
+                Check-FileExists ${customOpsGpuDll}
+                if (${LASTEXITCODE} -ne 0) {
+                    exit 1
+                }
+            }
         }
     }
 }
@@ -768,7 +803,29 @@ function Install-QuarkFromCurrentSrc {
         }
     }
 
-    # Install Quark in editable or wheel mode (both require Visual Studio for C++ compilation).
+    # Fail fast if install_torch.ps1 hasn't run yet -- setup.py reads torch
+    # from this env directly under --no-build-isolation.
+    & "${pythonCmd}" -c "import torch" 2>$null
+    if (${LASTEXITCODE} -ne 0) {
+        Write-Error "torch is not importable; install_torch.ps1 must run first"
+        exit 1
+    }
+
+    # protobuf-protoc-bin / mypy-protobuf are PEP 517 build-system requires
+    # (see pyproject.toml); --no-(build-)isolation skips pip's auto-install of
+    # those, so they must already be in the active env. Installed here (not in
+    # Set-Conda) to avoid pulling types-protobuf into the lint env, where it
+    # would shadow mypy's protobuf stubs and surface latent quark.onnx errors.
+    & "${pipCmd}" install "protobuf-protoc-bin==31.1" mypy-protobuf
+    if (${LASTEXITCODE} -ne 0) {
+        Write-Error "Failed to install protobuf-protoc-bin mypy-protobuf"
+        exit 1
+    }
+
+    # Editable or wheel install (both require Visual Studio for C++ compilation).
+    # --no-build-isolation / --no-isolation: reuse the env's torch instead of
+    # re-downloading it into pip's isolated build env (faster + ensures we test
+    # the exact torch install_torch.ps1 resolved).
     # Every command run through ``Invoke-WithVisualStudio`` is prefixed with
     # ``cd /d "${workspaceDir}"`` because ``vcvarsx86_amd64.bat`` (sourced by
     # that helper) changes the working directory to the VS install tree as a
@@ -780,7 +837,7 @@ function Install-QuarkFromCurrentSrc {
     # passes ``.`` as srcdir explicitly, so this is Windows-specific.
     if (${isEditable}) {
         Write-Host "Installing quark in editable mode from ${workspaceDir}"
-        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pipCmd}`" install -e ."
+        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pipCmd}`" install --no-build-isolation -e ."
         Invoke-WithVisualStudio -Command ${vsCommand}
         Write-Host "Quark installed in editable mode"
     } else {
@@ -788,7 +845,7 @@ function Install-QuarkFromCurrentSrc {
         # Build wheel package. ``${workspaceDir}`` is also passed as the
         # explicit positional srcdir and as an absolute outdir, so this works
         # even if the ``cd /d`` above were ever removed.
-        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pythonCmd}`" -m build `"${workspaceDir}`" --sdist --wheel --outdir `"${workspaceDir}\output_whl`""
+        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pythonCmd}`" -m build `"${workspaceDir}`" --no-isolation --sdist --wheel --outdir `"${workspaceDir}\output_whl`""
         Invoke-WithVisualStudio -Command ${vsCommand}
 
         # Find and install the built wheel

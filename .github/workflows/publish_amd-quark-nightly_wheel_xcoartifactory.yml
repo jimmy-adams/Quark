@@ -106,6 +106,12 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
     - name: Build nightly wheel for ${{ github.ref_name }} branch
       id: build_nightly_wheel
       run: |
@@ -191,3 +197,4 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_TEST_WITH_SLOW=0
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}

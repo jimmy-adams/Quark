@@ -206,6 +206,128 @@ _FAKE_LEGACY_KWARGS = dict(
 )
 
 
+# --- jit_fallback_disabled / raise_if_jit_fallback_disabled / load_or_jit_stable_abi ---
+
+
+@pytest.mark.parametrize(
+    "env_value,expected",
+    [
+        pytest.param(None, False, id="unset"),
+        pytest.param("0", False, id="zero_is_off"),
+        pytest.param("", False, id="empty_is_off"),
+        pytest.param("1", True, id="one_is_on"),
+        pytest.param("true", True, id="non_zero_string_is_on"),
+    ],
+)
+def test_jit_fallback_disabled(env_value, expected):
+    env = {} if env_value is None else {"QUARK_BUILD_DISABLE_JIT_FALLBACK": env_value}
+    with patch.dict(os.environ, env, clear=False):
+        if env_value is None:
+            os.environ.pop("QUARK_BUILD_DISABLE_JIT_FALLBACK", None)
+        assert torch_cpp_ext.jit_fallback_disabled() is expected
+
+
+def test_raise_if_jit_fallback_disabled_raises_when_set():
+    with (
+        patch.dict(os.environ, {"QUARK_BUILD_DISABLE_JIT_FALLBACK": "1"}, clear=False),
+        pytest.raises(RuntimeError, match="QUARK_BUILD_DISABLE_JIT_FALLBACK"),
+    ):
+        torch_cpp_ext.raise_if_jit_fallback_disabled("my_label")
+
+
+def test_raise_if_jit_fallback_disabled_noop_when_unset():
+    with patch.dict(os.environ, {"QUARK_BUILD_DISABLE_JIT_FALLBACK": "0"}, clear=False):
+        torch_cpp_ext.raise_if_jit_fallback_disabled("my_label")
+
+
+@pytest.fixture
+def load_or_jit_patches():
+    """Mock the filesystem loader and the JIT callable so each test can control
+    return values / call counts independently of the real compile pipeline."""
+    from unittest.mock import MagicMock
+
+    with patch(f"{C}.load_stable_abi_library") as loader:
+        yield SimpleNamespace(loader=loader, jit_fn=MagicMock(name="jit_compile_fn"))
+
+
+_LOAD_OR_JIT_KWARGS = dict(
+    base_dir=FAKE_BASE,
+    package_subpath=FAKE_PKG_SUBPATH,
+    library_name="foo",
+    display_name="Foo",
+)
+
+
+def test_load_or_jit_stable_abi_load_hit_short_circuits(load_or_jit_patches):
+    """Precompiled load hit returns ``None`` and never invokes the JIT thunk."""
+    load_or_jit_patches.loader.return_value = True
+    assert (
+        torch_cpp_ext.load_or_jit_stable_abi(
+            jit_compile_fn=load_or_jit_patches.jit_fn,
+            **_LOAD_OR_JIT_KWARGS,
+        )
+        is None
+    )
+    load_or_jit_patches.jit_fn.assert_not_called()
+
+
+def test_load_or_jit_stable_abi_gate_promotes_miss_to_error(load_or_jit_patches):
+    load_or_jit_patches.loader.return_value = False
+    with (
+        patch.dict(os.environ, {"QUARK_BUILD_DISABLE_JIT_FALLBACK": "1"}, clear=False),
+        pytest.raises(RuntimeError, match="QUARK_BUILD_DISABLE_JIT_FALLBACK"),
+    ):
+        torch_cpp_ext.load_or_jit_stable_abi(
+            jit_compile_fn=load_or_jit_patches.jit_fn,
+            **_LOAD_OR_JIT_KWARGS,
+        )
+    load_or_jit_patches.jit_fn.assert_not_called()
+
+
+def test_load_or_jit_stable_abi_jit_success_returns_none(load_or_jit_patches):
+    """Precompiled miss + JIT compile success: no return value, no raise."""
+    load_or_jit_patches.loader.return_value = False
+    load_or_jit_patches.jit_fn.return_value = True
+    with patch.dict(os.environ, {"QUARK_BUILD_DISABLE_JIT_FALLBACK": "0"}, clear=False):
+        assert (
+            torch_cpp_ext.load_or_jit_stable_abi(
+                jit_compile_fn=load_or_jit_patches.jit_fn,
+                **_LOAD_OR_JIT_KWARGS,
+            )
+            is None
+        )
+    load_or_jit_patches.jit_fn.assert_called_once()
+
+
+def test_load_or_jit_stable_abi_both_fail_raises(load_or_jit_patches):
+    """Precompiled miss + JIT compile failure must raise rather than returning a sentinel —
+    silent continuation on stable-ABI-capable PyTorch would mask the regression behind
+    whatever fallback code path the caller chose next."""
+    load_or_jit_patches.loader.return_value = False
+    load_or_jit_patches.jit_fn.return_value = False
+    with (
+        patch.dict(os.environ, {"QUARK_BUILD_DISABLE_JIT_FALLBACK": "0"}, clear=False),
+        pytest.raises(RuntimeError, match=r"Stable-ABI Foo extension could not be loaded"),
+    ):
+        torch_cpp_ext.load_or_jit_stable_abi(
+            jit_compile_fn=load_or_jit_patches.jit_fn,
+            **_LOAD_OR_JIT_KWARGS,
+        )
+    load_or_jit_patches.jit_fn.assert_called_once()
+
+
+# --- jit_compile_stable_abi_library ---
+
+
+_FAKE_JIT_KWARGS = dict(
+    name="quark_test_stable_abi",
+    sources=["/fake/a.cc", "/fake/b.cu"],
+    include_paths=["/fake/include"],
+    label="test",
+    extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+)
+
+
 @pytest.fixture
 def jit_legacy_patches():
     """Patch lazy-imported ``cpp_extension.load`` + ``torch.version.hip`` so the HIP branch is reachable on CPU CI."""
@@ -344,6 +466,67 @@ def test_jit_legacy_forwards_load_kwargs(jit_legacy_patches):
     assert kwargs["verbose"] is False
 
 
+@pytest.fixture
+def jit_stable_abi_patches():
+    """Patch the three collaborators of ``jit_compile_stable_abi_library``.
+
+    Only the inner ``torch.utils.cpp_extension.load`` and the ROCm-arch
+    context manager need to be controlled; ``compose_compile_flags`` is
+    exercised on real inputs so the flag wiring stays end-to-end tested.
+    """
+    with (
+        patch("torch.utils.cpp_extension.load") as load,
+        patch(f"{C}.set_rocm_user_architecture") as rocm_ctx,
+        patch(f"{C}.torch.cuda.is_available", return_value=False),
+        patch(f"{C}.platform.system", return_value="Linux"),
+    ):
+        rocm_ctx.return_value.__enter__ = lambda self: None
+        rocm_ctx.return_value.__exit__ = lambda self, *a: None
+        yield SimpleNamespace(load=load, rocm_ctx=rocm_ctx)
+
+
+def test_jit_compile_stable_abi_success_forwards_load_kwargs(jit_stable_abi_patches):
+    """Success path must forward sources/include_paths verbatim and pin
+    ``is_python_module=False`` (the stable-ABI surface registers ops via
+    ``TORCH_LIBRARY`` instead of pybind11, so a Python module is meaningless
+    and would shadow the .so on the namespace)."""
+    assert torch_cpp_ext.jit_compile_stable_abi_library(**_FAKE_JIT_KWARGS) is True
+    kwargs = jit_stable_abi_patches.load.call_args.kwargs
+    assert kwargs["name"] == _FAKE_JIT_KWARGS["name"]
+    assert kwargs["sources"] == _FAKE_JIT_KWARGS["sources"]
+    assert kwargs["extra_include_paths"] == _FAKE_JIT_KWARGS["include_paths"]
+    assert kwargs["is_python_module"] is False
+    # TORCH_TARGET_VERSION must reach the cxx side so a non-stable header trips the tripwire.
+    assert TORCH_TARGET_VERSION_DEFINE in kwargs["extra_cflags"]
+
+
+def test_jit_compile_stable_abi_load_failure_returns_false(jit_stable_abi_patches):
+    """Compile failures must not propagate — callers rely on the bool to
+    fall through to legacy/pre-compiled paths instead of crashing at import."""
+    jit_stable_abi_patches.load.side_effect = RuntimeError("no compiler")
+    assert torch_cpp_ext.jit_compile_stable_abi_library(**_FAKE_JIT_KWARGS) is False
+
+
+@pytest.mark.parametrize(
+    "pin_rocm_arch,expect_ctx_entered",
+    [pytest.param(True, True, id="default_narrows"), pytest.param(False, False, id="opt_out_skips")],
+)
+def test_jit_compile_stable_abi_rocm_arch_opt_out(jit_stable_abi_patches, pin_rocm_arch, expect_ctx_entered):
+    """``pin_rocm_arch=False`` is the onnx escape hatch; verify it skips
+    the context manager entirely instead of entering a no-op one (the no-op
+    case would still log on non-HIP hosts via the helper's __exit__)."""
+    torch_cpp_ext.jit_compile_stable_abi_library(pin_rocm_arch=pin_rocm_arch, **_FAKE_JIT_KWARGS)
+    assert jit_stable_abi_patches.rocm_ctx.called is expect_ctx_entered
+
+
+def test_jit_compile_stable_abi_windows_defines_only_apply_on_windows(jit_stable_abi_patches):
+    """ORT_WINDOWS_DEFINE must reach cxx flags only when the host is Windows;
+    otherwise the helper would surface a Windows-only ``-D`` on Linux CI."""
+    sentinel = "-DSHOULD_BE_DROPPED_ON_LINUX"
+    torch_cpp_ext.jit_compile_stable_abi_library(extra_windows_defines=[sentinel], **_FAKE_JIT_KWARGS)
+    assert sentinel not in jit_stable_abi_patches.load.call_args.kwargs["extra_cflags"]
+
+
 # --- set_rocm_user_architecture ---
 #
 # Each test patches ``torch_cpp_ext.torch.version`` so the HIP-gated branch
@@ -423,7 +606,7 @@ def test_set_rocm_user_architecture_exit_logs_on_exception():
         log_err.assert_called_once()
 
 
-# --- flag composition + AOT factory ---
+# --- flag composition + pre-compilation factory ---
 
 
 _FAKE_DEFINES = (TORCH_TARGET_VERSION_DEFINE,)
@@ -492,7 +675,7 @@ def setuptools_extension_patches():
         yield SimpleNamespace(cpu_ext=cpu_ext, cuda_ext=cuda_ext)
 
 
-_BASE_AOT_KWARGS = dict(
+_BASE_PRECOMPILE_KWARGS = dict(
     name="quark_test_ext",
     sources=["/fake/a.cc", "/fake/a.cu"],
     include_paths=["/fake/include"],
@@ -531,9 +714,9 @@ def test_make_setuptools_extension(
     define_macros,
     kwargs_overrides,
 ):
-    """Pin the full AOT-factory contract: class dispatch, source path rewriting,
+    """Pin the full pre-compilation factory contract: class dispatch, source path rewriting,
     Linux/Windows debug link-arg branches, and structured-macro forwarding."""
-    call_kwargs_in = {**_BASE_AOT_KWARGS, **kwargs_overrides}
+    call_kwargs_in = {**_BASE_PRECOMPILE_KWARGS, **kwargs_overrides}
     with patch(f"{C}.platform.system", return_value="Windows" if is_windows else "Linux"):
         torch_cpp_ext.make_setuptools_extension(
             use_cuda=use_cuda, debug=debug, define_macros=define_macros or None, **call_kwargs_in
@@ -563,3 +746,24 @@ def test_make_setuptools_extension(
     assert "cxx" in call_kwargs["extra_compile_args"]
     assert "nvcc" in call_kwargs["extra_compile_args"]
     assert TORCH_TARGET_VERSION_DEFINE in call_kwargs["extra_compile_args"]["cxx"]
+
+
+def test_make_setuptools_extension_isolated_includes_bypass_include_dirs(setuptools_extension_patches):
+    """``extra_isolated_includes`` must reach cxx + nvcc as ``-I`` and stay out
+    of ``include_dirs`` — same hipify-skip contract as the JIT helper."""
+    isolated = ["/fake/ort/include", "/fake/ort/cuda"]
+    with patch(f"{C}.platform.system", return_value="Linux"):
+        torch_cpp_ext.make_setuptools_extension(
+            name="quark_test_ext",
+            sources=["a.cc"],
+            include_paths=["/fake/include"],
+            extra_isolated_includes=isolated,
+            use_cuda=True,
+        )
+    call_kwargs = setuptools_extension_patches.cuda_ext.call_args.kwargs
+    cxx_flags = call_kwargs["extra_compile_args"]["cxx"]
+    nvcc_flags = call_kwargs["extra_compile_args"]["nvcc"]
+    for path in isolated:
+        assert f"-I{path}" in cxx_flags
+        assert f"-I{path}" in nvcc_flags
+        assert path not in call_kwargs["include_dirs"]

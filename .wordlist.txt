@@ -1,7 +1,9 @@
 AAWA
 AAWS
+ABI
 absmean
 acc
+accel
 AccTarget
 AccuracyLevel
 activaiton
@@ -469,6 +471,7 @@ Haness
 hardcoding
 HardSigmoid
 HasPredict
+hipcc
 HistCenter
 HOSTNAME
 hpcai
@@ -752,6 +755,7 @@ NumpyArrayEncoder
 numref
 NumTarget
 NVFP
+nvcc
 nvidia
 OCP
 oga
@@ -889,6 +893,7 @@ py
 pybind
 Pydantic
 PyPI
+PyPI's
 pytest
 Pythonic
 PYTHONPATH

@@ -2,18 +2,27 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""JIT loader / fallback compiler for the torch ``hw_emulation`` extension.
+"""JIT loader / pre-compilation lookup for the torch ``hw_emulation`` extension.
 
-JIT/AOT call-site contract: source lists and include paths are sourced
+JIT/pre-compilation call-site contract: source lists and include paths are sourced
 exclusively from :mod:`quark.common.torch_cpp_build_specs.torch_ops` via the
 per-artifact ``*_sources(*, use_cuda)`` and ``*_include_paths()`` helpers.
 Inline ``Path(...) / "csrc/..."`` literals and ad-hoc compositions of section
 helpers are not allowed here; see
 :mod:`quark.common.torch_cpp_build_specs` for the full policy.
+
+Runtime preference is pre-compiled (wheel-built ``_C``) over JIT. The
+``QUARK_BUILD_DISABLE_JIT_FALLBACK=1`` env var promotes a missing pre-compiled
+artifact into a hard error so packaging regressions can't silently fall
+through to JIT in wheel-only environments. On stable-ABI-capable PyTorch
+(>= 2.10) a failure of *both* the precompiled load and the JIT compile is
+also a hard error (raised by
+:func:`quark.common.torch_cpp_ext.load_or_jit_stable_abi`, shared with the
+ONNX-side ``custom_ops`` loader): dropping to the legacy pybind11 build
+there would hide the regression behind a working-but-different code path.
 """
 
 import os
-import platform
 import time
 from pathlib import Path
 from typing import Any
@@ -27,12 +36,19 @@ from quark.common.torch_cpp_build_specs.torch_ops import (
     torch_include_paths,
     torch_ops_sources,
 )
-from quark.common.torch_cpp_ext import compose_compile_flags, set_rocm_user_architecture
+from quark.common.torch_cpp_ext import (
+    jit_compile_stable_abi_library,
+    load_or_jit_stable_abi,
+    set_rocm_user_architecture,
+)
 from quark.common.utils.log import ScreenLogger
 from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
 path = Path(__file__).parent
+
+# Must match ``TORCH_LIBRARY(quark_hw_emulation, m)`` in the stable-ABI C++ sources.
+_TORCH_OPS_NAMESPACE = "quark_hw_emulation"
 
 
 def compile_kernel_legacy(
@@ -90,49 +106,19 @@ def compile_kernel_legacy(
 compile_kernel = compile_kernel_legacy  # back-compat alias
 
 
-def _jit_compile_stable_abi() -> Any:
-    """JIT-build the stable-ABI hw_emulation sources; returns the
-    ``torch.ops.quark_hw_emulation`` packet, or ``None`` on torch < 2.10 or
-    compile failure.
+def _jit_compile_stable_abi() -> bool:
+    """Pin hw_emulation sources/defines for :func:`jit_compile_stable_abi_library`.
+
+    Torch-version gating is the caller's responsibility (passed as ``jit_compile_fn``
+    only when stable ABI is supported).
     """
-    if not torch_supports_stable_abi():
-        logger.info(
-            f"PyTorch {torch.__version__} is too old for stable-ABI JIT compilation "
-            f"(requires >= 2.10); skipping stable-ABI JIT."
-        )
-        return None
-
-    is_cuda = torch.cuda.is_available()
-    is_windows = platform.system().lower() == "windows"
-
-    try:
-        sources = torch_ops_sources(use_cuda=is_cuda)
-        extra_cflags, extra_cuda_cflags = compose_compile_flags(
-            use_cuda=is_cuda,
-            is_windows=is_windows,
-            debug=False,
-            extra_defines=[TORCH_TARGET_VERSION_DEFINE],
-        )
-
-        with set_rocm_user_architecture():
-            logger.info(
-                "Compiling stable ABI hw_emulation extension via JIT. First-time compilation may take a few minutes..."
-            )
-            load(
-                name="quark_hw_emulation_stable_abi",
-                sources=sources,
-                extra_cflags=extra_cflags,
-                extra_cuda_cflags=extra_cuda_cflags,
-                extra_include_paths=torch_include_paths(),
-                is_python_module=False,
-                verbose=False,
-            )
-    except Exception as e:
-        logger.warning(f"Stable ABI JIT compilation failed: {e}")
-        return None
-
-    logger.info("Stable ABI JIT compilation complete.")
-    return torch.ops.quark_hw_emulation
+    return jit_compile_stable_abi_library(
+        name="quark_hw_emulation_stable_abi",
+        sources=torch_ops_sources(use_cuda=torch.cuda.is_available()),
+        include_paths=torch_include_paths(),
+        label="hw_emulation",
+        extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+    )
 
 
 def _compile_torch_legacy_library() -> Any:
@@ -149,31 +135,40 @@ def _compile_torch_legacy_library() -> Any:
     return compile_kernel_legacy("kernel_ext", None, extra_cuda_cflags, extra_cflags)
 
 
-def _initialize_kernels() -> tuple[Any, Any]:
-    """Returns ``(legacy_kernel_ext, stable_abi_kernel_ext)``. On torch >= 2.10
-    only stable-ABI is built at import; legacy is opt-in via
-    ``_compile_torch_legacy_library`` (used by dual-variant tests). On older
-    torch only legacy is built and a build failure is fatal.
+def _initialize_kernels() -> Any:
+    """Build and return the active ``hw_emulation`` kernel surface.
+
+    On torch >= 2.10 the stable-ABI path is authoritative: precompiled ``_C``
+    is preferred, JIT is the fallback, and a failure of *both* propagates from
+    :func:`load_or_jit_stable_abi` rather than dropping to legacy — the legacy
+    pybind11 surface would otherwise mask real packaging / compile regressions
+    on supported torch versions. Only torch < 2.10, where stable-ABI is
+    unavailable by construction, routes to the legacy build. Both paths expose
+    ops as ``kernel_ext.<op>(...)``, so a single object — not a per-path
+    dispatch table — is returned to the caller.
     """
     if torch_supports_stable_abi():
-        return None, _jit_compile_stable_abi()
+        load_or_jit_stable_abi(
+            base_dir=path,
+            package_subpath=Path("quark", "torch", "kernel", "hw_emulation"),
+            library_name="hw_emulation",
+            display_name="hw_emulation",
+            jit_compile_fn=_jit_compile_stable_abi,
+        )
+        return getattr(torch.ops, _TORCH_OPS_NAMESPACE)
 
     legacy = _compile_torch_legacy_library()
     if legacy is None:
         raise RuntimeError(
             "Legacy hw_emulation kernel build failed and stable-ABI is unavailable on this PyTorch version"
         )
-    return legacy, None
+    return legacy
 
 
 logger.info("C++ kernel loading check start.")
 start_time = time.time()
 
-legacy_kernel_ext: Any
-stable_abi_kernel_ext: Any
-legacy_kernel_ext, stable_abi_kernel_ext = _initialize_kernels()
-
-kernel_ext: Any = stable_abi_kernel_ext if stable_abi_kernel_ext is not None else legacy_kernel_ext
+kernel_ext: Any = _initialize_kernels()
 
 end_time = time.time()
 execution_time = end_time - start_time

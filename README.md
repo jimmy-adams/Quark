@@ -72,7 +72,14 @@ cd Quark
 git submodule sync
 git submodule update --init --recursive
 
-pip install .
+# Recommended: install torch first matching your accelerator
+# (https://pytorch.org/get-started/locally/), then:
+pip install --no-build-isolation .
+
+# Without --no-build-isolation, pip pulls torch from PyPI for the isolated
+# build env (defaults to CUDA on Linux); set PIP_EXTRA_INDEX_URL to override.
+# QUARK_ACCELERATOR=cpu|cuda|rocm forces a specific build type.
+# See CONTRIBUTING.md for details.
 ```
 
 ## Resources

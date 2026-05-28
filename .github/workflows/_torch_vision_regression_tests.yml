@@ -126,6 +126,16 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ inputs.torch_version }}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ inputs.accelerator_version }}
     - name: Run Vision Regression Test
       uses: ./.github/actions/docker_run_with_gpu
       with:
@@ -146,6 +156,8 @@ jobs:
           GITHUB_ACTIONS=True
           QUARK_EVAL_SAVE_TO_JSON_PATH=${{ github.workspace }}/logs_regression_test/experiment_report_vision_${{ matrix.model_name }}.json
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

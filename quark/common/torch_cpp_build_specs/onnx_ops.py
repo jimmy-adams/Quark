@@ -2,14 +2,10 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""Section helpers + per-artifact source builders for the ONNX custom-ops extensions.
+"""ONNX custom-ops source builders (section helpers + per-artifact lists).
 
-The wheel ships one ``_C`` artifact (ORT glue + torch_ops + kernels + Windows
-PyInit stub); ``build_custom_ops.py`` splits this into separate ``.so``\\s on
-the JIT side but reuses the same section helpers below.
-
-JIT/AOT call sites consume the per-artifact builders below, never the
-section helpers directly (see :mod:`quark.common.torch_cpp_build_specs`).
+torch >= 2.10: wheel and JIT both use :func:`onnx_ops_sources` for a symbol-identical ``_C``.
+torch < 2.10: :func:`ort_lib_jit_sources` (legacy ORT lib, optional ``-DTORCH_OP`` pybind11).
 """
 
 from __future__ import annotations
@@ -104,11 +100,12 @@ def ort_include_paths() -> list[str]:
 # --- Per-artifact source builders. ---
 
 
-def onnx_ops_aot_sources(*, use_cuda: bool) -> list[str]:
-    """AOT wheel ``_C`` source list: ORT glue + torch_ops + kernels.
+def onnx_ops_sources(*, use_cuda: bool) -> list[str]:
+    """``_C`` sources (torch >= 2.10): wheel and JIT share this list for symbol parity.
 
-    CPU and CUDA bfp/mx wrappers export the same symbols, so exactly one set
-    links per build. Legacy pybind11 ``torch_ops.cc`` is dev-tree-only.
+    Excludes legacy pybind11 ``src/legacy/torch_ops.cc`` (lives in
+    :func:`ort_lib_jit_sources` and :func:`torch_legacy_jit_sources` only).
+    Link exactly one CPU/CUDA bfp/mx wrapper set per build.
     """
     sources = [
         *ort_glue_sources(),
@@ -124,30 +121,11 @@ def onnx_ops_aot_sources(*, use_cuda: bool) -> list[str]:
     return sources
 
 
-def onnx_ops_jit_stable_abi_sources(*, use_cuda: bool) -> list[str]:
-    """JIT stable-ABI ``torch_ops`` + kernels artifact (no ORT glue).
-
-    CPU kernels stay linked on the CUDA build: ``torch_ops`` dispatches on
-    runtime tensor device.
-    """
-    sources = [
-        *torch_ops_source(),
-        *shared_kernel_sources_cpu(),
-    ]
-    if use_cuda:
-        sources.extend(shared_kernel_sources_cuda())
-    return sources
-
-
 def ort_lib_jit_sources(*, use_cuda: bool, include_legacy_torch_ops: bool = False) -> list[str]:
-    """JIT source list for the legacy ORT lib (``libcustom_ops{,_gpu}``).
+    """Legacy ORT lib JIT (``libcustom_ops{,_gpu}``); torch < 2.10 only.
 
-    ``include_legacy_torch_ops`` adds the pybind11 surface for torch < 2.10
-    (gated on ``-DTORCH_OP``); on torch >= 2.10 the pybind11 surface ships
-    in the separate ``custom_ops_torch_legacy`` artifact.
-
-    bfp/mx CPU and CUDA wrappers export the same symbols, so exactly one
-    set is linked per build.
+    ``include_legacy_torch_ops``: inline pybind11 via ``-DTORCH_OP`` when stable-ABI
+    is unavailable. Link exactly one CPU/CUDA bfp/mx wrapper set per build.
     """
     sources = [*ort_glue_sources()]
     if use_cuda:

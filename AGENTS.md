@@ -9,8 +9,16 @@ AMD Quark is a cross-platform model quantization toolkit supporting PyTorch and 
 ## Quick Start
 
 ```bash
-# Install from source
-pip install -e .
+# Recommended: install torch first (tools/ci/install_torch.sh, or
+# `pip install torch --index-url ...` for your accelerator), then:
+pip install --no-build-isolation -e .
+
+# Fallback (no --no-build-isolation): pip pulls torch from PyPI into an
+# isolated build env -- defaults to CUDA on Linux. Set PIP_EXTRA_INDEX_URL
+# to override the build-env torch (e.g. ROCm).
+#
+# Override the auto-detected accelerator: QUARK_ACCELERATOR=cpu|cuda|rocm
+# (e.g. QUARK_ACCELERATOR=cpu forces a CPU wheel from a GPU-torch env).
 
 # Install test dependencies
 pip install -r ./test/requirements.txt

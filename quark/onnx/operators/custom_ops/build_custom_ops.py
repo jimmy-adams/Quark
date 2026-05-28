@@ -2,17 +2,21 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""JIT loader / fallback compiler for the ONNX custom-ops extensions.
+"""ONNX custom-ops: wheel/JIT lookup and fallback compilation.
 
-JIT/AOT call-site contract: source lists and include paths are sourced
-exclusively from :mod:`quark.common.torch_cpp_build_specs.onnx_ops` via the
-per-artifact ``*_sources(*, use_cuda)`` and ``*_include_paths()`` helpers
-(``ort_lib_jit_sources``, ``torch_legacy_jit_sources``,
-``onnx_ops_jit_stable_abi_sources``, ``stable_abi_include_paths``,
-``ort_include_paths``). Section helpers (``ort_glue_sources``,
-``shared_kernel_sources_*``, …) are not part of the call-site contract and
-must not be composed inline here; see
-:mod:`quark.common.torch_cpp_build_specs` for the full policy.
+Source lists and include paths come only from the ``*_sources`` /
+``*_include_paths`` helpers in :mod:`quark.common.torch_cpp_build_specs.onnx_ops`,
+not inline section helpers; see :mod:`quark.common.torch_cpp_build_specs`.
+
+Stable-ABI ``_C`` (torch >= 2.10) loads the precompiled setuptools extension —
+built into the source tree by ``pip install -e .`` or shipped in the wheel —
+before falling back to JIT. ``QUARK_BUILD_DISABLE_JIT_FALLBACK=1`` hard-fails
+every JIT path (stable-ABI fallback AND legacy ``libcustom_ops{,_gpu}``) so
+wheel-only installs cannot silently compile; the gate fires even when ``_C``
+is already loaded. A failure of *both* the precompiled load and the JIT
+compile on stable-ABI-capable PyTorch is also a hard error (shared message
+with the torch-side ``hw_emulation`` loader via
+:func:`quark.common.torch_cpp_ext.load_or_jit_stable_abi`).
 """
 
 import base64
@@ -24,38 +28,42 @@ import platform
 import site
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import torch
-from torch.utils.cpp_extension import _get_build_directory, load
+from torch.utils.cpp_extension import _get_build_directory
 
 from quark.common.torch_cpp_build_specs import (
-    ONNX_OPS_JIT_STABLE_ABI_NAME,
+    ONNX_CUSTOM_OPS_JIT_BASENAME,
     ORT_WINDOWS_DEFINE,
     TORCH_TARGET_VERSION_DEFINE,
 )
 from quark.common.torch_cpp_build_specs.onnx_ops import (
-    onnx_ops_jit_stable_abi_sources,
+    onnx_ops_sources,
     ort_include_paths,
     ort_lib_jit_sources,
     stable_abi_include_paths,
     torch_legacy_jit_sources,
 )
-from quark.common.torch_cpp_ext import compose_compile_flags, jit_compile_legacy_library
+from quark.common.torch_cpp_ext import (
+    find_setuptools_extension,
+    get_platform_lib_suffix,
+    jit_compile_legacy_library,
+    jit_compile_stable_abi_library,
+    load_or_jit_stable_abi,
+)
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
-
-folder_name = "lib"
+path = Path(__file__).parent
 
 # On torch >= 2.10, ``custom_ops`` is ORT-only and ``custom_ops_torch_legacy``
 # is a test-only pybind11 surface; on torch < 2.10 the pybind11 surface ships
 # inside ``custom_ops`` via ``-DTORCH_OP``.
 ORT_LIBRARY_NAME = "custom_ops"
 TORCH_LEGACY_LIBRARY_NAME = "custom_ops_torch_legacy"
-
-library_name = ORT_LIBRARY_NAME
 
 
 @log_errors
@@ -126,11 +134,6 @@ def compile_custom_op_gpu_torch_legacy(
     )
 
 
-# Backward-compatible aliases.
-compile_custom_op_cpu = compile_custom_op_cpu_legacy
-compile_custom_op_gpu = compile_custom_op_gpu_legacy
-
-
 def get_platform_lib_name(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> Any:
     """Get library names for different platforms.
     :param device: The target device for the build
@@ -157,12 +160,15 @@ def get_platform_lib_name(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> A
 
 
 def get_library_path(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> str:
-    """Get the complete path of a library based on the specified device.
+    """Path for ``session_options.register_custom_ops_library``.
 
-    :param device: The target device
-    :param lib: The base library name (``custom_ops`` or ``custom_ops_torch_legacy``)
-    :return the complete path of the library
+    torch >= 2.10 + default ``lib``: stable-ABI ``_C`` via
+    :func:`_get_stable_abi_custom_ops_path`; ``device`` ignored (internal dispatch).
+    torch < 2.10: legacy ``libcustom_ops{,_gpu}``; ``device`` / ``lib`` pick the variant.
     """
+    if torch_supports_stable_abi() and lib == ORT_LIBRARY_NAME:
+        return _get_stable_abi_custom_ops_path()
+
     verbose_flag = False
     lib_path = _get_build_directory(lib, verbose_flag)
 
@@ -173,6 +179,33 @@ def get_library_path(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> str:
         logger.warning(f"The custom ops library {abs_lib_path} does NOT exist.")
 
     return abs_lib_path
+
+
+def _get_stable_abi_custom_ops_path() -> str:
+    """Return the stable-ABI ``_C`` path, preferring the precompiled setuptools build over the JIT cache.
+
+    Raises ``RuntimeError`` when neither exists -- ``_initialize_kernels`` runs
+    :func:`load_or_jit_stable_abi` at module import which already raises on
+    this state, so reaching the empty branch here means the artifact vanished
+    between init and lookup (or init was bypassed). Surfacing it at the source
+    is clearer than handing ``""`` to ORT and decoding its downstream error;
+    mirrors the torch-side ``hw_emulation`` loader's loud-failure contract.
+    """
+    precompiled = find_setuptools_extension(path, Path("quark", "onnx", "operators", "custom_ops"))
+    if precompiled is not None:
+        return str(precompiled)
+
+    jit_dir = _get_build_directory(ONNX_CUSTOM_OPS_JIT_BASENAME, verbose=False)
+    # JIT artifact name varies by torch internals; glob for any platform-suffixed file.
+    suffix = get_platform_lib_suffix()
+    for candidate in glob.iglob(os.path.join(jit_dir, f"{ONNX_CUSTOM_OPS_JIT_BASENAME}*{suffix}")):
+        return candidate
+
+    raise RuntimeError(
+        f"Stable-ABI ONNX custom ops library not found as a precompiled setuptools "
+        f"extension or in the JIT cache ({jit_dir}); ORT custom-op registration would fail. "
+        f"Reinstall quark or rebuild the stable-ABI extension."
+    )
 
 
 def get_legacy_torch_library_path(device: str = "CPU") -> str:
@@ -293,50 +326,29 @@ def _load_or_compile(
     modify_record(build_directory)
 
 
-def load_or_compile_library_core(device: str, extra_cuda_cflags: list[str], extra_cflags: list[str]) -> None:
-    """Backward-compatible shim: drives the ORT lib build."""
-    _load_or_compile(
-        device,
-        ORT_LIBRARY_NAME,
-        compile_custom_op_cpu_legacy,
-        compile_custom_op_gpu_legacy,
-        extra_cuda_cflags,
-        extra_cflags,
-    )
+def _jit_compile_stable_abi() -> bool:
+    """JIT-compile the stable-ABI ONNX custom-ops ``_C`` extension (torch >= 2.10 only).
 
+    The source list mirrors the precompiled ``_C`` build so the resulting ``.so``
+    exposes the same symbols and serves both torch op registrations and ORT
+    custom-op glue from a single artifact (see :func:`get_library_path`).
 
-# Backward-compatible alias.
-compile_library_core = load_or_compile_library_core
-
-
-def _compile_custom_ops_stable_abi() -> None:
-    """JIT-compile the stable-ABI custom ops; registers ``torch.ops.quark_custom_ops.*`` on dlopen. Requires torch >= 2.10."""
-    is_cuda = torch.cuda.is_available()
-    is_windows = platform.system().lower() == "windows"
-
-    sources = onnx_ops_jit_stable_abi_sources(use_cuda=is_cuda)
-    extra_cflags, extra_cuda_cflags = compose_compile_flags(
-        use_cuda=is_cuda,
-        is_windows=is_windows,
-        debug=False,
+    ORT headers are routed through ``extra_isolated_includes`` rather than
+    ``include_paths`` because torch's HIP path hipifies every header reachable
+    via ``extra_include_paths``, producing ``_hip.h`` ORT duplicates that break
+    TUs which transitively pull in both copies. ``pin_rocm_arch=False`` keeps
+    the pre-refactor JIT behaviour of leaving ``PYTORCH_ROCM_ARCH`` unpinned.
+    """
+    return jit_compile_stable_abi_library(
+        name=ONNX_CUSTOM_OPS_JIT_BASENAME,
+        sources=onnx_ops_sources(use_cuda=torch.cuda.is_available()),
+        include_paths=stable_abi_include_paths(),
+        extra_isolated_includes=ort_include_paths(),
+        label="custom ops",
         extra_defines=[TORCH_TARGET_VERSION_DEFINE],
         extra_windows_defines=[ORT_WINDOWS_DEFINE],
+        pin_rocm_arch=False,
     )
-
-    logger.info("Compiling stable ABI custom ops via JIT. First-time compilation may take a few minutes...")
-    try:
-        load(
-            name=ONNX_OPS_JIT_STABLE_ABI_NAME,
-            sources=sources,
-            extra_cflags=extra_cflags,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_include_paths=stable_abi_include_paths(),
-            is_python_module=False,
-            verbose=False,
-        )
-        logger.info("Stable ABI custom ops JIT compilation complete.")
-    except Exception as e:
-        logger.warning(f"Stable ABI custom ops JIT compilation failed: {str(e)}")
 
 
 def _ort_lib_cflags() -> tuple[list[str], list[str]]:
@@ -370,7 +382,7 @@ def _set_torch_cuda_arch_list() -> None:
         os.environ["TORCH_CUDA_ARCH_LIST"] = arch_list
 
 
-def _compile_ort_library() -> None:
+def _compile_legacy_library() -> None:
     """JIT-compile ``libcustom_ops{,_gpu}``; ORT-only on torch >= 2.10, ORT + pybind11 on older torch."""
     extra_cuda_cflags, extra_cflags = _ort_lib_cflags()
 
@@ -423,28 +435,41 @@ def _compile_torch_legacy_library() -> None:
         )
 
 
-# Backward-compatible alias for the pre-split symbol name.
-_compile_legacy_library = _compile_ort_library
+def _initialize_kernels() -> None:
+    """Load/compile the custom-ops library.
 
-
-def compile_library() -> None:
-    """JIT-compile the custom-ops libraries; on torch >= 2.10 the test-only pybind11 lib is deferred to the test conftest."""
+    torch >= 2.10: the stable-ABI ``_C`` artifact serves torch + ORT, so
+    ``_compile_legacy_library`` is skipped; a failure of *both* the precompiled
+    load and the JIT compile propagates from :func:`load_or_jit_stable_abi`
+    rather than silently leaving ORT registration to fail later with an empty
+    library path. torch < 2.10: JIT ``libcustom_ops{,_gpu}`` with inline
+    ``-DTORCH_OP`` pybind11. Test-only ``libcustom_ops_torch_legacy`` is
+    always deferred to the first test consumer.
+    """
     start_time = time.time()
 
     logging.basicConfig(level=logging.INFO, force=True)
     logger.info("Checking custom ops library ...")
 
     if torch_supports_stable_abi():
-        _compile_custom_ops_stable_abi()
-        _compile_ort_library()
+        # ``custom_ops_stable_abi`` is intentionally distinct from the legacy ORT
+        # lib's ``custom_ops`` stem so a downstream-dropped precompiled ``.so``
+        # can't be mistaken for the legacy artifact (separately JIT-owned).
+        load_or_jit_stable_abi(
+            base_dir=path,
+            package_subpath=Path("quark", "onnx", "operators", "custom_ops"),
+            library_name="custom_ops_stable_abi",
+            display_name="ONNX custom_ops",
+            jit_compile_fn=_jit_compile_stable_abi,
+        )
         logger.info("PyTorch %s: deferring torch-legacy build to first test consumer.", torch.__version__)
     else:
-        _compile_ort_library()
         logger.info("PyTorch %s: skipping stable-ABI pass (requires >= 2.10).", torch.__version__)
+        _compile_legacy_library()
 
     end_time = time.time()
     execution_time = end_time - start_time
     logger.debug(f"Total time for loading/compilation: {execution_time:.4f} seconds.")
 
 
-compile_library()
+_initialize_kernels()

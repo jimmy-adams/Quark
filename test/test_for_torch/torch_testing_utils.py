@@ -47,20 +47,24 @@ def _kernel_ext_ctx(target: Any) -> AbstractContextManager[None] | None:
 
 
 def get_stable_torch_ctx() -> AbstractContextManager[None] | None:
-    """Swap-to-stable-ABI context, or ``None`` if not loaded."""
-    return _kernel_ext_ctx(extensions.stable_abi_kernel_ext)
+    """Swap-to-stable-ABI context, or ``None`` on torch < 2.10.
+
+    A stable-ABI compile miss that fell through to legacy makes the runner degenerate
+    to a no-op legacy-vs-legacy assertion — wasted compute, never a false signal.
+    """
+    if not torch_supports_stable_abi():
+        return None
+    return _kernel_ext_ctx(extensions.kernel_ext)
 
 
 @functools.cache
 def _get_legacy_torch_kernel() -> Any:
-    """Memoised handle to the legacy hw_emulation pybind11 module: JIT-built
-    on first call on torch >= 2.10, returned from ``extensions`` (eagerly
-    built at import) on torch < 2.10. ``None`` on build failure; a single
-    ``RuntimeWarning`` is emitted in that case so dual-variant tests degrade
-    visibly (but quietly) to a stable-ABI-only run.
+    """Memoised legacy pybind11 module: reused from ``extensions`` on torch < 2.10,
+    lazy-JIT-built on torch >= 2.10. ``None`` (one-shot warning) on build failure so
+    dual-variant tests degrade to stable-ABI-only instead of crashing.
     """
     if not torch_supports_stable_abi():
-        return extensions.legacy_kernel_ext
+        return extensions.kernel_ext
     kernel = extensions._compile_torch_legacy_library()
     if kernel is None:
         warnings.warn(

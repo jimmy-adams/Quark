@@ -144,6 +144,11 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
     - name: Build wheel for branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
       run: |
         if [[ ${{ github.ref_type }} == "tag" || ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == release/* ]]; then
@@ -170,6 +175,7 @@ jobs:
           QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
           QUARK_RELEASE=TRUE
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
     - name: Build wheel (customer)
       if: env.build_type == 'customer'
       uses: ./.github/actions/docker_run_with_gpu
@@ -183,6 +189,7 @@ jobs:
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
@@ -204,6 +211,7 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_TEST_WITH_SLOW=0
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
@@ -299,6 +307,11 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
     - name: Build with sphinx
       uses: ./.github/actions/docker_run_with_gpu
       with:
@@ -317,6 +330,7 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
     - name: Rename Quark repo's .git/ subfolder
       run: |
         # Some `git` clients work with nested git repos (aka a github.com/amd/quark clone nested within internal quark repo),

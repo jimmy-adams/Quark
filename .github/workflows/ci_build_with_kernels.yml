@@ -143,6 +143,11 @@ jobs:
         full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
         registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
         registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ matrix.torch-version }}
     - name: Install Quark and validate runtime kernel compilation
       uses: ./.github/actions/docker_run_with_gpu
       with:
@@ -163,6 +168,7 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOG_LEVEL=INFO
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
   compile-kernels-ubuntu-rocm:
     needs: [check-paths, check-github-label]
     if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
@@ -217,6 +223,16 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ matrix.torch-version }}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ matrix.accelerator-version }}
     - name: Install Quark and validate runtime kernel compilation
       uses: ./.github/actions/docker_run_with_gpu
       with:
@@ -238,6 +254,8 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOG_LEVEL=INFO
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
   # TODO: Add Runners and docker images with CUDA support
   # compile-kernels-ubuntu-cuda:
   #   needs: [check-paths, check-github-label]
@@ -442,6 +460,20 @@ jobs:
       #     ${ids} = python "${env:GITHUB_WORKSPACE}\.github\scripts\select_gpus.py" --required-gpus 1 --action generate_gpu_ids
       #     Write-Host "Selected GPU IDs: ${ids}"
       #     echo "ids=${ids}" >> ${env:GITHUB_OUTPUT}
+      - name: Resolve GPU build architecture policy
+        id: gpu-arch
+        uses: ./.github/actions/get_gpu_build_arch_policy
+        with:
+          accelerator-version: ${{ matrix.accelerator-version }}
+      # No-op while matrix is torch < 2.10; in place for when this job's matrix bumps in step with Linux.
+      - name: Check JIT Fallback
+        id: jit-fallback
+        uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+        with:
+          torch-version: ${{ matrix.torch-version }}
+      - name: Set JIT Fallback env
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value "${{ steps.jit-fallback.outputs.env-assignment }}"
       - name: Install Quark and validate runtime kernel compilation
         shell: pwsh
         # env:

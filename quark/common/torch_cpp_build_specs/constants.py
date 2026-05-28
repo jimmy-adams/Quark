@@ -15,15 +15,16 @@ These are build-time strings (artifact names, compiler defines); they are
 # Shared by AOT and JIT so the stable-ABI floor can't drift between paths.
 TORCH_TARGET_VERSION_DEFINE = "-DTORCH_TARGET_VERSION=TORCH_VERSION_2_10_0"
 
-# Dotted name of the AOT-built torch hw_emulation extension (wheel ``_C``).
-TORCH_OPS_AOT_NAME = "quark.torch.kernel.hw_emulation._C"
-
-# Dotted name of the AOT-built ONNX custom-ops extension (wheel ``_C``).
-ONNX_OPS_AOT_NAME = "quark.onnx.operators.custom_ops._C"
-
-# JIT-only artifact name for the stable-ABI ONNX torch_ops shim; the legacy
-# ORT lib ships under ``custom_ops{,_gpu}`` and is owned by build_custom_ops.
-ONNX_OPS_JIT_STABLE_ABI_NAME = "quark_custom_ops_stable_abi"
+# Identifiers for the stable-ABI ``_C`` artifacts (torch >= 2.10):
+#   ``*_C_MODULE``       - dotted import path of the pre-compiled wheel extension;
+#                          read by the runtime loader before falling through to JIT.
+#   ``*_JIT_BASENAME``   - bare name used as the JIT cache subdir and ``.so`` basename;
+#                          consumed by both ``torch.ops.load_library`` and ORT
+#                          ``register_custom_ops_library``. Legacy ``custom_ops{,_gpu}``
+#                          remains the torch < 2.10 ONNX surface.
+HW_EMULATION_C_MODULE = "quark.torch.kernel.hw_emulation._C"
+ONNX_CUSTOM_OPS_C_MODULE = "quark.onnx.operators.custom_ops._C"
+ONNX_CUSTOM_OPS_JIT_BASENAME = "quark_custom_ops_stable_abi"
 
 # Windows ``dllimport`` for the ORT C-API; shared by every artifact that
 # links ORT headers (legacy ORT lib + ONNX ``_C``).

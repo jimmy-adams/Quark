@@ -90,8 +90,10 @@ jobs:
         # Store docker image separately
         docker_image="${{ steps.select-docker-image.outputs.full_image_tag }}"
 
-        # Build the test script command separately (for both execution and documentation)
-        test_script_cmd="cd ${{ github.workspace }} && git clean -fdx && mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && source ${{ github.workspace }}/tools/ci/install_quark.sh ${{env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.ACCELERATOR_VERSION }} && set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} ${{ github.workspace }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate && pip install -e .[lint] && pre-commit run --verbose --show-diff-on-failure --color=always --all-files && mypy quark --config-file=pyproject.toml"
+        # --no-build-isolation: the lint flow's ``pip install -e .[lint]`` doesn't route
+        # through ``install_quark_from_current_src``; set_conda has already activated the
+        # env with the matching torch installed, so the build can use it directly.
+        test_script_cmd="cd ${{ github.workspace }} && git clean -fdx && mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && source ${{ github.workspace }}/tools/ci/install_quark.sh ${{env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.ACCELERATOR_VERSION }} && set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} ${{ github.workspace }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate && pip install --no-build-isolation -e .[lint] && pre-commit run --verbose --show-diff-on-failure --color=always --all-files && mypy quark --config-file=pyproject.toml"
 
         # Save the full docker command to a temporary script file for execution in the next step
         # Concatenate docker_cmd + docker_image + bash -c + test_script_cmd (no -it for CI)
@@ -145,7 +147,7 @@ jobs:
           echo "mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache"
           echo "source \${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} \${GITHUB_WORKSPACE} ${{ env.ACCELERATOR_VERSION }}"
           echo "set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} \${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate"
-          echo "pip install -e .[lint]"
+          echo "pip install --no-build-isolation -e .[lint]"
           echo "pre-commit run --verbose --show-diff-on-failure --color=always --all-files"
           echo "mypy quark --config-file=pyproject.toml"
           echo '```'
@@ -159,12 +161,22 @@ jobs:
           echo "- Accelerator: ${{ env.ACCELERATOR_VERSION }}"
           echo ""
         } | tee -a ${GITHUB_STEP_SUMMARY}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
     - name: Pre-commit check
       uses: ./.github/actions/docker_run_with_gpu
       with:
         docker-image: ${{ steps.select-docker-image.outputs.full_image_tag }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${{ github.workspace }} && git clean -fdx && mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && source ${{ github.workspace }}/tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.ACCELERATOR_VERSION }} && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate && pip install -e .[lint] && pre-commit run --verbose --show-diff-on-failure --color=always --all-files && mypy quark --config-file=pyproject.toml'"
+        command: "bash -c 'cd ${{ github.workspace }} && git clean -fdx && mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && source ${{ github.workspace }}/tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.ACCELERATOR_VERSION }} && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate && pip install --no-build-isolation -e .[lint] && pre-commit run --verbose --show-diff-on-failure --color=always --all-files && mypy quark --config-file=pyproject.toml'"
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -174,6 +186,8 @@ jobs:
           RUFF_CACHE_DIR=/tmp/.ruff_cache
           MYPY_CACHE_DIR=/tmp/.mypy_cache
           QUARK_CI_VERBOSE=0
+          ${{ steps.gpu-arch.outputs.env-assignment }}
+          ${{ steps.jit-fallback.outputs.env-assignment }}
   spelling-with-spellcheck:
     name: "Spelling"
     runs-on: [Ubuntu]

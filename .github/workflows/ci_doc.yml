@@ -240,6 +240,16 @@ jobs:
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: 1
+      - name: Check JIT Fallback
+        id: jit-fallback
+        uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+        with:
+          torch-version: ${{ matrix.torch-version }}
+      - name: Resolve GPU build architecture policy
+        id: gpu-arch
+        uses: ./.github/actions/get_gpu_build_arch_policy
+        with:
+          accelerator-version: ${{ matrix.accelerator-version }}
       - name: List all changed Jupyter Notebook files
         if: needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'true'
         run: |
@@ -349,6 +359,8 @@ jobs:
             QUARK_SPHINX_MODIFIED_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_MODIFIED_TUTORIALS }}
             QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_SKIP_BUILD_TUTORIALS }}
             QUARK_CI_VERBOSE=0
+            ${{ steps.jit-fallback.outputs.env-assignment }}
+            ${{ steps.gpu-arch.outputs.env-assignment }}
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

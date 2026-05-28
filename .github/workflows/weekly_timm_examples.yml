@@ -67,6 +67,16 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
     - name: Run Timm Examples Tests
       id: timm_tests
       continue-on-error: true
@@ -88,6 +98,8 @@ jobs:
           PYTHONUNBUFFERED=1
           QUARK_DISABLE_COMPILE=1
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
     - name: Upload logs
       if: always()  # Upload logs even if tests fail
       uses: actions/upload-artifact@v3

@@ -58,7 +58,7 @@ _ARTIFACT_COMPOSITIONS = [
         id="legacy_hw_emulation",
     ),
     pytest.param(
-        onnx_ops.onnx_ops_aot_sources,
+        onnx_ops.onnx_ops_sources,
         [
             onnx_ops.ort_glue_sources,
             onnx_ops.shared_kernel_sources_cpu,
@@ -74,13 +74,7 @@ _ARTIFACT_COMPOSITIONS = [
             onnx_ops.shared_kernel_sources_cuda,
             onnx_ops.ort_bfp_mx_wrappers_cuda,
         ],
-        id="onnx_ops_aot",
-    ),
-    pytest.param(
-        onnx_ops.onnx_ops_jit_stable_abi_sources,
-        [onnx_ops.torch_ops_source, onnx_ops.shared_kernel_sources_cpu],
-        [onnx_ops.torch_ops_source, onnx_ops.shared_kernel_sources_cpu, onnx_ops.shared_kernel_sources_cuda],
-        id="onnx_ops_jit_stable_abi",
+        id="onnx_ops",
     ),
     pytest.param(
         onnx_ops.ort_lib_jit_sources,

@@ -108,6 +108,16 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: ${{ inputs.required-cuda-devices }}
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ inputs.torch-version }}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ inputs.accelerator-version }}
     - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }}, Torch ${{ inputs.torch-version }} and Transformers ${{ inputs.transformers-version }} (${{ inputs.required-cuda-devices }} GPUs)
       uses: ./.github/actions/docker_run_with_gpu
       with:
@@ -127,3 +137,5 @@ jobs:
           QUARK_LOG_LEVEL=info
           QUARK_CI_VERBOSE=0
           ${{ inputs.include-slow-tests == '1' && 'QUARK_TEST_WITH_SLOW=1' || '' }}
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}

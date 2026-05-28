@@ -94,6 +94,16 @@ jobs:
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
           (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
+      - name: Resolve GPU build architecture policy
+        id: gpu-arch
+        uses: ./.github/actions/get_gpu_build_arch_policy
+        with:
+          accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+      - name: Check JIT Fallback
+        id: jit-fallback
+        uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+        with:
+          torch-version: ${{ env.PYTORCH_VERSION }}
       - name: Setup Coverity for Python
         uses: ./.github/actions/docker_run_with_gpu
         with:
@@ -110,6 +120,8 @@ jobs:
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
             GITHUB_WORKSPACE=${{ github.workspace }}
             QUARK_CI_VERBOSE=0
+            ${{ steps.gpu-arch.outputs.env-assignment }}
+            ${{ steps.jit-fallback.outputs.env-assignment }}
       - name: Setup Coverity for C++
         uses: ./.github/actions/docker_run_with_gpu
         with:
@@ -126,6 +138,8 @@ jobs:
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
             GITHUB_WORKSPACE=${{ github.workspace }}
             QUARK_CI_VERBOSE=0
+            ${{ steps.gpu-arch.outputs.env-assignment }}
+            ${{ steps.jit-fallback.outputs.env-assignment }}
 
   NotifyTeams:
     name: Notify Teams

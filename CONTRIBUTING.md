@@ -67,8 +67,21 @@ Create a new branch according to our [Branching Strategy](#branching-strategy).
 
 ```bash
 git checkout -b a-new-branch-name
-pip install -e .
+# Recommended: install torch matching your accelerator first, then:
+pip install --no-build-isolation -e .
 ```
+
+`--no-build-isolation` reuses the active env's torch (so the wheel's `_C`
+links against the exact torch you've chosen). Plain `pip install -e .` also
+works — pip pulls torch into an isolated build env from PyPI's default index
+(CUDA-tagged on Linux x86_64, CPU elsewhere); set `PIP_EXTRA_INDEX_URL` (e.g.
+`https://download.pytorch.org/whl/rocm7.1`) to swap the build-env torch
+variant.
+
+The build auto-detects the installed torch's accelerator family and tags the
+wheel accordingly. Set `QUARK_ACCELERATOR=cpu|cuda|rocm` to force a different
+family — common case: `QUARK_ACCELERATOR=cpu` to produce a CPU-only wheel from
+a GPU-torch host. `cuda`/`rocm` are sanity-checked against the installed torch.
 
 ### Develop in your branch
 
@@ -172,6 +185,28 @@ You can manually trigger the kernel build workflow directly from the GitHub Acti
 5. Click **Run workflow** to start the execution
 
 This method allows you to trigger kernel builds without creating a Pull Request or modifying any files.
+
+**`QUARK_BUILD_DISABLE_JIT_FALLBACK` Environment Variable:**
+
+When a pre-compiled stable-ABI (Application Binary Interface) extension is not found at runtime, Quark normally falls back to JIT-compiling it from source. Setting `QUARK_BUILD_DISABLE_JIT_FALLBACK=1` disables that fallback and raises a `RuntimeError` instead.
+
+The flag gates both stable-ABI surfaces that the wheel pre-compiles:
+
+* `quark.torch.kernel.hw_emulation._C` — torch hardware-emulation kernels
+* `quark.onnx.operators.custom_ops._C` — ONNX custom ops (stable-ABI surface only; the legacy ORT lib at `libcustom_ops{,_gpu}` is always JIT-compiled and is not affected)
+
+This is used in CI for PyTorch >= 2.10, where both stable-ABI extensions are expected to be present, to catch packaging or build issues that would otherwise be silently masked by JIT compilation.
+
+* **Values**: `1` (disable JIT fallback), `0` or unset (allow JIT fallback)
+* **Default**: Unset (JIT fallback is allowed)
+
+```bash
+# Error if the precompiled extension is missing (CI mode)
+QUARK_BUILD_DISABLE_JIT_FALLBACK=1 python -c "import quark"
+
+# Allow JIT fallback (default behavior)
+python -c "import quark"
+```
 
 ##### CI Verbosity Control
 

@@ -1,7 +1,14 @@
 [build-system]
+# Stock setuptools.build_meta. ``--no-build-isolation`` is the preferred install
+# path: it reuses the active env's torch directly (no per-build re-download).
+# Default isolation also works -- pip pulls torch via ``[build-system].requires``
+# below; set ``PIP_EXTRA_INDEX_URL`` to override PyPI's default torch index for
+# non-default accelerators (ROCm). ``QUARK_ACCELERATOR=cpu|cuda|rocm`` overrides
+# the auto-detected family (e.g. CPU wheel from GPU-torch env). See CONTRIBUTING.md.
 build-backend = "setuptools.build_meta"
 requires = [
   "setuptools >= 61.0",
+  "torch>=2.2.0",
   # these are used by contrib/onnx_utils to generate protobuf files,
   # see setup.py for the invocation
   # version is arbitrarily set to 31.1 for an older protoc binary for wider
@@ -66,7 +73,13 @@ quark-cli = "quark.experimental.cli.main:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
-version = { attr = 'quark.__version__' }
+# `[project].dynamic = ["version"]` declares version as dynamic; the value is
+# computed at build time by setup.py and passed via `setup(version=...)`. We
+# deliberately do NOT use `attr = 'quark.__version__'` here: setuptools >= 82
+# strictly PEP 440-validates that resolution path, and `setup.py` writes
+# `quark/version.py` mid-run, so the attr resolver hits the `quark/__init__.py`
+# fallback before it's overwritten and aborts metadata generation. Letting the
+# `setup.py` kwarg be the single source of truth sidesteps that race entirely.
 
 [tool.ruff]
 line-length = 120

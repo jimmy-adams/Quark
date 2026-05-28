@@ -234,6 +234,11 @@ jobs:
         else
           docker pull ${image}
         fi
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.TORCH_VERSION }}
     - name: Run Vision Regression Test
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
@@ -242,6 +247,7 @@ jobs:
         HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
+        JIT_FALLBACK_ENV: ${{ steps.jit-fallback.outputs.env-assignment }}
       run: |
         # This single command now runs inside the docker container
         docker run \
@@ -267,6 +273,7 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e GITHUB_ACTIONS=True \
+        ${JIT_FALLBACK_ENV:+-e $JIT_FALLBACK_ENV} \
         ${{ steps.docker-pull.outputs.image }} \
         bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh \
           "${{ matrix.notebook_name }}" \

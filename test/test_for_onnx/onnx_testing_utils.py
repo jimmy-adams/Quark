@@ -24,7 +24,7 @@ logger = ScreenLogger(__name__)
 @functools.cache
 def _ensure_torch_legacy_library() -> None:
     # No-op on torch < 2.10: pybind11 surface already lives in the ORT lib
-    # that ``compile_library`` built at import time.
+    # that ``_initialize_kernels`` built at import time.
     if not torch_supports_stable_abi():
         return
     try:

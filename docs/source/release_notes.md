@@ -18,6 +18,36 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
   - `from quark.testing import skip_if_no_gpu, slow_test, slow_test_if` → `from quark.common.utils.testing_utils import skip_if_no_gpu, slow_test, slow_test_if`
   - `from quark.testing.common_utils import TestCase` → `from quark.common.utils.testing_utils import TestCase`
 
+#### Packaging
+
+- **Pre-compiled `_C` extensions in release/nightly wheels** (PyTorch >= 2.10). Wheels now ship pre-built stable-ABI extensions for `quark.torch.kernel.hw_emulation` and `quark.onnx.operators.custom_ops`, so first-import no longer triggers a JIT compile (which previously cost ~10s per cold cache and required a host C++ compiler + nvcc/hipcc on the user machine). To keep the wheel ABI honest, the filename now carries a PEP 440 local-version segment encoding the GPU SDK family and torch major.minor it was built against, and the platform tag is no longer `py3-none-any`. For example:
+  - Before: `amd_quark-0.12-py3-none-any.whl`
+  - After:  `amd_quark-0.12+cu128.torch2.10-cp312-cp312-linux_x86_64.whl` (or `+rocm71.torch2.10` on AMD, `+torch2.10` on CPU-only builds)
+
+  Downstream tooling that pins by exact wheel filename — internal artifactory mirror scripts, `install_quark` variants, eval harnesses, container build recipes — must broaden its match pattern accordingly. The local-version segment is dot-separated rather than dash-separated (`+cu128.torch2.10`, not `+cu128-torch2.10`) because PEP 427 reserves `-` as the build-tag delimiter, so the dash form fails `packaging.utils.parse_wheel_filename`.
+
+- **Initial wheel release matrix.** Each release/nightly cycle now publishes the following set of wheels across upstream PyTorch's accelerator sub-indexes (`download.pytorch.org/whl/<accel>/`):
+
+  | Row | OS      | Accelerator | Python tags        | Wheel kind        | Artifact count | `Requires-Dist: torch` | Notes |
+  |-----|---------|-------------|--------------------|-------------------|----------------|------------------------|-------|
+  | 1   | Linux   | cpu         | cp311/cp312/cp313  | platform `cp`     | 3              | `>= 2.10`              | Published to PyPI (CPU torch lives there too; no accel-specific index). |
+  | 2   | Windows | cpu         | cp311/cp312/cp313  | platform `cp`     | 3              | `>= 2.10`              | Same as row 1. |
+  | 3   | any     | any (catch-all) | —              | universal `py3-none-any` | **1**     | `>= 2.2`               | Single universal wheel — published to every accel sub-index (rows 4/6/8 reuse this artifact) and serves as the fallback for rows 5/7/9. |
+  | 4   | Linux   | rocm-6.4    | —                  | universal (row 3) | (reuse)        | `>= 2.2`               | **ROCm 6.4 is universal-wheel-only** — upstream `whl/rocm6.4/` caps at torch 2.9.1 (pre-stable-ABI), so no `cp` wheel is possible. First import JIT-compiles `_C`. |
+  | 5   | Linux   | rocm-7.1    | cp311/cp312/cp313  | platform `cp`     | 3              | `>= 2.10`              | `whl/rocm7.1/` ships torch 2.10/2.11/2.12; one `cp` wheel covers all three via stable-ABI forward compatibility. |
+  | 6   | Linux   | cuda-12.8   | —                  | universal (row 3) | (reuse)        | `>= 2.2`               | Covers the torch `< 2.10` cohort on cu128; pip backtracks to it when the row-7 `cp` wheel's torch pin fails. |
+  | 7   | Linux   | cuda-12.8   | cp311/cp312/cp313  | platform `cp`     | 3              | `>= 2.10`              | `whl/cu128/` ships torch 2.7-2.11; one `cp` wheel covers 2.10+ via stable-ABI. |
+  | 8   | Windows | cuda-12.8   | —                  | universal (row 3) | (reuse)        | `>= 2.2`               | Windows variant of row 6. |
+  | 9   | Windows | cuda-12.8   | cp311/cp312/cp313  | platform `cp`     | 3              | `>= 2.10`              | Same as row 7. |
+  | **Total** | | | | | **16 unique wheels** | | (rows 4/6/8 reuse the row-3 artifact) |
+
+  **Universal wheel (row 3) — what it covers.** The `py3-none-any` wheel ships no compiled `_C` and remains the fallback for two scenarios:
+
+  1. **User on torch `< 2.10`.** The `cp` wheels declare `Requires-Dist: torch>=2.10` (their stable-ABI `_C` requires torch 2.10+). pip's resolver fails the `cp` pin, backtracks to the universal wheel whose looser `torch>=2.2` pin satisfies. Install proceeds; first `import quark` JIT-compiles `_C` against the user's torch + accelerator (requires host C++ compiler + nvcc/hipcc).
+  2. **User on a Python/OS combo without a `cp` wheel** — e.g., Python 3.10, macOS, Linux aarch64. pip's tag filter excludes the `cp` candidates and only the `py3-none-any` candidate remains; same JIT-on-import behavior.
+
+  The `torch>=2.2` floor on the universal wheel matches Quark's existing source-code prerequisite (`CONTRIBUTING.md`, `docs/source/install.rst`, `pyproject.toml`'s build-time `torch>=2.2.0`).
+
 #### Shapeshifter (formerly ONNX Adapter)
 
 ##### Deprecations and breaking changes

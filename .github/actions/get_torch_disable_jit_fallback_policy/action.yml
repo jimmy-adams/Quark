@@ -1,0 +1,57 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: 'Get torch disable-JIT-fallback policy'
+# On torch >= 2.10 the canonical Quark C++ extension is the AOT-built
+# stable-ABI `_C` module (shipped in the wheel or produced by `pip install
+# -e .`). At runtime, `QUARK_BUILD_DISABLE_JIT_FALLBACK=1` turns a missing
+# pre-compiled artifact into a hard error instead of silently falling back
+# to JIT compilation — so packaging regressions in wheel-only environments
+# surface loudly in CI rather than being hidden by an on-the-fly rebuild.
+# We only enable the guard for torch >= 2.10 because that is the version
+# line where the stable-ABI path is the expected default; older torch still
+# legitimately relies on JIT and would fail this guard spuriously.
+description: 'Resolves whether QUARK_BUILD_DISABLE_JIT_FALLBACK should be set, based on the PyTorch version. The flag promotes "missing pre-compiled artifact" into a hard error (no silent JIT fallback) on torch >= 2.10, where the stable-ABI `_C` extension is the canonical pre-compiled path.'
+
+inputs:
+  torch-version:
+    description: 'PyTorch version string (e.g., 2.10.0)'
+    required: true
+
+outputs:
+  env-assignment:
+    description: '"QUARK_BUILD_DISABLE_JIT_FALLBACK=1" when torch >= 2.10, empty string otherwise. Designed to be dropped directly into a workflow `env-vars` / `env` block (or used as the value half of an env assignment).'
+    # Whichever platform-gated step ran emits the value; the skipped one yields
+    # an empty string, so `||` selects the live output.
+    value: ${{ steps.check-bash.outputs.env_assignment || steps.check-pwsh.outputs.env_assignment }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: check-bash
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        torch_major=$(echo "${{ inputs.torch-version }}" | cut -d. -f1)
+        torch_minor=$(echo "${{ inputs.torch-version }}" | cut -d. -f2)
+        if [[ ${torch_major} -gt 2 || ( ${torch_major} -eq 2 && ${torch_minor} -ge 10 ) ]]; then
+          echo "env_assignment=QUARK_BUILD_DISABLE_JIT_FALLBACK=1" >> $GITHUB_OUTPUT
+        else
+          echo "env_assignment=" >> $GITHUB_OUTPUT
+        fi
+
+    # Windows self-hosted runners don't ship bash on PATH; mirror the bash
+    # branch in pwsh. Pattern matches print_runner_environment's dual-shell
+    # layout.
+    - id: check-pwsh
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $parts = '${{ inputs.torch-version }}' -split '\.'
+        $torchMajor = [int]$parts[0]
+        $torchMinor = [int]$parts[1]
+        if ($torchMajor -gt 2 -or ($torchMajor -eq 2 -and $torchMinor -ge 10)) {
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'env_assignment=QUARK_BUILD_DISABLE_JIT_FALLBACK=1'
+        } else {
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'env_assignment='
+        }

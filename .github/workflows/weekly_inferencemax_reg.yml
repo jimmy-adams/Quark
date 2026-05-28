@@ -823,6 +823,11 @@ jobs:
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: ${{ matrix.require_gpu_count }}
+      - name: Check JIT Fallback
+        id: jit-fallback
+        uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+        with:
+          torch-version: ${{ env.PYTORCH_VERSION }}
       - name: Run quantization
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus_quant.outputs.ids }}
@@ -831,6 +836,7 @@ jobs:
           HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
+          JIT_FALLBACK_ENV: ${{ steps.jit-fallback.outputs.env-assignment }}
         run: |
           TEST_CMD="${GITHUB_WORKSPACE}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \
             '${{ matrix.cfg_name }}' \
@@ -869,6 +875,7 @@ jobs:
           -e QUARK_EVAL_SAVE_TO_JSON_PATH=${GITHUB_WORKSPACE}/logs_regression_test/experiment_report.json \
           -e SKIP_CLEANUP=${{ matrix.eval_with_vllm && 'true' || 'false' }} \
           -e SKIP_QUARK_RELOAD=${{ matrix.eval_with_vllm && 'true' || 'false' }} \
+          ${JIT_FALLBACK_ENV:+-e $JIT_FALLBACK_ENV} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${TEST_CMD}"
 

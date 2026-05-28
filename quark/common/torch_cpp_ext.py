@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""Shared build-flag, AOT factory, and runtime lib-loading helpers.
+"""Shared build-flag, pre-compilation factory, and runtime lib-loading helpers.
 
 Source lists live in ``quark.common.torch_cpp_build_specs``; this module is backend-agnostic.
 """
@@ -14,7 +14,7 @@ import os
 import platform
 import site
 import sysconfig
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -136,6 +136,32 @@ def load_precompiled_library(lib_path: Path | None) -> bool:
         return False
 
 
+_JIT_FALLBACK_DISABLE_ENV = "QUARK_BUILD_DISABLE_JIT_FALLBACK"
+
+
+def jit_fallback_disabled() -> bool:
+    """``True`` iff ``QUARK_BUILD_DISABLE_JIT_FALLBACK`` is set to a truthy value.
+
+    Gates every JIT entry point — stable-ABI fallback AND legacy JIT paths —
+    so a CI run with the flag set never silently recompiles when a pre-compiled
+    artifact (or pre-warmed JIT cache) was expected.
+    """
+    return os.environ.get(_JIT_FALLBACK_DISABLE_ENV, "0") not in ("0", "")
+
+
+def raise_if_jit_fallback_disabled(artifact_description: str) -> None:
+    """Raise ``RuntimeError`` when the JIT-fallback gate is set.
+
+    Centralizes the error message so every JIT call site emits the same
+    "<artifact> not available and <env> is set" signal.
+    """
+    if jit_fallback_disabled():
+        raise RuntimeError(
+            f"{artifact_description} not available and {_JIT_FALLBACK_DISABLE_ENV} "
+            f"is set. Refusing to fall back to JIT compilation."
+        )
+
+
 def load_stable_abi_library(
     base_dir: Path,
     package_subpath: Path,
@@ -254,6 +280,90 @@ def _gpu_env_hint() -> str:
     return "If the failure looks environment-related, check CUDA_HOME, TORCH_CUDA_ARCH_LIST, and that nvcc is on PATH."
 
 
+def load_or_jit_stable_abi(
+    *,
+    base_dir: Path,
+    package_subpath: Path,
+    library_name: str,
+    display_name: str,
+    jit_compile_fn: Callable[[], bool],
+) -> None:
+    """Pre-compiled → gate → JIT bootstrap for a stable-ABI extension.
+
+    Callers must gate on :func:`~quark.common.utils.torch_utils.torch_supports_stable_abi`
+    themselves; stable-ABI is meaningless on torch < 2.10 where neither the runtime nor
+    a fresh JIT compile can succeed.
+
+    Raises ``RuntimeError`` if both the precompiled load and the JIT compile fail —
+    silent fall-through would mask the regression behind whatever code path the
+    caller chose next (legacy build, empty library path, etc.).
+    """
+    if load_stable_abi_library(base_dir, package_subpath, library_name, display_name=display_name):
+        return
+    raise_if_jit_fallback_disabled(display_name)
+    if not jit_compile_fn():
+        raise RuntimeError(f"Stable-ABI {display_name} extension could not be loaded and JIT compilation failed.")
+
+
+def jit_compile_stable_abi_library(
+    *,
+    name: str,
+    sources: Sequence[str],
+    include_paths: Sequence[str],
+    label: str,
+    extra_defines: Sequence[str] = (),
+    extra_windows_defines: Sequence[str] = (),
+    extra_isolated_includes: Sequence[str] = (),
+    pin_rocm_arch: bool = True,
+) -> bool:
+    """Stable-ABI JIT via ``torch.utils.cpp_extension.load``; ``True`` on success.
+
+    ``pin_rocm_arch`` (default): wrap ``load`` in :func:`set_rocm_user_architecture`
+    to skip ROCm multi-arch fan-out; opt out for full-matrix builds.
+
+    ``extra_isolated_includes``: ``-I`` on cxx *and* nvcc/hipcc (not
+    ``extra_include_paths``) to skip hipify — ORT headers get ``_hip.h`` siblings
+    that duplicate symbols when both copies land in one TU.
+
+    Callers gate on ``torch_supports_stable_abi`` and resolve ``torch.ops.*`` themselves.
+    """
+    from torch.utils.cpp_extension import load  # local import: keeps module importable in CPU-only envs.
+
+    is_cuda = torch.cuda.is_available()
+    is_windows = platform.system().lower() == "windows"
+
+    isolated_include_flags = [f"-I{p}" for p in extra_isolated_includes]
+    extra_cflags, extra_cuda_cflags = compose_compile_flags(
+        use_cuda=is_cuda,
+        is_windows=is_windows,
+        debug=False,
+        extra_defines=[*extra_defines, *isolated_include_flags],
+        extra_windows_defines=extra_windows_defines,
+    )
+
+    arch_ctx: Any = set_rocm_user_architecture() if pin_rocm_arch else contextlib.nullcontext()
+    try:
+        with arch_ctx:
+            logger.info(
+                f"Compiling stable ABI {label} extension via JIT. First-time compilation may take a few minutes..."
+            )
+            load(
+                name=name,
+                sources=list(sources),
+                extra_cflags=extra_cflags,
+                extra_cuda_cflags=extra_cuda_cflags,
+                extra_include_paths=list(include_paths),
+                is_python_module=False,
+                verbose=False,
+            )
+    except Exception as e:
+        logger.warning(f"Stable ABI {label} JIT compilation failed: {e}")
+        return False
+
+    logger.info(f"Stable ABI {label} JIT compilation complete.")
+    return True
+
+
 def compose_compile_flags(
     *,
     use_cuda: bool,
@@ -313,26 +423,34 @@ def make_setuptools_extension(
     include_paths: Sequence[str] = (),
     extra_defines: Sequence[str] = (),
     extra_windows_defines: Sequence[str] = (),
+    extra_isolated_includes: Sequence[str] = (),
     use_cuda: bool,
     debug: bool = False,
     define_macros: list[tuple[str, str | None]] | None = None,
 ) -> Any:  # setuptools.Extension; setuptools ships no type stubs.
-    """Build a setuptools ``Extension`` for the wheel/AOT path.
+    """Build a setuptools ``Extension`` for the wheel/pre-compilation path.
 
     Never narrows ``PYTORCH_ROCM_ARCH`` / ``TORCH_CUDA_ARCH_LIST`` so wheel
     builds stay multi-arch. ``CUDAExtension`` on ``use_cuda`` covers ROCm too
     (``BuildExtension`` hipifies).
+
+    ``extra_isolated_includes``: ``-I`` on cxx *and* nvcc/hipcc (not
+    ``include_dirs``) to skip hipify — ORT headers get ``_hip.h`` siblings
+    that duplicate symbols when both copies land in one TU. Mirrors
+    :func:`jit_compile_stable_abi_library` so JIT and pre-compilation paths
+    stay aligned.
     """
     from torch.utils.cpp_extension import CppExtension, CUDAExtension
 
     is_windows = platform.system().lower() == "windows"
 
     rewritten_sources = [_relpath_from_cwd(s) for s in sources]
+    isolated_include_flags = [f"-I{p}" for p in extra_isolated_includes]
     cxx_flags, nvcc_flags = compose_compile_flags(
         use_cuda=use_cuda,
         is_windows=is_windows,
         debug=debug,
-        extra_defines=extra_defines,
+        extra_defines=[*extra_defines, *isolated_include_flags],
         extra_windows_defines=extra_windows_defines,
     )
 

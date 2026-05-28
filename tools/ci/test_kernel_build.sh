@@ -62,6 +62,11 @@ source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${accele
 # TODO: remove before merging
 apt update && apt install -y file
 
+find_precompiled_setuptools_ext() {
+    local module="${1}"
+    python -c "import importlib, pathlib; from quark.common import torch_cpp_ext; m = importlib.import_module('${module}'); p = pathlib.Path(*'${module}'.split('.')); r = torch_cpp_ext.find_setuptools_extension(pathlib.Path(m.__file__).parent, p); print(r or '')" 2>/dev/null
+}
+
 check_kernel_binaries() {
     local detected_extension_subdir=${extension_subdir}
     if [[ -z "${detected_extension_subdir}" ]]; then
@@ -88,44 +93,47 @@ check_kernel_binaries() {
     supports_stable_abi=$(python -c "from quark.common.utils.torch_utils import torch_supports_stable_abi; print(torch_supports_stable_abi())")
     echo "PyTorch supports stable-ABI custom ops: ${supports_stable_abi}"
 
-    # PyTorch >= 2.10 produces the stable-ABI build; older torch produces the
-    # legacy ``kernel_ext``. Detect which by inspecting the cache (re-invoking
-    # Python here can fail under the same env that just compiled the kernel).
-    if [[ -f "${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so" ]]; then
+    hw_emulation_setuptools_ext=$(find_precompiled_setuptools_ext "quark.torch.kernel.hw_emulation")
+    if [[ -n "${hw_emulation_setuptools_ext}" ]]; then
+        echo "found hw_emulation setuptools _C extension at ${hw_emulation_setuptools_ext}"
+    elif [[ -f "${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so" ]]; then
         echo "found quark_hw_emulation_stable_abi.so at ${hw_emulation_stable_abi_dir}"
-    else
-        if [[ ! -f "${kernel_ext_dir}/kernel_ext.so" ]]; then
-            echo "NOT found ${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so nor ${kernel_ext_dir}/kernel_ext.so"
-            exit 1
-        fi
+    elif [[ -f "${kernel_ext_dir}/kernel_ext.so" ]]; then
         echo "found kernel_ext.so at ${kernel_ext_dir}"
-    fi
-    #  GPU checks are done if any of `nvidia-smi` or `rocm-smi` are available and return zero exit code
-    if [[ ! -f "${libcustom_ops_dir}/libcustom_ops.so" ]]; then
-        echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}"
+    else
+        echo "NOT found pre-compiled setuptools _C extension, ${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so, nor ${kernel_ext_dir}/kernel_ext.so"
         exit 1
     fi
-    echo "found libcustom_ops.so at ${libcustom_ops_dir}"
-    if nvidia-smi &> /dev/null || rocm-smi &> /dev/null; then
-        if [[ ! -f "${libcustom_ops_dir}/libcustom_ops_gpu.so" ]]; then
-            echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
-            exit 1
-        fi
-        echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
-    fi
-
     if [[ "${supports_stable_abi}" == "True" ]]; then
-        stable_abi_lib=$(ls "${custom_ops_stable_abi_dir}"/quark_custom_ops_stable_abi.* 2>/dev/null | head -1)
-        if [[ -z "${stable_abi_lib}" ]]; then
-            echo "NOT found stable-ABI custom ops library at ${custom_ops_stable_abi_dir}"
-            exit 1
+        custom_ops_setuptools_ext=$(find_precompiled_setuptools_ext "quark.onnx.operators.custom_ops")
+        if [[ -n "${custom_ops_setuptools_ext}" ]]; then
+            echo "found custom_ops setuptools _C extension at ${custom_ops_setuptools_ext}"
+        else
+            stable_abi_lib=$(ls "${custom_ops_stable_abi_dir}"/quark_custom_ops_stable_abi.* 2>/dev/null | head -1)
+            if [[ -z "${stable_abi_lib}" ]]; then
+                echo "NOT found pre-compiled setuptools _C extension nor stable-ABI JIT artifact at ${custom_ops_stable_abi_dir}"
+                exit 1
+            fi
+            file -E "${stable_abi_lib}" && echo "found stable-ABI custom ops JIT artifact at ${stable_abi_lib}"
         fi
-        file -E "${stable_abi_lib}" && echo "found stable-ABI custom ops library at ${stable_abi_lib}"
 
         # Test-only artifact — must NOT exist after a bare ``import quark.onnx``.
         if [[ -f "${libcustom_ops_torch_legacy_dir}/libcustom_ops_torch_legacy.so" ]]; then
             echo "UNEXPECTED libcustom_ops_torch_legacy.so present after import-time build"
             exit 1
+        fi
+    else
+        if [[ ! -f "${libcustom_ops_dir}/libcustom_ops.so" ]]; then
+            echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}"
+            exit 1
+        fi
+        echo "found libcustom_ops.so at ${libcustom_ops_dir}"
+        if nvidia-smi &> /dev/null || rocm-smi &> /dev/null; then
+            if [[ ! -f "${libcustom_ops_dir}/libcustom_ops_gpu.so" ]]; then
+                echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
+                exit 1
+            fi
+            echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
         fi
     fi
     echo "Quark's kernel build succeeded"

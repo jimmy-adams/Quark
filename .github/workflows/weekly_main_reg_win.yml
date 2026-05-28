@@ -53,6 +53,7 @@ jobs:
         python-version: 3.13
         auto-activate-base: False
     - name: Install requirements
+      id: install-reqs
       shell: powershell
       run: |
         echo ${env:PATH}
@@ -62,6 +63,16 @@ jobs:
         pip install -r test\requirements.txt
         pip install build setuptools wheel
         pip install transformers==5.2.0  # Latest version
+        $torchVer = python -c "import torch; print(torch.__version__.split('+')[0])"
+        echo "torch-version=$torchVer" >> ${env:GITHUB_OUTPUT}
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ steps.install-reqs.outputs.torch-version }}
+    - name: Set JIT Fallback env
+      shell: powershell
+      run: Add-Content -Path $env:GITHUB_ENV -Value "${{ steps.jit-fallback.outputs.env-assignment }}"
     - name: Install quark from artifactory
       if: github.event_name == 'schedule'
       shell: powershell

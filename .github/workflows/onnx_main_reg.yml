@@ -142,6 +142,16 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
+    - name: Check JIT Fallback
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
+    - name: Resolve GPU build architecture policy
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
     - name: Print test information
       run: |
         echo "Github Workspace: ${{ github.workspace }}"
@@ -172,6 +182,8 @@ jobs:
           EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
           QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
     - name: Upload logs
       if: always()
       uses: actions/upload-artifact@v3

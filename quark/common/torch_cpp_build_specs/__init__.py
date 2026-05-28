@@ -33,17 +33,17 @@ Lives in ``quark.common`` so ``setup.py`` can import without triggering
 """
 
 from quark.common.torch_cpp_build_specs.constants import (
-    ONNX_OPS_AOT_NAME,
-    ONNX_OPS_JIT_STABLE_ABI_NAME,
+    HW_EMULATION_C_MODULE,
+    ONNX_CUSTOM_OPS_C_MODULE,
+    ONNX_CUSTOM_OPS_JIT_BASENAME,
     ORT_WINDOWS_DEFINE,
-    TORCH_OPS_AOT_NAME,
     TORCH_TARGET_VERSION_DEFINE,
 )
 
 __all__ = [
-    "ONNX_OPS_AOT_NAME",
-    "ONNX_OPS_JIT_STABLE_ABI_NAME",
+    "HW_EMULATION_C_MODULE",
+    "ONNX_CUSTOM_OPS_C_MODULE",
+    "ONNX_CUSTOM_OPS_JIT_BASENAME",
     "ORT_WINDOWS_DEFINE",
-    "TORCH_OPS_AOT_NAME",
     "TORCH_TARGET_VERSION_DEFINE",
 ]

@@ -131,18 +131,32 @@ clean_quark_torch_extensions_cache() {
 }
 
 install_quark_from_current_src() {
-    # Installs quark on the already activated conda environment, if any
+    # Builds Quark against the active conda env's torch (installed by
+    # install_torch.sh). --no-build-isolation skips pip's isolated build-env
+    # torch download and reuses the conda env's torch directly -- faster and
+    # guarantees we test the same torch install_torch.sh installed.
 
     editable_build=${1,,} # e.g., true or false
     root_dir=${2:-${workspace_root_dir}}
 
+    # Fail fast if the caller forgot to run install_torch first.
+    python -c "import torch" 2>/dev/null \
+        || { echo "ERROR: torch is not importable; install_torch must run first" >&2; exit 1; }
+
+    # protobuf-protoc-bin / mypy-protobuf are PEP 517 build-system requires
+    # (see pyproject.toml); --no-(build-)isolation skips pip's auto-install of
+    # those, so they must already be in the active env. Installed here (not in
+    # set_conda) to avoid pulling types-protobuf into the lint env, where it
+    # would shadow mypy's protobuf stubs and surface latent quark.onnx errors.
+    pip install "protobuf-protoc-bin==31.1" mypy-protobuf
+
     cd ${root_dir}
     if [[ -n "${editable_build}" && ("${editable_build}" == "1" || "${editable_build}" == "true" || "${editable_build}" == "yes") ]]; then
         echo "Installing quark in editable mode"
-        pip install -e .
+        pip install --no-build-isolation -e .
     else
         echo "Installing quark from locally built wheel"
-        python -m build . --sdist --wheel --outdir output_whl
+        python -m build --no-isolation . --sdist --wheel --outdir output_whl
         pip install output_whl/*.whl
     fi
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`

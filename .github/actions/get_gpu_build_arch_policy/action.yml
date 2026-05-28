@@ -1,0 +1,62 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: 'Get GPU build architecture policy'
+# Source builds of the Quark C++ extension default to PyTorch's full multi-arch
+# fan-out (every arch the active torch was built against). That's slow, bloats
+# the .so, and can fail when one of those archs isn't on the local toolchain.
+# This action pins the build env to the union of GPU archs CI actually runs on,
+# so we don't drift across workflows. Update the lists below when the CI fleet
+# gains a new GPU type.
+description: 'Resolves PYTORCH_ROCM_ARCH / TORCH_CUDA_ARCH_LIST for Quark source builds to the hardcoded list of GPU architectures covered by the CI fleet.'
+
+# CI ROCm fleet: MI210 / MI250 (gfx90a), MI300 / MI300X / MI325 (gfx942).
+# CI CUDA fleet: V100 (sm_70). Add new SDK majors as runners come online.
+inputs:
+  accelerator-version:
+    description: 'cpu, cuda-X.Y, or rocm-X.Y (matches matrix.accelerator-version / env.ACCELERATOR_VERSION)'
+    required: true
+
+outputs:
+  env-assignment:
+    description: '"PYTORCH_ROCM_ARCH=..." / "TORCH_CUDA_ARCH_LIST=..." (or empty for CPU). Drop into a docker_run_with_gpu env-vars block; the same value is also exported to $GITHUB_ENV for native steps.'
+    # Whichever platform-gated step ran emits the value; the skipped one yields
+    # an empty string, so `||` selects the live output.
+    value: ${{ steps.resolve-bash.outputs.env_assignment || steps.resolve-pwsh.outputs.env_assignment }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: resolve-bash
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        case "${{ inputs.accelerator-version }}" in
+          rocm-*) assignment="PYTORCH_ROCM_ARCH=gfx90a;gfx942" ;;
+          cuda-*) assignment="TORCH_CUDA_ARCH_LIST=7.0" ;;
+          *)      assignment="" ;;
+        esac
+
+        if [[ -n "${assignment}" ]]; then
+          echo "${assignment}" >> "${GITHUB_ENV}"
+        fi
+        echo "env_assignment=${assignment}" >> "${GITHUB_OUTPUT}"
+        echo "[get_gpu_build_arch_policy] ${{ inputs.accelerator-version }} -> ${assignment:-<no GPU arch (CPU build)>}"
+
+    # Windows self-hosted runners (compile-kernels-windows-cuda-12) don't ship
+    # bash on PATH; mirror the bash branch in pwsh. Pattern matches
+    # print_runner_environment's dual-shell layout.
+    - id: resolve-pwsh
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $accel = '${{ inputs.accelerator-version }}'
+        $assignment = switch -Regex ($accel) {
+          '^rocm-' { 'PYTORCH_ROCM_ARCH=gfx90a;gfx942' }
+          '^cuda-' { 'TORCH_CUDA_ARCH_LIST=7.0' }
+          default  { '' }
+        }
+        if ($assignment) { Add-Content -Path $env:GITHUB_ENV -Value $assignment }
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "env_assignment=$assignment"
+        $display = if ($assignment) { $assignment } else { '<no GPU arch (CPU build)>' }
+        Write-Host "[get_gpu_build_arch_policy] $accel -> $display"
