@@ -10,6 +10,7 @@ import torch
 import torch.nn as nn
 
 from quark.common.utils.testing_utils import require_accelerate, require_torch_multi_gpu
+from quark.torch.utils.llm import device_mapping as device_mapping_module
 from quark.torch.utils.llm.device_mapping import (
     _log_device_map_distribution,
     check_need_rebalance,
@@ -218,6 +219,53 @@ def test_log_device_map_distribution(device_map):
 # =============================================================================
 # Tests for preview_device_map
 # =============================================================================
+# =============================================================================
+# Tests for create_auto_adjusted_device_map num_hidden_layers fallback
+# =============================================================================
+class _ConfigStub:
+    """Lightweight stand-in for AutoConfig; only the attribute lookups exercised by
+    create_auto_adjusted_device_map matter here."""
+
+    def __init__(self, num_hidden_layers=None, text_config=None):
+        if num_hidden_layers is not None:
+            self.num_hidden_layers = num_hidden_layers
+        if text_config is not None:
+            self.text_config = text_config
+
+
+def test_create_auto_adjusted_device_map_reads_num_hidden_layers_from_text_config(monkeypatch):
+    """Wrapped multimodal configs (e.g. Mllama, Qwen3.5-MoE) put LM hyperparameters
+    under config.text_config — the fallback must read it instead of bailing to 'auto'."""
+    captured: dict[str, object] = {}
+
+    def fake_preview(config, max_memory, use_no_split):  # noqa: ARG001
+        captured["called"] = True
+        return {"model.layers.0": 0, "model.layers.1": 1}, {0: 1, 1: 1}
+
+    monkeypatch.setattr(device_mapping_module, "preview_device_map", fake_preview)
+
+    config = _ConfigStub(text_config=_ConfigStub(num_hidden_layers=2))
+    result = create_auto_adjusted_device_map(config, num_gpus=2)
+
+    # Proves we fell through to text_config (and so reached preview_device_map),
+    # rather than the "auto" early-return when num_hidden_layers is missing.
+    assert captured.get("called") is True
+    assert result != "auto"
+
+
+def test_create_auto_adjusted_device_map_falls_back_to_auto_without_text_config():
+    """When neither the top-level config nor text_config exposes num_hidden_layers,
+    the function must still fall back to 'auto'."""
+    config = _ConfigStub()  # no num_hidden_layers, no text_config
+    assert create_auto_adjusted_device_map(config, num_gpus=2) == "auto"
+
+
+def test_create_auto_adjusted_device_map_falls_back_when_text_config_missing_num_layers():
+    """text_config exists but has no num_hidden_layers — fall back to 'auto'."""
+    config = _ConfigStub(text_config=_ConfigStub())
+    assert create_auto_adjusted_device_map(config, num_gpus=2) == "auto"
+
+
 @require_accelerate
 @require_torch_multi_gpu
 def test_tied_parameters_are_mapped_to_the_same_gpu(qwen2_5_configuration):

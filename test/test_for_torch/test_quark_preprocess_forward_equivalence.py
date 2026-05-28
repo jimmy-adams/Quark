@@ -19,10 +19,11 @@ from quark.common.utils.import_utils import (
 )
 from quark.common.utils.testing_utils import torch_device
 
-# Import to trigger Quark class registration
-from quark.torch.utils.llm.module_replacement import quark_experts  # noqa: F401
-from quark.torch.utils.llm.module_replacement.preprocess_registry import PREPROCESS_REGISTRY
-from quark.torch.utils.llm.module_replacement.quark_experts import QuarkExperts, _moe_experts_sync_weights_to_linear
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
+    # Import to trigger Quark class registration
+    from quark.torch.utils.llm.module_replacement import quark_experts  # noqa: F401
+    from quark.torch.utils.llm.module_replacement.preprocess_registry import PREPROCESS_REGISTRY
+    from quark.torch.utils.llm.module_replacement.quark_experts import QuarkExperts, _moe_experts_sync_weights_to_linear
 
 _BROAD_EQ_IGNORED_EXPERTS = {
     # Covered by dedicated GPT-OSS tests in this file.
@@ -76,6 +77,10 @@ class _DummyOriginalModule(nn.Module):
         self.down_proj_bias = down_bias
 
 
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required",
+)
 class TestMoeExpertsSyncWeightsToLinear:
     def test_returns_true_if_already_synced(self):
         replace_module = _DummyReplaceModule([_DummyExpertGateUp(hidden=3, intermediate=2)])
@@ -208,7 +213,15 @@ class TestQuarkExpertsBranchCoverage:
         expected = torch.sigmoid(gate_up[:, :2]) * gate_up[:, 2:]
         torch.testing.assert_close(out, expected)
 
-    def test_init_reuses_transposed_gated_and_non_gated_weights_with_bias(self):
+    def test_init_copies_transposed_gated_and_non_gated_weights_with_bias(self):
+        # __init__ builds per-expert nn.Linear modules on the meta device and then
+        # assigns each ``linear.weight`` to a (sliced + transposed) view of the
+        # source fused tensor — no copy. The per-expert linears therefore share
+        # storage with hf_experts.gate_up_proj / down_proj / up_proj. That sharing
+        # is intentional: __init__ stays cheap, and ``from_hf`` is what later
+        # ``del``s the fused source attributes (Hotspot 1 in #5413) so that, once
+        # downstream code replaces the per-expert linears with quantized ones, the
+        # original storage can finally be freed.
         gated_hf_experts = self._DummyGatedHFExperts()
         gated_quark = QuarkExperts(gated_hf_experts)
         gated_expert = getattr(gated_quark, "0")
@@ -270,6 +283,32 @@ class TestQuarkExpertsBranchCoverage:
         out = quark(hidden_states, top_k_index, top_k_weights)
         assert out.shape == hidden_states.shape
         assert torch.isfinite(out).all()
+
+    def test_from_hf_releases_gated_fused_weights(self):
+        gated_hf_experts = self._DummyGatedHFExperts()
+        assert hasattr(gated_hf_experts, "gate_up_proj")
+        assert hasattr(gated_hf_experts, "down_proj")
+
+        quark = QuarkExperts.from_hf(gated_hf_experts)
+
+        # Per-expert linears still exist with the original weights baked in.
+        assert getattr(quark, "0").gate_proj.weight.numel() > 0
+        assert getattr(quark, "0").down_proj.weight.numel() > 0
+        # Fused source weights on hf_module are dropped so Hotspot 1 (#5413) cannot recur.
+        assert not hasattr(gated_hf_experts, "gate_up_proj")
+        assert not hasattr(gated_hf_experts, "down_proj")
+
+    def test_from_hf_releases_nongated_fused_weights(self):
+        nongated_hf_experts = self._DummyNonGatedHFExperts()
+        assert hasattr(nongated_hf_experts, "up_proj")
+        assert hasattr(nongated_hf_experts, "down_proj")
+
+        quark = QuarkExperts.from_hf(nongated_hf_experts)
+
+        assert getattr(quark, "0").up_proj.weight.numel() > 0
+        assert getattr(quark, "0").down_proj.weight.numel() > 0
+        assert not hasattr(nongated_hf_experts, "up_proj")
+        assert not hasattr(nongated_hf_experts, "down_proj")
 
     def test_forward_skips_sentinel_expert_index(self, monkeypatch):
         quark = QuarkExperts(self._DummyNonGatedHFExperts())

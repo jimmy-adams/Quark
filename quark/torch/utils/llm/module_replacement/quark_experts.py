@@ -172,7 +172,18 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
         @classmethod
         def from_hf(cls, hf_module: nn.Module, reload: bool = False) -> "QuarkExperts":
-            return cls(hf_module)
+            instance = cls(hf_module)
+            # After per-expert linears are built with their own storage, drop the
+            # source fused parameters from hf_module to release the GB-scale
+            # duplicate MoE expert weights (Hotspot 1 in issue #5413). Done here
+            # rather than in __init__ so direct callers (e.g. equivalence tests
+            # that reuse hf_module after wrapping) are unaffected.
+            if instance.has_gate:
+                del hf_module.gate_up_proj
+            else:
+                del hf_module.up_proj
+            del hf_module.down_proj
+            return instance
 
     REPO_ROOT = Path(transformers.__file__).resolve().parents[0]
     MODELS_ROOT = REPO_ROOT / "models"
