@@ -269,6 +269,7 @@ DedicatedQDQPair
 deepcopy
 deepseek
 DeepSeek
+denoising
 densenet
 deployable
 deprecations
@@ -295,6 +296,7 @@ devel
 DevOps
 dia
 diag
+dicts
 diffusers
 dir
 DirectML
@@ -550,6 +552,7 @@ Kligys
 kv
 KV
 kwargs
+latents
 LayerImportancePruneConfig
 layernorm
 LayerNorm
@@ -834,6 +837,7 @@ PerTensorSpec
 phi3
 phi4
 pileval
+PixArt
 PlaceholderObserver
 png
 po
@@ -1125,6 +1129,9 @@ subfolder
 subgraph
 subgraphs
 submodel
+submodule
+submodule's
+submodules
 suboptimal
 subscale
 subscales
@@ -1134,6 +1141,7 @@ SupportsReplaceNumClasses
 svc
 SVD
 SVDQuant
+SVDQuant's
 SVDQuantConfig
 sym
 SYM
@@ -1154,6 +1162,8 @@ testSVDQuant
 textwrap
 THUDM
 Tianping's
+timestep
+timesteps
 timm
 TIMM
 tinyGSM
