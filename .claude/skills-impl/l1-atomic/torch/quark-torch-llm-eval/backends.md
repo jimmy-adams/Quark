@@ -12,7 +12,7 @@ Docker container setup and serving commands for all three backends (vLLM, ATOM, 
 **Flags you may need to change:**
 
 - `--name`: container name. Recommend `eval-<hf_id_safe>-<username>-<date>` (replace slashes with dashes, username from `whoami`). Example: `eval-amd-MiniMax-M2.7-mxfp4-jiaxwang-0427`
-- `-v <host>:<container>`: mount the local model directory into the container. Common: `-v /shareddata:/shareddata`
+- `-v <host>:<container>`: mount the top-level directory of the user-provided `${MODEL_PATH}` at the same path inside the container (e.g. `MODEL_PATH=/scratch/.../foo` → `-v /scratch:/scratch`). Default to `-v /shareddata:/shareddata` only when no model path was given.
 - `--shm-size`: vLLM multi-process communication needs shared memory. Default `64g`; MoE models may need `128g`
 
 **Container lifecycle:**
@@ -67,8 +67,11 @@ docker run -it -d \
   --cap-add=SYS_PTRACE \
   --security-opt seccomp=unconfined \
   -v /shareddata:/shareddata \
+  -v ${EVAL_STATE_DIR}:${EVAL_STATE_DIR} \
   <image>
 ```
+
+The `-v ${EVAL_STATE_DIR}:${EVAL_STATE_DIR}` bind mount lets the in-container server write its log directly to the canonical state path (SKILL.md L134-140), so docker and host runtimes share the same log location with no symlink trick.
 
 ### Serving command
 
@@ -86,7 +89,7 @@ These apply to **every** backend (vLLM, ATOM, SGLang). They cover only adaptatio
 |--------|------|
 | Replace base/quantized model HF id → local `${MODEL_PATH}` | **Always** — run the user's local copy, never re-download |
 | Adjust tensor-parallel size (`--tensor-parallel-size` / `-tp` / `--tp`) | Use the source command's value if it fits; otherwise the smallest TP that satisfies `num_kv_heads % TP == 0` and `aggregate_free_vram >= model_size * 1.3` |
-| Set `HIP_VISIBLE_DEVICES=${GPUS}` | **Always** — pin to the GPUs chosen by `model-inspection.md` §4 |
+| Set `HIP_VISIBLE_DEVICES=${GPUS}` | **Always** — `${GPUS}` is the `hip_visible_devices` field from `current-eval.yaml` (already HIP indices, comma-joined). **Never** read `chosen_gpu_rocm` — those are rocm-smi indices and map to the wrong physical GPUs (`HIP_VISIBLE_DEVICES` expects HIP indices, derived from KFD node order). See `model-inspection.md` §4 for the rocm-smi → HIP mapping. |
 | Set `--port ${PORT}` | If the source command omits a port, pick one (default 8080); if 8080 is busy, fall through 8081…8090 |
 
 **Reactive-only flags** — do not add preemptively, only when an error in `troubleshooting.md` instructs you to:
@@ -119,6 +122,7 @@ docker run -it -d \
   --ulimit memlock=-1 \
   --ulimit stack=67108864 \
   -v /shareddata:/shareddata \
+  -v ${EVAL_STATE_DIR}:${EVAL_STATE_DIR} \
   rocm/atom-dev:latest
 ```
 
@@ -206,9 +210,29 @@ Use the common ROCm docker template (same shape as the vLLM section; replace the
 
 ---
 
+## Host (No-Docker) Launch Commands
+
+Use when `runtime=host` is selected in Phase 0.5. ATOM is docker-only and has no host variant.
+
+**vLLM (host):**
+
+```bash
+HIP_VISIBLE_DEVICES=${GPUS} vllm serve ${MODEL_PATH} --tensor-parallel-size ${TP} --port ${PORT:-8080}
+```
+
+**SGLang (host):**
+
+```bash
+HIP_VISIBLE_DEVICES=${GPUS} python -m sglang.launch_server --model-path ${MODEL_PATH} --tp ${TP} --port ${PORT:-8080}
+```
+
+Wrap either of those in the host-mode launch template from `SKILL.md` Phase 3 — the `( ... > "${EVAL_STATE_DIR}/vllm-server.log" 2>&1 ) &` form that captures the PID into `${EVAL_STATE_DIR}/server.pid`. The Cross-Backend Launch Adaptation Rules and reactive-only flag policy above apply identically — only the `docker run` / `docker exec` plumbing drops out.
+
 ## Readiness Poll Template
 
 Poll health endpoint every 5s with process liveness check. If the server process exits early (bad arguments, import error), break immediately instead of waiting 300s.
+
+**Docker runtime:**
 
 ```bash
 # Required vars: CONTAINER, PORT (export before running)
@@ -217,10 +241,30 @@ Poll health endpoint every 5s with process liveness check. If the server process
 for i in $(seq 1 60); do
   if ! docker exec "${CONTAINER}" pgrep -f "vllm serve|sglang.launch_server|atom.entrypoints" >/dev/null 2>&1; then
     echo "PROCESS DEAD after $((i*5)) seconds"
-    docker exec "${CONTAINER}" tail -30 /tmp/vllm-server.log
+    tail -30 "${EVAL_STATE_DIR}/vllm-server.log"
     break
   fi
   if docker exec "${CONTAINER}" curl -sf "http://localhost:${PORT}/health" >/dev/null 2>&1; then
+    echo "READY after $((i*5)) seconds"; break
+  fi
+  sleep 5
+done
+```
+
+**Host runtime variant:**
+
+```bash
+# Required vars: PORT, EVAL_STATE_DIR (export before running)
+: "${PORT:?must export PORT}"
+: "${EVAL_STATE_DIR:?must export EVAL_STATE_DIR}"
+SERVER_PID=$(cat "${EVAL_STATE_DIR}/server.pid")
+for i in $(seq 1 60); do
+  if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+    echo "PROCESS DEAD after $((i*5)) seconds"
+    tail -30 "${EVAL_STATE_DIR}/vllm-server.log"
+    break
+  fi
+  if curl -sf "http://localhost:${PORT}/health" >/dev/null 2>&1; then
     echo "READY after $((i*5)) seconds"; break
   fi
   sleep 5

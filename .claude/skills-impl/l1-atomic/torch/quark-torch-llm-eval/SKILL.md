@@ -33,7 +33,8 @@ Trigger this skill when the user asks to:
 | `model_path` or `hf_id` | **Yes** | Local path to model weights, or HuggingFace model ID |
 | `benchmark` | No | Benchmark to run (default: `gsm8k`) |
 | `backend` | No | Serving backend: `vLLM` (default), `SGLang`, or `ATOM` |
-| `image` | No | Docker image (default: `vllm/vllm-openai-rocm:latest`; overridden by model card / Recipes / user) |
+| `image` | No | Docker image (default: `vllm/vllm-openai-rocm:latest`; overridden by model card / Recipes / user). Ignored when `runtime=host`. |
+| `runtime` | No | `docker` (default) or `host`. Auto-detected in Phase 0.5: `docker` when the daemon is reachable, else `host` when a native `vllm` / `sglang` is importable. ATOM is docker-only. Stop and report if neither path is available. |
 
 ## Outputs
 
@@ -57,7 +58,7 @@ Wait for explicit user approval before executing any of these commands. This avo
 - `docker run` / `docker exec` / `docker pull` of the planned container/image
 - The exact `vllm serve` / `python -m sglang.launch_server` / `python -m atom.entrypoints.openai_server` command shown in the plan (with the planned GPU/TP/port)
 - The exact `lm_eval` / `lighteval` / `evalscope` command shown in the plan
-- `pip install` of frameworks listed in `eval-frameworks.md` §Installation inside the planned container
+- `pip install` of frameworks listed in `eval-frameworks.md` §Installation — **docker runtime only** (inside the planned container). In host runtime, pip install is never pre-approved; see Phase 0.5 host-mode constraints.
 
 Each of the following **still requires per-command confirmation**, even after the unified gate:
 
@@ -71,8 +72,8 @@ Read-only probes (`ls`, `cat`, `du`, `rocm-smi`, `docker ps`, `docker images`, `
 ### Never kill other users' processes
 
 - Never use `pkill -f <pattern>` or `ps | grep | awk | kill` broad matching
-- Verify any PID is yours via `ps -fp <pid>` before sending a signal
-- Follow the "Correct vLLM Stop Procedure" from workspace CLAUDE.md
+- Verify any PID is alive and belongs to the expected backend via `kill -0 <pid>` + `ps -fp <pid>` (check `USER` and `CMD` columns) before sending a signal — PIDs are recycled
+- Send `SIGTERM` first, wait up to 30 s, then `SIGKILL` only if still alive
 
 ### HuggingFace fetch rules
 
@@ -94,9 +95,28 @@ Once a local path is confirmed, read `model-inspection.md` and follow its rules 
 Before Phase 1, run a 60-second environment probe to fail fast:
 
 ```bash
-docker --version && docker run --help && docker images
 which curl python3
+# Probe both runtimes; do NOT fail if docker is missing — host mode covers that.
+docker --version >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
+  && echo "docker_available=true" || echo "docker_available=false"
+python3 -c "import vllm; print('vllm', vllm.__version__)" 2>/dev/null \
+  && echo "host_vllm_available=true" || echo "host_vllm_available=false"
+python3 -c "import sglang; print('sglang', sglang.__version__)" 2>/dev/null \
+  && echo "host_sglang_available=true" || echo "host_sglang_available=false"
 ```
+
+**Runtime selection (record `runtime:` in `current-eval.yaml`):**
+
+1. If the caller passed `runtime` explicitly (`docker` or `host`), honour it; validate the matching tool exists.
+2. Else if `docker_available=true`, use `docker` (default — production path).
+3. Else if `backend=vLLM` and `host_vllm_available=true`, or `backend=SGLang` and `host_sglang_available=true`, fall back to `runtime=host` and **report the fallback in the unified confirmation**.
+4. Else stop and report: docker is not available, and the requested backend is not importable on the host either. List which of (docker, vllm, sglang) is missing and instruct the user to install one. **ATOM is docker-only** — if `backend=ATOM` and docker is missing, stop here regardless of host imports.
+
+Host-mode constraints (announce in the unified confirmation):
+
+- `image` is ignored; the host's currently-installed framework version is what runs.
+- All later phases that show `docker exec ${CONTAINER} <cmd>` become `<cmd>` directly on the host (the "Host runtime variant" call-out under each phase below).
+- `pip install` of frameworks is NOT performed — the host environment is used as-is. Missing a benchmark framework (e.g., `lm_eval`) → stop and ask the user to install it explicitly; do not pip install on the host without consent.
 
 **Session path setup (first thing in this phase):** generate a unique, per-session state directory to avoid collisions between concurrent evals.
 
@@ -127,7 +147,7 @@ EVAL_STATE_DIR=$(cat /tmp/eval-state/.last-session-path-$(whoami))
 
 or reads the value from the first line of the most recent `current-eval.yaml`. Do not call `date +%Y%m%d_%H%M%S` again — it produces a different timestamp and a different (empty) directory.
 
-Record results in the `env_preflight` section of the state file. If `docker run` is unavailable → **stop and report** that containerization is not possible; ask user to configure permissions or start a container manually.
+Record results in the `env_preflight` section of the state file (capture all probe outputs plus the chosen `runtime`). If neither `docker run` nor a native backend is usable per the Runtime selection rules above → **stop and report**, listing what is missing.
 
 ### Phase 1 — Info collection (fully autonomous)
 
@@ -187,7 +207,9 @@ Record each item and its source in the state file (e.g., `launch_cmd_source: qua
 
 ### Phase 2 — Container
 
-Read `backends.md` for the full `docker run` template. Name the container `eval-<hf_id_safe>-<username>-<date>` (username from `whoami`).
+**Host runtime variant:** if `runtime=host` (set in Phase 0.5), **skip this phase entirely**. Set `CONTAINER=""` (sentinel) in the state file so Phase 3+ branches detect host mode. Jump straight to Phase 3.
+
+**Docker runtime (default):** Read `backends.md` for the full `docker run` template. Name the container `eval-<hf_id_safe>-<username>-<date>` (username from `whoami`).
 
 ### Phase 3 — Pick & adapt launch command
 
@@ -216,16 +238,26 @@ Read `backends.md` for the full `docker run` template. Name the container `eval-
 4. Port selection: default to **8080** (not 8000 — commonly occupied by other services). If model card specifies a port, use that instead. Check with `lsof -i :<port>` — if occupied, try 8081, 8082, etc. Add `--port <port>` to the launch command.
 5. Write chosen GPUs (both rocm-smi and HIP indices), TP, and port to state file
 
-**Launch template — server log path is mandatory.** Phase 4/5/7 monitoring all assume the in-container log lives at `/tmp/vllm-server.log`; do not deviate. Use:
+**Launch template — server log path is mandatory.** Phase 4/5/7 monitoring all assume the log is reachable at `${EVAL_STATE_DIR}/vllm-server.log`; do not deviate.
+
+Both runtimes write the server log directly to `${EVAL_STATE_DIR}/vllm-server.log` — for docker, this works because the `docker run` template in `backends.md` bind-mounts `${EVAL_STATE_DIR}` into the container at the same path.
+
+**Docker runtime (default):**
 
 ```bash
 docker exec -d ${CONTAINER} bash -c \
-  'HIP_VISIBLE_DEVICES=${GPUS} ${LAUNCH_CMD} > /tmp/vllm-server.log 2>&1'
-# host-side mirror so the user can `tail` from outside the container:
-ln -sf "$(docker inspect -f '{{.GraphDriver.Data.MergedDir}}' ${CONTAINER})/tmp/vllm-server.log" \
-  "${EVAL_STATE_DIR}/vllm-server.log" 2>/dev/null \
-  || docker exec -d ${CONTAINER} bash -c 'tail -F /tmp/vllm-server.log' > "${EVAL_STATE_DIR}/vllm-server.log" &
+  "HIP_VISIBLE_DEVICES=${GPUS} ${LAUNCH_CMD} > ${EVAL_STATE_DIR}/vllm-server.log 2>&1"
 ```
+
+**Host runtime variant** (when `runtime=host`):
+
+```bash
+# Launch directly on the host; PID captured into the state dir for later signals.
+( HIP_VISIBLE_DEVICES=${GPUS} ${LAUNCH_CMD} > "${EVAL_STATE_DIR}/vllm-server.log" 2>&1 ) &
+echo "$!" > "${EVAL_STATE_DIR}/server.pid"
+```
+
+In host mode, every later step that says `docker exec ${CONTAINER} <cmd>` becomes just `<cmd>` on the host; every "tail the in-container log" becomes `tail -F "${EVAL_STATE_DIR}/vllm-server.log"` (same path works in docker mode too, since the log file is bind-mounted).
 
 Write `$EVAL_STATE_DIR/server-runtime.md` immediately after launch (PID, port, container, image, full launch command).
 
@@ -236,8 +268,8 @@ Write `$EVAL_STATE_DIR/server-runtime.md` immediately after launch (PID, port, c
 ```bash
 # Bash, run_in_background: true. Capture task_id, then:
 echo "server_monitor=${task_id}" >> "${EVAL_STATE_DIR}/monitor.pid"
-# The monitored command:
-docker exec ${CONTAINER} tail -F /tmp/vllm-server.log \
+# Both runtimes — log is bind-mounted into the container, so tail from host either way:
+tail -F "${EVAL_STATE_DIR}/vllm-server.log" \
   | grep -E --line-buffered "Avg prompt throughput|Avg generation throughput|ERROR|error|OOM|Killed|CUDA|torch.OutOfMemoryError|engine is dead"
 ```
 
@@ -288,8 +320,10 @@ Three steps, in order. Do not present the final report until all three are done.
 After the evaluation report is produced, ask the user how to handle the running resources:
 
 0. **Stop background monitors** — for every line in `$EVAL_STATE_DIR/monitor.pid`, call `TaskStop` on the recorded `task_id`. Truncate the file after.
-1. **Stop server?** — kill the inference process inside the container (`docker exec ${CONTAINER} pkill -f "vllm serve|sglang.launch_server|atom.entrypoints"`), then verify the port is released via `lsof -i :${PORT}`
-2. **Remove container?** — `docker stop` + `docker rm`
+1. **Stop server?**
+   - Docker runtime: kill the inference process inside the container (`docker exec ${CONTAINER} pkill -f "vllm serve|sglang.launch_server|atom.entrypoints"`), then verify the port is released via `lsof -i :${PORT}`.
+   - Host runtime: stop the PID in `${EVAL_STATE_DIR}/server.pid` following the "Never kill other users' processes" rule above (L72-76) — verify the PID is alive and still our backend, then SIGTERM → wait → SIGKILL only if needed. Verify port with `lsof -i :${PORT}`.
+2. **Remove container?** — `docker stop` + `docker rm`. Skip in host runtime.
 3. **Rollback file edits?** — if `source_edits` is non-empty in `$EVAL_STATE_DIR/current-eval.yaml`, offer to restore each `.bak.<timestamp>` file: `cp <file>.bak.<timestamp> <file>`
 4. **Keep everything** — user may want to re-run or debug
 
