@@ -337,8 +337,10 @@ class QuantizationSchemeCollection:
         self._schemes["bfp16"] = BFP16Scheme()
 
         # Block-scale schemes
-        # TODO: name to be clarified depending on marketing.
-        self._schemes["fp4_block16_scale_e4m3"] = FP4Block16ScaleE4M3Scheme()  # E4M3 scale.
+        # NVFP4: FP4 with group_size=16 and FP8 E4M3 per-group scale.
+        self._schemes["nvfp4"] = FP4Block16ScaleE4M3Scheme()
+        # Legacy alias kept for backward compatibility with saved configs / older scripts.
+        self._schemes["fp4_block16_scale_e4m3"] = self._schemes["nvfp4"]
 
         # TODO: add later the following (names to be defined) that do not involve a global scale:
         # fp4_block16, with E8M0 scale.
@@ -813,11 +815,12 @@ class LLMTemplate:
         """Return default shared-scale settings for a given quantization scheme.
 
         The returned tuple contains ``shared_scale_groups`` and the default
-        ``sync_moe_expert_input_amax`` value. Currently only the
-        ``fp4_block16_scale_e4m3`` (NVFP4) scheme uses non-empty shared-scale
-        groups and enables MoE expert input amax synchronization by default.
+        ``sync_moe_expert_input_amax`` value. Currently only the ``nvfp4``
+        scheme (also exposed as the legacy alias ``fp4_block16_scale_e4m3``)
+        uses non-empty shared-scale groups and enables MoE expert input amax
+        synchronization by default.
         """
-        if scheme != "fp4_block16_scale_e4m3":
+        if scheme not in ("nvfp4", "fp4_block16_scale_e4m3"):
             return [], False
         return [["q_proj", "k_proj", "v_proj"], self.gate_up_layers_name], True
 

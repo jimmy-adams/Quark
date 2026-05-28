@@ -127,7 +127,8 @@ def test_supported_schemes():
         "mx6",
         "bfp16",
         "int8",
-        "fp4_block16_scale_e4m3",
+        "nvfp4",
+        "fp4_block16_scale_e4m3",  # legacy alias of nvfp4
         "rocfp4",
         "rocfp4_g32",
     ]
@@ -151,7 +152,8 @@ def test_supported_schemes():
         "mx6",
         "bfp16",
         "int8",
-        "fp4_block16_scale_e4m3",
+        "nvfp4",
+        "fp4_block16_scale_e4m3",  # legacy alias of nvfp4
     ]
     for scheme in working_schemes:
         config = template.get_config(scheme)
@@ -345,10 +347,10 @@ def test_bfp16_scheme():
     assert config.global_quant_config.input_tensors.dtype == Dtype.bfp16
 
 
-def test_fp4_block16_scale_e4m3_scheme():
-    """Test FP4 Block16 Scale E4M3 quantization scheme"""
+def test_nvfp4_scheme():
+    """Test NVFP4 (FP4 Block16 with FP8 E4M3 scale) quantization scheme."""
     template = LLMTemplate.get("llama")
-    config = template.get_config("fp4_block16_scale_e4m3")
+    config = template.get_config("nvfp4")
     assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
@@ -399,33 +401,43 @@ def test_fp4_block16_scale_e4m3_scheme():
     assert config_verifier.is_act_dynamic is True
 
 
-def test_fp4_block16_scale_e4m3_default_shared_scale_groups():
-    """Test that fp4_block16_scale_e4m3 scheme sets the expected shared-scale defaults."""
+def test_nvfp4_default_shared_scale_groups():
+    """Test that nvfp4 scheme sets the expected shared-scale defaults."""
     template = LLMTemplate.get("llama")
-    config = template.get_config("fp4_block16_scale_e4m3")
+    config = template.get_config("nvfp4")
 
     # NVFP4 should have default shared_scale_groups
     assert config.shared_scale_groups == [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
     assert config.sync_moe_expert_input_amax is True
 
 
-def test_fp4_block16_scale_e4m3_shared_scale_groups_explicit_override():
-    """Test that shared_scale_groups can be explicitly overridden for fp4_block16_scale_e4m3"""
+def test_nvfp4_shared_scale_groups_explicit_override():
+    """Test that shared_scale_groups can be explicitly overridden for nvfp4."""
     template = LLMTemplate.get("llama")
 
     # Override with custom groups
     config = template.get_config(
-        "fp4_block16_scale_e4m3",
+        "nvfp4",
         shared_scale_groups=[["q_proj", "k_proj"]],
     )
     assert config.shared_scale_groups == [["q_proj", "k_proj"]]
 
     # Disable with empty list
     config_disabled = template.get_config(
-        "fp4_block16_scale_e4m3",
+        "nvfp4",
         shared_scale_groups=[],
     )
     assert config_disabled.shared_scale_groups == []
+
+
+def test_nvfp4_legacy_alias():
+    """The legacy ``fp4_block16_scale_e4m3`` name must keep returning the same scheme."""
+    template = LLMTemplate.get("llama")
+    new_config = template.get_config("nvfp4")
+    legacy_config = template.get_config("fp4_block16_scale_e4m3")
+    assert legacy_config.shared_scale_groups == new_config.shared_scale_groups
+    assert legacy_config.sync_moe_expert_input_amax == new_config.sync_moe_expert_input_amax
+    assert type(legacy_config.global_quant_config.weight) is type(new_config.global_quant_config.weight)
 
 
 def test_non_nvfp4_no_default_shared_scale_groups():

@@ -189,7 +189,7 @@ Each `--modes` value maps to a predefined `QLayerConfig` via `build_quant_layer_
 | `w4a16` | `int4_wo_64` | INT4, symmetric, group_size=64 | None (native dtype, not quantized) | Weight-only quantization. Fastest, simplest. |
 | `w4a4` | `int4_wa_64` | INT4, symmetric, group_size=64 | INT4, dynamic, group_size=64 | Both weights and activations are INT4. Activation quantization is dynamic (computed at inference). |
 | `mxfp4` | `mxfp4` | OCP MXFP4, static | OCP MXFP4, dynamic | OCP Microscaling FP4 format (block_size=32, E8M0 shared exponent). Both weights and activations. |
-| `nvfp4` | `fp4_block16_scale_e4m3` | FP4, group_size=16, FP8 E4M3 scale | FP4, dynamic, group_size=16, FP8 E4M3 scale | Two-stage quantization: FP4 per-group with FP8 E4M3 per-tensor scale quantization. |
+| `nvfp4` | `nvfp4` | FP4, group_size=16, FP8 E4M3 scale | FP4, dynamic, group_size=16, FP8 E4M3 scale | Two-stage quantization: FP4 per-group with FP8 E4M3 per-tensor scale quantization. |
 
 ### Exclude Patterns by Model Type
 

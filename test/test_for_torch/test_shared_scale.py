@@ -223,7 +223,7 @@ class TestSharedScaleNVFP4:
         template = LLMTemplate(model_type=model.config.model_type)
 
         config = template.get_config(
-            scheme="fp4_block16_scale_e4m3",
+            scheme="nvfp4",
             shared_scale_groups=[["q_proj", "k_proj", "v_proj"]],
         )
         quantizer = ModelQuantizer(config)
@@ -258,7 +258,7 @@ class TestSharedScaleNVFP4:
         template = LLMTemplate(model_type=model.config.model_type)
 
         config = template.get_config(
-            scheme="fp4_block16_scale_e4m3",
+            scheme="nvfp4",
             shared_scale_groups=[["q_proj", "k_proj", "v_proj"]],
         )
         quantizer = ModelQuantizer(config)
@@ -295,7 +295,7 @@ class TestSharedScaleNVFP4:
         template = LLMTemplate(model_type=model.config.model_type)
 
         config = template.get_config(
-            scheme="fp4_block16_scale_e4m3",
+            scheme="nvfp4",
             shared_scale_groups=[["q_proj", "k_proj", "v_proj"]],
         )
         quantizer = ModelQuantizer(config)
@@ -408,7 +408,7 @@ class TestNVFP4Default:
 
     def test_default_shared_groups(self):
         template = LLMTemplate(model_type="llama")
-        config = template.get_config(scheme="fp4_block16_scale_e4m3")
+        config = template.get_config(scheme="nvfp4")
         assert config.shared_scale_groups == [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
 
     def test_non_nvfp4_no_default(self):
@@ -418,7 +418,7 @@ class TestNVFP4Default:
 
     def test_explicit_override(self):
         template = LLMTemplate(model_type="llama")
-        config = template.get_config(scheme="fp4_block16_scale_e4m3", shared_scale_groups=[])
+        config = template.get_config(scheme="nvfp4", shared_scale_groups=[])
         assert config.shared_scale_groups == []
 
     def test_explicit_custom_groups(self):

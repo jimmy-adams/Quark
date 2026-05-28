@@ -99,7 +99,7 @@ Schema: [`quant_plan.schema.json`](../../../shared/contracts/quant_plan.schema.j
 
 | Scheme | Description | Use Case |
 |--------|-------------|----------|
-| `fp4_block16_scale_e4m3` | NVFP4 with FP8 scale quantization | NVIDIA Blackwell/Hopper |
+| `nvfp4` | NVFP4: FP4 group_size=16 with FP8 E4M3 scale | NVIDIA Blackwell/Hopper |
 | `mx6` | MX6 format | Experimental |
 | `bfp16` | Block Floating Point 16-bit | Experimental |
 | `int4_wa_64` | INT4 weights + activations, group 64 | Research |
@@ -133,7 +133,7 @@ Help the user choose based on their priorities:
 **"I need CPU deployment"** → `int8` (the only scheme that works well on CPU)
 **"I need GGUF format"** → `uint4_wo_32` with `awq`, export as GGUF
 **"I'm on AMD MI300X"** → `rocfp4` for best hardware utilization
-**"I'm on NVIDIA H100/Blackwell"** → `fp8` or `fp4_block16_scale_e4m3`
+**"I'm on NVIDIA H100/Blackwell"** → `fp8` or `nvfp4`
 **"I want to experiment"** → `mxfp4` for aggressive compression research
 
 ## Decision Table (MUST show to user)

@@ -150,7 +150,7 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         When enabled, Quark updates the observer ranges first and then recomputes the
         quantizer qparams from those synced ranges. Helpers such as ``LLMTemplate``
         may enable this flag by default for schemes that require MoE expert input
-        synchronization, such as ``fp4_block16_scale_e4m3``. Default is ``False``.
+        synchronization, such as ``nvfp4``. Default is ``False``.
     """
 
     # Note: `global_quant_config`, `exclude`, `algo_config`, `log_severity_level`, `version` are inherited from `BaseQConfig`

@@ -203,7 +203,7 @@ QUANT_MODE_TO_SCHEME: dict[str, str] = {
     "w4a16": "int4_wo_64",
     "w4a4": "int4_wa_64",
     "mxfp4": "mxfp4",
-    "nvfp4": "fp4_block16_scale_e4m3",
+    "nvfp4": "nvfp4",
 }
 
 

@@ -305,7 +305,7 @@ def test_kimi_k25_nvfp4_quantization_and_export() -> None:
     model, _ = get_model(model_dir, device=torch_device)
 
     template = LLMTemplate.get(model.config.model_type)
-    quant_config = template.get_config("fp4_block16_scale_e4m3")
+    quant_config = template.get_config("nvfp4")
 
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
