@@ -118,32 +118,61 @@ function Set-Conda {
     ${workspaceRootDir} = if (${env:WORKSPACE_ROOT_DIR}) { ${env:WORKSPACE_ROOT_DIR} } else { (Resolve-Path "${HERE}\..\..\").Path }
 
     ${condaBin} = "${CondaDir}\condabin\conda.bat"
-    Write-Host "Creating conda environment ${CondaEnvName} with Python ${PythonVersion}..."
+    ${envDir} = "${CondaDir}\envs\${CondaEnvName}"
+
+    # All conda env operations below use ``--prefix "${envDir}"`` instead of
+    # ``-n ${CondaEnvName}``. ``-n`` resolves the env path via the *current
+    # user*'s ``envs_dirs`` config, which differs between runners: the V100
+    # runner's GH Actions service runs as ``z1aieinfra`` and resolves envs
+    # under ``${CondaDir}\envs\``, but the CPU-Only runner's service runs as
+    # ``NetworkService`` and resolves envs under
+    # ``C:\Windows\ServiceProfiles\NetworkService\Miniforge3\envs\``. That
+    # mismatch made ``conda create -n`` put the env in NetworkService's home
+    # while the rest of the script (incl. ``CONDA_PREFIX`` below) assumed
+    # ``${CondaDir}\envs\``, surfacing as ``...\Scripts\pip.exe is not
+    # recognized``. ``--prefix`` forces a consistent, explicit location.
+
+    # Self-heal stale envs left behind by a previous CI run that crashed
+    # before its ``Clean environment`` step finished. In that state the env
+    # directory still exists with conda's metadata claiming packages (e.g.
+    # ``pip``) are installed, but on-disk launchers (e.g. ``Scripts\pip.exe``)
+    # may already be gone. ``conda create -y`` does NOT recreate in that
+    # case, so subsequent steps fail. Force-remove first to guarantee a
+    # clean state. Persistent-runner-only concern; no-op on a fresh image.
+    if (Test-Path ${envDir}) {
+        Write-Host "[Set-Conda] Pre-existing env at ${envDir}; force-removing for a clean state."
+        & "${condaBin}" env remove -y --prefix "${envDir}" 2>&1 | Out-Null
+        if (Test-Path ${envDir}) {
+            Remove-Item -Recurse -Force ${envDir} -ErrorAction SilentlyContinue
+        }
+    }
+
+    Write-Host "Creating conda environment at ${envDir} with Python ${PythonVersion}..."
     # ``pip`` is requested explicitly because the conda-forge ``python`` package no
     # longer pulls it in by default; without it, downstream Install-Requirements /
     # Install-OnnxRuntime calls fail with ``pip.exe is not recognized``.
-    & "${condaBin}" create --override-channels -c conda-forge -y -n ${CondaEnvName} "python=${PythonVersion}" pip
+    & "${condaBin}" create --override-channels -c conda-forge -y --prefix "${envDir}" "python=${PythonVersion}" pip
     if (${LASTEXITCODE} -ne 0) {
-        Write-Error "Failed to create conda environment ${CondaEnvName}"
+        Write-Error "Failed to create conda environment at ${envDir}"
         exit 1
     }
 
     # This is redundant to the manual activation in test_kernel_build.ps1, but kept here for manual usage (not CI flow)
-    Write-Host "Activating conda environment ${CondaEnvName}..."
-    ${env:PATH} = "${env:CONDA_PREFIX}\Scripts;${env:CONDA_PREFIX}\Library\bin;${env:PATH}"
+    Write-Host "Activating conda environment ${CondaEnvName} at ${envDir}..."
+    ${env:PATH} = "${envDir}\Scripts;${envDir}\Library\bin;${env:PATH}"
     ${env:CONDA_DEFAULT_ENV} = "${CondaEnvName}"
-    ${env:CONDA_PREFIX} = "${CondaDir}\envs\${CondaEnvName}"
+    ${env:CONDA_PREFIX} = "${envDir}"
 
     # Safety net: if pip.exe is somehow missing from the freshly-created env (e.g.
     # a prebuilt CI image with a pre-existing env where pip was never installed),
     # install it via conda before any pip-based step runs. Mirrors the Linux
     # ``install_quark.sh`` set_conda safety net.
-    ${pipExe} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
+    ${pipExe} = "${envDir}\Scripts\pip.exe"
     if (-not (Test-Path ${pipExe})) {
-        Write-Host "[Set-Conda] pip.exe missing from ${env:CONDA_PREFIX}; installing it into the env."
-        & "${condaBin}" install -y -n ${CondaEnvName} pip
+        Write-Host "[Set-Conda] pip.exe missing from ${envDir}; installing it into the env."
+        & "${condaBin}" install -y --prefix "${envDir}" pip
         if (${LASTEXITCODE} -ne 0) {
-            Write-Error "Failed to install pip into ${CondaEnvName}"
+            Write-Error "Failed to install pip into ${envDir}"
             exit 1
         }
     }
@@ -206,14 +235,20 @@ function Unset-Conda {
     Write-Host "Calling Unset-Conda ${CondaDir} ${CondaEnvName}"
 
     ${condaBin} = "${CondaDir}\condabin\conda.bat"
+    ${condaEnvPath} = "${CondaDir}\envs\${CondaEnvName}"
 
-    # Check if environment exists before attempting removal
-    ${envList} = & "${condaBin}" env list 2>&1
-    if (${envList} -match "^${CondaEnvName}\s") {
+    # Use ``Test-Path`` on the explicit env directory rather than parsing
+    # ``conda env list``. The previous ``-match "^${CondaEnvName}\s"`` check
+    # never matched in practice because ``conda env list`` does not put the
+    # env name at the start of a line (the listing starts with header
+    # comments and each row is whitespace-prefixed), so this branch silently
+    # skipped removal and leaked stale envs. Checking the directory directly
+    # also matches the location written by ``Set-Conda`` (``--prefix``),
+    # avoiding ``envs_dirs`` lookup mismatches on service-account runners.
+    if (Test-Path ${condaEnvPath}) {
         Write-Host "Deactivating conda environment ${CondaEnvName}..."
         # Manually deactivate by clearing environment variables (conda deactivate doesn't work
         # when environment was activated manually via PATH and CONDA_PREFIX)
-        ${condaEnvPath} = "${CondaDir}\envs\${CondaEnvName}"
         ${condaEnvScripts} = "${condaEnvPath}\Scripts"
         ${condaEnvLibrary} = "${condaEnvPath}\Library\bin"
 
@@ -234,14 +269,22 @@ function Unset-Conda {
         }
 
         Write-Host "Deactivated conda environment ${CondaEnvName}. Removing from conda..."
-        & "${condaBin}" env remove -y -n ${CondaEnvName}
-        if (${LASTEXITCODE} -ne 0) {
-            Write-Error "Failed to remove conda environment ${CondaEnvName}"
+        # ``--prefix`` (paired with ``Set-Conda``'s create) ensures conda
+        # operates on the exact path regardless of the current user's
+        # ``envs_dirs`` config. Fall back to ``Remove-Item`` to clear any
+        # leftover files if conda's own removal exits non-zero.
+        & "${condaBin}" env remove -y --prefix "${condaEnvPath}" 2>&1
+        if ((${LASTEXITCODE} -ne 0) -or (Test-Path ${condaEnvPath})) {
+            Write-Host "conda env remove did not fully clean ${condaEnvPath}; falling back to filesystem delete."
+            Remove-Item -Recurse -Force ${condaEnvPath} -ErrorAction SilentlyContinue
+        }
+        if (Test-Path ${condaEnvPath}) {
+            Write-Error "Failed to remove conda environment ${CondaEnvName} at ${condaEnvPath}"
             exit 1
         }
         Write-Host "Successfully removed conda environment ${CondaEnvName}"
     } else {
-        Write-Host "Conda environment ${CondaEnvName} does not exist. Skipping deactivation and removal."
+        Write-Host "Conda environment ${CondaEnvName} does not exist at ${condaEnvPath}. Skipping deactivation and removal."
         exit 0
     }
 }
@@ -655,27 +698,111 @@ function Install-QuarkFromCurrentSrc {
     ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
     ${pipCmd} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
 
-    # Install Quark in editable or wheel mode (both require Visual Studio for C++ compilation)
+    # Diagnostic: on the V100 persistent runner we have seen
+    # ``FileNotFoundError`` for ``...\Quark\Quark\quark\version.txt`` *with
+    # the absolute path already resolved correctly by setup.py's ``__file__``
+    # anchor* — meaning the file is genuinely missing on disk after
+    # checkout, not a CWD bug. Dump enough state here to disambiguate
+    # (checkout dropped it / a previous run mutated the workspace / git
+    # tracking issue) without needing SSH access to the runner. Cheap on
+    # success, invaluable on failure.
+    Write-Host "===== Workspace diagnostic dump (pre-build) ====="
+    Write-Host "[diag] workspaceDir=${workspaceDir}"
+    Write-Host "[diag] PWD=$(Get-Location)"
+    Write-Host "[diag] quark\version.txt exists? $(Test-Path "${workspaceDir}\quark\version.txt")"
+    Write-Host "[diag] quark\ exists? $(Test-Path "${workspaceDir}\quark")"
+    Write-Host "[diag] setup.py exists? $(Test-Path "${workspaceDir}\setup.py")"
+    Write-Host "[diag] requirements.txt exists? $(Test-Path "${workspaceDir}\requirements.txt")"
+    Write-Host "[diag] pyproject.toml exists? $(Test-Path "${workspaceDir}\pyproject.toml")"
+    Write-Host "[diag] ---- top-level workspace listing ----"
+    Get-ChildItem -Force "${workspaceDir}" -ErrorAction SilentlyContinue | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
+    Write-Host "[diag] ---- quark/ subdir listing (top 40) ----"
+    if (Test-Path "${workspaceDir}\quark") {
+        Get-ChildItem -Force "${workspaceDir}\quark" -ErrorAction SilentlyContinue | Select-Object -First 40 Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
+    } else {
+        Write-Host "[diag] (quark/ directory does not exist)"
+    }
+    Write-Host "[diag] ---- git status (porcelain, first 30 lines) ----"
+    & cmd /c "cd /d `"${workspaceDir}`" && git status --porcelain=v1 2>&1" | Select-Object -First 30 | Out-String | Write-Host
+    Write-Host "[diag] ---- git ls-files quark/version.txt ----"
+    & cmd /c "cd /d `"${workspaceDir}`" && git ls-files quark/version.txt 2>&1" | Out-String | Write-Host
+    Write-Host "[diag] ---- git HEAD ----"
+    & cmd /c "cd /d `"${workspaceDir}`" && git rev-parse HEAD 2>&1 && git log -1 --oneline 2>&1" | Out-String | Write-Host
+    Write-Host "[diag] ---- sparse-checkout state ----"
+    & cmd /c "cd /d `"${workspaceDir}`" && git config --get core.sparseCheckout 2>&1" | Out-String | Write-Host
+    if (Test-Path "${workspaceDir}\.git\info\sparse-checkout") {
+        Write-Host "[diag] .git/info/sparse-checkout PRESENT, contents:"
+        Get-Content "${workspaceDir}\.git\info\sparse-checkout" -ErrorAction SilentlyContinue | Out-String | Write-Host
+    } else {
+        Write-Host "[diag] .git/info/sparse-checkout absent"
+    }
+    Write-Host "===== End diagnostic dump ====="
+
+    # Self-heal sparse-checkout state leaked from a prior job on this
+    # self-hosted runner. ``actions/checkout@v4`` on persistent runners
+    # silently honors a pre-existing ``.git/info/sparse-checkout`` left
+    # by a previous job (potentially from another workflow or even
+    # another repo on the same runner), so ``quark/`` and other tracked
+    # top-level dirs end up missing from the working tree even though
+    # ``git status`` is clean. ``git sparse-checkout disable`` clears
+    # ``core.sparseCheckout``, removes ``.git/info/sparse-checkout``,
+    # AND restores every tracked file to its HEAD state in one shot.
+    # Safe to run unconditionally (no-op when sparse-checkout is not
+    # active), but guarded on the symptom to keep the happy-path log
+    # noise-free.
+    if (-not (Test-Path "${workspaceDir}\quark\version.txt")) {
+        Write-Host "[fix] quark/version.txt missing -> 'git sparse-checkout disable' to undo persistent runner state..."
+        & cmd /c "cd /d `"${workspaceDir}`" && git sparse-checkout disable 2>&1" | Out-String | Write-Host
+        # Belt-and-suspenders: if files are still missing (e.g. they
+        # were deleted in the working tree without sparse-checkout being
+        # the cause), force-restore everything tracked at HEAD.
+        if (-not (Test-Path "${workspaceDir}\quark\version.txt")) {
+            Write-Host "[fix] still missing -> 'git checkout HEAD -- .' to force-restore tracked files..."
+            & cmd /c "cd /d `"${workspaceDir}`" && git checkout HEAD -- . 2>&1" | Out-String | Write-Host
+        }
+        Write-Host "[fix] post-fix: quark/version.txt exists? $(Test-Path "${workspaceDir}\quark\version.txt")"
+        Write-Host "[fix] post-fix: quark/ exists? $(Test-Path "${workspaceDir}\quark")"
+        if (-not (Test-Path "${workspaceDir}\quark\version.txt")) {
+            Write-Error "Workspace recovery failed: quark/version.txt still missing after sparse-checkout disable + git checkout. Aborting before build."
+            exit 1
+        }
+    }
+
+    # Install Quark in editable or wheel mode (both require Visual Studio for C++ compilation).
+    # Every command run through ``Invoke-WithVisualStudio`` is prefixed with
+    # ``cd /d "${workspaceDir}"`` because ``vcvarsx86_amd64.bat`` (sourced by
+    # that helper) changes the working directory to the VS install tree as a
+    # side effect. Without re-anchoring CWD here, ``python -m build`` and
+    # ``pip install -e .`` would run from the VS dir, so relative paths in
+    # ``setup.py`` (``open("quark/version.txt")``, ``read_requirements()``,
+    # etc.) would fail with ``FileNotFoundError: 'quark/version.txt'``. The
+    # Linux equivalent (``install_quark.sh::install_quark_from_current_src``)
+    # passes ``.`` as srcdir explicitly, so this is Windows-specific.
     if (${isEditable}) {
-        Write-Host "Installing quark in editable mode"
-        ${vsCommand} = "`"${pipCmd}`" install -e ."
+        Write-Host "Installing quark in editable mode from ${workspaceDir}"
+        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pipCmd}`" install -e ."
         Invoke-WithVisualStudio -Command ${vsCommand}
         Write-Host "Quark installed in editable mode"
     } else {
-        Write-Host "Installing quark in package mode"
-        # Build wheel package
-        ${vsCommand} = "`"${pythonCmd}`" -m build --sdist --wheel --outdir output_whl"
+        Write-Host "Installing quark in package mode from ${workspaceDir}"
+        # Build wheel package. ``${workspaceDir}`` is also passed as the
+        # explicit positional srcdir and as an absolute outdir, so this works
+        # even if the ``cd /d`` above were ever removed.
+        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pythonCmd}`" -m build `"${workspaceDir}`" --sdist --wheel --outdir `"${workspaceDir}\output_whl`""
         Invoke-WithVisualStudio -Command ${vsCommand}
 
         # Find and install the built wheel
-        ${wheelFiles} = Get-ChildItem -Path "output_whl\*.whl" -ErrorAction SilentlyContinue
+        ${wheelFiles} = Get-ChildItem -Path "${workspaceDir}\output_whl\*.whl" -ErrorAction SilentlyContinue
         if (${wheelFiles}.Count -eq 0) {
-            Write-Error "No wheel package found in output_whl directory"
+            Write-Error "No wheel package found in ${workspaceDir}\output_whl directory"
             exit 1
         }
 
         ${wheelPath} = ${wheelFiles}[0].FullName
-        ${vsCommand} = "`"${pipCmd}`" install `"${wheelPath}`""
+        # ``pip install <abs-path>`` does not depend on CWD, but keep the
+        # ``cd /d`` for consistency and to prevent stray relative-path bugs
+        # in future edits.
+        ${vsCommand} = "cd /d `"${workspaceDir}`" && `"${pipCmd}`" install `"${wheelPath}`""
         Invoke-WithVisualStudio -Command ${vsCommand}
         Write-Host "Quark installed in package mode"
     }
