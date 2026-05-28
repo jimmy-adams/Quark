@@ -253,8 +253,12 @@ def main(args: argparse.Namespace) -> None:
         args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
     )
 
-    multimodal = (
-        True if model_type in ["mllama", "llama4", "gemma3", "qwen3_vl_moe", "qwen3_5_moe", "deepseek_vl_v2"] else False
+    # Detect multimodality from the model config's sub-modality keys instead of a
+    # hardcoded model_type whitelist — every HF VLM/ALM config exposes one of these
+    # (vision_config / audio_config / image_config / video_config).
+    multimodal = any(
+        getattr(model.config, k, None) is not None
+        for k in ("vision_config", "audio_config", "image_config", "video_config")
     )
     if multimodal:
         processor = AutoProcessor.from_pretrained(args.model_dir)
