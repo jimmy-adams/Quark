@@ -44,13 +44,19 @@ Required characteristics:
 
 Examples:
 
+- `quark-install` (shared)
 - `quark-torch-router`
 - `quark-torch-install`
-- `quark-install`
 - `quark-torch-model-intake`
 - `quark-torch-quant-plan`
 - `quark-torch-export`
 - `quark-torch-debug`
+- `quark-onnx-router`
+- `quark-onnx-install`
+- `quark-onnx-model-intake`
+- `quark-onnx-quant-plan`
+- `quark-onnx-debug`
+- `quark-onnx-result-validator`
 
 ### L2 Workflows
 
@@ -66,6 +72,7 @@ Required characteristics:
 Examples:
 
 - `quark-torch-llm-ptq-workflow`
+- `quark-onnx-cnn-ptq-workflow`
 
 ### L3 Recipes
 
@@ -80,7 +87,8 @@ Required characteristics:
 
 Examples:
 
-- (none yet — first recipe will land here, e.g. `quark-inferencemax-ptq-recipe`)
+- `quark-onnx-autosearch-pro` (ONNX AutoSearchPro recipe — composes the ONNX PTQ workflow with Optuna-driven hyperparameter search and built-in presets such as `ADVANCED_SEARCH`, `XINT8_SEARCH`, `A8W8_SEARCH`, `A16W8_SEARCH`)
+- (Torch-side recipe slot still open — first deployment-targeted recipe will land here, e.g. `quark-torch-inferencemax-ptq-recipe`)
 
 ### Meta (orthogonal to L0-L3)
 
@@ -95,15 +103,20 @@ Required characteristics:
 
 Examples:
 
-- `quark-torch-skill-sync`
-- `quark-torch-eval-runner`
-- `quark-torch-doc-drift-check`
+- `quark-torch-skill-sync` — broad audit of `quark/torch/` source vs. each torch skill's `source_knowledge`; classifies drift as mechanical / semantic / breaking and is the only torch meta skill allowed to apply fixes
+- `quark-torch-doc-drift-check` — read-only fact-checker that verifies user-facing torch guidance (CLI flags, scheme list, model templates, install matrix) still matches `docs/source/` and `examples/torch/`
+- `quark-torch-eval-runner` — manual four-category smoke test (routing, planning, artifact, recovery) for the torch skill family
+- `quark-onnx-skill-sync` — ONNX-side mirror of `quark-torch-skill-sync`; audits `quark/onnx/`, `examples/onnx/`, `tutorials/onnx/`, `docs/source/onnx/`, and `tools/ci/install_onnxruntime.sh` against ONNX skill assumptions (presets, calibration methods, custom-op registry, AutoSearchPro presets, QConfig surface). Only ONNX meta skill allowed to apply fixes.
+- `quark-onnx-doc-drift-check` — ONNX-side mirror of `quark-torch-doc-drift-check`; read-only fact-check of user-facing ONNX guidance (preset names, calibration methods, custom-op names, ORT install matrix, AutoSearchPro presets, contract fields). Hands off to `quark-onnx-skill-sync` for any fix.
+- `quark-onnx-eval-runner` — ONNX-side mirror of `quark-torch-eval-runner`; runs the same four-category protocol against the ONNX skill family and adds a cross-backend isolation guard (ONNX prompts must never route to `quark-torch-*`).
+
+The torch and onnx meta skills are governed independently — each set targets only the upstream paths and skills of its own backend. Cross-cut findings (e.g. a `shared/contracts/` schema change) are surfaced but never applied across backends from a single meta skill.
 
 ## Naming Rules
 
 - Use lowercase kebab-case for skill identifiers.
 - Prefix all skills with `quark-`.
-- **Backend-specific skills carry a backend infix**: `quark-<backend>-<verb>` (e.g. `quark-torch-ptq`, `quark-onnx-ptq`). Backend-agnostic shared skills use the bare form `quark-<verb>` (e.g. `quark-install`, `quark-env-preflight`).
+- **Backend-specific skills carry a backend infix**: `quark-<backend>-<verb>` (e.g. `quark-torch-ptq`, `quark-onnx-cnn-ptq`). Backend-agnostic shared skills use the bare form `quark-<verb>` (e.g. `quark-install`, `quark-env-preflight`).
 - Prefer verbs or action-bearing nouns after the prefix / backend infix: `quark-install`, `quark-torch-debug`.
 - Reserve `*-workflow` suffix for L2 orchestrators only.
 - Reserve `*-recipe` suffix for L3 recipes that target a specific deployment context.
@@ -136,6 +149,7 @@ Optional adjacent files are allowed for examples, checklists, and helper notes, 
 The MVP is considered ready only when:
 
 1. The `Torch + LLM PTQ` path can route, intake, plan, and hand off a run manifest.
-2. All five standard artifacts have canonical definitions and examples.
-3. The four evaluation classes each have at least one runnable task definition.
-4. Drift detection has a documented path from upstream change to affected skill.
+2. The `ONNX + CNN PTQ` path can route, intake, plan, and hand off a run manifest, with `quark-onnx-result-validator` available for post-quantization inspection of `model.onnx` (+ optional `model.onnx_data`).
+3. All five standard artifacts have canonical definitions and examples (shared across both backends; ONNX-specific artifacts such as the ONNX `quant_plan.json` and `run_manifest.yaml` reuse the same schemas).
+4. The four evaluation classes each have at least one runnable task definition per active backend (torch and onnx).
+5. Drift detection has a documented path from upstream change to affected skill for both `quark/torch/` and `quark/onnx/` source trees, backed by parallel meta trios: `quark-torch-skill-sync` / `quark-torch-doc-drift-check` / `quark-torch-eval-runner` on the torch side, and `quark-onnx-skill-sync` / `quark-onnx-doc-drift-check` / `quark-onnx-eval-runner` on the onnx side.

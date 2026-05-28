@@ -6,8 +6,8 @@ Skill system for Quark task routing, PTQ planning, workflow orchestration, and g
 
 - Organize skills by capability tier instead of historical file layout.
 - Standardize every user-facing skill on the same interaction contract.
-- Make `Torch + LLM PTQ` the first fully connected MVP path.
-- Keep knowledge traceable to existing Quark docs, CLI behavior, and source entry points.
+- Ship two fully connected MVP paths: `Torch + LLM PTQ` (HuggingFace / safetensors input) and `ONNX + CNN PTQ` (`.onnx` input).
+- Keep knowledge traceable to existing Quark docs, CLI behavior, and source entry points (both `quark/torch/` and `quark/onnx/`).
 - Add a minimal governance loop so skill drift is detectable.
 
 ## Directory Layout
@@ -27,16 +27,20 @@ Every layer is subdivided by **backend scope**: `shared/`, `torch/`, `onnx/`. Sk
     │   │                            # quark-torch-llm-eval, quark-torch-export,
     │   │                            # quark-torch-debug, quark-torch-result-validator,
     │   │                            # quark-torch-file2file-quantization
-    │   └── onnx/                    # (empty — owned by ONNX team)
+    │   └── onnx/                    # quark-onnx-router, quark-onnx-install,
+    │                                # quark-onnx-model-intake, quark-onnx-quant-plan,
+    │                                # quark-onnx-debug, quark-onnx-result-validator
     ├── l2-workflows/
     │   ├── torch/                   # quark-torch-llm-ptq-workflow
-    │   └── onnx/                    # (empty — owned by ONNX team)
-    ├── l3-recipes/                  # (placeholder for deployment-specific compositions)
+    │   └── onnx/                    # quark-onnx-cnn-ptq-workflow (vision/CNN)
+    ├── l3-recipes/
+    │   └── onnx/                    # quark-onnx-autosearch-pro (AutoSearchPro / Optuna recipe)
     ├── meta/
     │   ├── shared/                  # quark-skill-creator
     │   ├── torch/                   # quark-torch-skill-sync, quark-torch-doc-drift-check,
     │   │                            # quark-torch-eval-runner
-    │   └── onnx/                    # (empty — owned by ONNX team)
+    │   └── onnx/                    # quark-onnx-skill-sync, quark-onnx-doc-drift-check,
+    │                                # quark-onnx-eval-runner
     └── shared/                      # contracts/, templates/ (cross-skill resources, not skills)
 ```
 
@@ -59,11 +63,17 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 | Skill | Backend | Triggers on |
 |-------|---------|-------------|
 | `quark-torch-ptq` | torch | "quantize my model", "FP8", "INT4", full PTQ pipeline |
+| `quark-onnx-cnn-ptq` | onnx | "quantize my .onnx" (vision/CNN), "quantize yolov8/resnet50 with XINT8/A8W8/BFP16" |
+| `quark-onnx-autosearch-pro` | onnx | "auto search", "tune quantization", "find best quant config", `ADVANCED_SEARCH` / `XINT8_SEARCH` / `A8W8_SEARCH` / `A16W8_SEARCH` presets |
 | `quark-torch-install` | torch | "install PyTorch", "torch version mismatch" |
+| `quark-onnx-install` | onnx | "install onnxruntime", "onnxruntime-gpu vs onnxruntime", "onnx version mismatch" |
 | `quark-torch-model-intake` | torch | "analyze my model", "is this model supported" |
+| `quark-onnx-model-intake` | onnx | "analyze my ONNX model", "what opset is this", "is my model NPU-compatible" |
 | `quark-torch-export` | torch | "export model", "convert to GGUF/ONNX (output)" |
 | `quark-torch-debug` | torch | torch tracebacks, "PTQ failed", CUDA OOM |
+| `quark-onnx-debug` | onnx | "Quark ONNX error", "onnxruntime error", "quantize_static failed", "CUDAExecutionProvider not available", "custom op library load failed" |
 | `quark-torch-result-validator` | torch | "validate quantized output", "verify exported weights" |
+| `quark-onnx-result-validator` | onnx | "validate ONNX quantization result", "check quantized .onnx output", "verify ONNX initializers", "did QDQ insertion happen" |
 | `quark-torch-llm-eval` | torch | "evaluate this model", "run gsm8k/mmlu" |
 | `quark-torch-file2file-quantization` | torch | "file2file", large safetensors, low-memory quant |
 | `quark-install` | shared | "install Quark", "pip install amd-quark" |
@@ -71,11 +81,15 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 
 ### Internal (no entry point, referenced by workflows)
 
-- `quark-torch-router` (L1/torch) — intent routing
 - `quark-workspace-validate` (L0/shared) — path validation
-- `quark-torch-quant-plan` (L1/torch) — scheme selection
+- `quark-torch-router` (L1/torch) — Torch-side intent routing
+- `quark-onnx-router` (L1/onnx) — ONNX-side intent routing — produces `session_context.json` with `constraints.backend = "onnx"`
+- `quark-torch-quant-plan` (L1/torch) — Torch scheme selection
+- `quark-onnx-quant-plan` (L1/onnx) — ONNX preset / calibration / algorithm selection (matches `quark.onnx` QConfig + `algo_config` surface)
 - `quark-torch-llm-ptq-workflow` (L2/torch) — Torch LLM PTQ orchestrator (backs `quark-torch-ptq`)
-- `quark-torch-skill-sync` / `quark-torch-doc-drift-check` / `quark-torch-eval-runner` (meta/torch) — governance
+- `quark-onnx-cnn-ptq-workflow` (L2/onnx) — ONNX-to-ONNX PTQ orchestrator for vision / CNN models (backs `quark-onnx-cnn-ptq`)
+- `quark-torch-skill-sync` / `quark-torch-doc-drift-check` / `quark-torch-eval-runner` (meta/torch) — Torch-side governance
+- `quark-onnx-skill-sync` / `quark-onnx-doc-drift-check` / `quark-onnx-eval-runner` (meta/onnx) — ONNX-side mirrors of the torch governance trio. `quark-onnx-doc-drift-check` is a read-only fact-checker for user-facing ONNX guidance (presets, calibration methods, custom-op names, QConfig fields, ORT install matrix, AutoSearchPro presets); `quark-onnx-skill-sync` audits the broader `quark/onnx/`, `examples/onnx/`, `tutorials/onnx/`, `docs/source/onnx/`, and `tools/ci/install_onnxruntime.sh` surface and is the only one of the three allowed to apply fixes; `quark-onnx-eval-runner` smoke-tests the ONNX skill family across the four contract categories (routing, planning, artifact, recovery) and includes a cross-backend isolation guard.
 - `quark-skill-creator` (meta/shared) — authoring assistant for new skills, enforces format contract
 
 ## Core Contracts
