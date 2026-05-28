@@ -45,6 +45,10 @@ QUARK_ENABLE_BUFFER_REUSE = os.environ.get("QUARK_ENABLE_BUFFER_REUSE", "0") == 
 if QUARK_ENABLE_BUFFER_REUSE:
     logger.info("Enabling tensor quantization buffer reuse in AMD Quark as QUARK_ENABLE_BUFFER_REUSE=1.")
 
+# Periodically log FakeQuantize buffer-pool stats (calls, reuses, total memory).
+# Off by default to avoid log spam during calibration. Usage: QUARK_LOG_BUFFER_STATS=1.
+QUARK_LOG_BUFFER_STATS = os.environ.get("QUARK_LOG_BUFFER_STATS", "0") == "1"
+
 # Selects the Q/DQ/QDQ implementation to use with mxfp4.
 # Available: "hip", "triton". Default is "hip".
 QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")

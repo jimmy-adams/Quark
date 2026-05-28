@@ -26,7 +26,12 @@ from quark.torch.quantization.constants import (
     USING_NON_SCALED_QUANT,
 )
 from quark.torch.utils import assert_no_nan
-from quark.torch.utils import QUARK_COUNT_OBSERVED_SAMPLES, QUARK_DISABLE_COMPILE, QUARK_ENABLE_BUFFER_REUSE
+from quark.torch.utils import (
+    QUARK_COUNT_OBSERVED_SAMPLES,
+    QUARK_DISABLE_COMPILE,
+    QUARK_ENABLE_BUFFER_REUSE,
+    QUARK_LOG_BUFFER_STATS,
+)
 from packaging.version import Version
 from quark.common.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.common.utils.log import ScreenLogger
@@ -224,6 +229,8 @@ class BufferReusePool:
         )
 
     def maybe_log_stats(self, target_device: torch.device, log_every_calls: int = 100) -> None:
+        if not QUARK_LOG_BUFFER_STATS:
+            return
         stats = self.get_buffer_stats(target_device)
         if stats["call_count"] == 0 or stats["call_count"] % log_every_calls != 0:
             return
@@ -323,7 +330,8 @@ class FakeQuantizeBase(ABC, nn.Module):
 
         buffer = buffer.to(input_tensor_device)
         setattr(self, buffer_name, buffer)
-        self._buffer_pool.maybe_log_stats(input_tensor_device)
+        if QUARK_LOG_BUFFER_STATS:
+            self._buffer_pool.maybe_log_stats(input_tensor_device)
 
     # TODO: remove kwargs.
     @staticmethod
