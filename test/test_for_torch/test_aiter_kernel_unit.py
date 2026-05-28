@@ -331,6 +331,7 @@ class TestQuantModuleImport:
                 "aiter": mock.MagicMock(),
                 "aiter.ops": mock.MagicMock(),
                 "aiter.ops.quant": mock.MagicMock(),
+                "aiter.utility": mock.MagicMock(),
             },
             patch_is_aiter=True,
         )
@@ -384,6 +385,7 @@ class TestDynamicQuantWrappers:
         with (
             mock.patch.object(quant_mod, "_aiter_quant_available", True),
             mock.patch.object(quant_mod, "_aiter_per_token_quant", mk, create=True),
+            mock.patch.object(quant_mod, "_aiter_dtypes", mock.MagicMock(fp8=torch.float8_e4m3fn)),
         ):
             result = quant_mod.dynamic_per_token_quant_fp8(torch.randn(4, 16))
 
@@ -402,6 +404,7 @@ class TestDynamicQuantWrappers:
         with (
             mock.patch.object(quant_mod, "_aiter_quant_available", True),
             mock.patch.object(quant_mod, "_aiter_per_group_quant", mk, create=True),
+            mock.patch.object(quant_mod, "_aiter_dtypes", mock.MagicMock(fp8=torch.float8_e4m3fn)),
         ):
             quant_mod.dynamic_per_group_quant_fp8(torch.randn(4, 128), group_size=64)
 
@@ -420,6 +423,7 @@ class TestDynamicQuantWrappers:
         with (
             mock.patch.object(quant_mod, "_aiter_quant_available", True),
             mock.patch.object(quant_mod, "_aiter_per_tensor_quant", mk, create=True),
+            mock.patch.object(quant_mod, "_aiter_dtypes", mock.MagicMock(fp8=torch.float8_e4m3fn)),
         ):
             quant_mod.dynamic_per_tensor_quant_fp8(torch.randn(4, 16))
 

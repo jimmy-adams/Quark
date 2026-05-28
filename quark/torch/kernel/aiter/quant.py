@@ -36,6 +36,7 @@ if _check_aiter_package():
         from aiter.ops.quant import (  # type: ignore[import-not-found]
             per_token_quant_hip as _aiter_per_token_quant,
         )
+        from aiter.utility import dtypes as _aiter_dtypes  # type: ignore[import-not-found]
 
         _aiter_quant_available = True
     except ImportError as e:
@@ -44,6 +45,7 @@ if _check_aiter_package():
 else:
     _aiter_quant_import_error = "aiter package not installed"
     logger.debug("AMD Aiter package not available for quantization ops")
+    _aiter_dtypes = None  # type: ignore[misc, assignment]
 
 
 def _check_aiter_quant_available() -> None:
@@ -54,6 +56,13 @@ def _check_aiter_quant_available() -> None:
             f"Please install Aiter from https://github.com/ROCm/aiter. "
             f"Import error: {_aiter_quant_import_error}"
         )
+
+
+def _aiter_fp8_quant_dtype() -> torch.dtype:
+    """FP8 storage dtype for Aiter quant kernels (GFX-aware via ``aiter.utility.dtypes``)."""
+    if _aiter_dtypes is None:
+        raise ImportError("Aiter dtypes are unavailable")
+    return _aiter_dtypes.fp8
 
 
 def dynamic_per_token_quant_fp8(
@@ -79,7 +88,7 @@ def dynamic_per_token_quant_fp8(
     return _aiter_per_token_quant(
         x,
         scale=scale,
-        quant_dtype=torch.float8_e4m3fn,
+        quant_dtype=_aiter_fp8_quant_dtype(),
     )
 
 
@@ -108,7 +117,7 @@ def dynamic_per_group_quant_fp8(
     return _aiter_per_group_quant(
         x,
         scale=scale,
-        quant_dtype=torch.float8_e4m3fn,
+        quant_dtype=_aiter_fp8_quant_dtype(),
         group_size=group_size,
     )
 
@@ -136,7 +145,7 @@ def dynamic_per_tensor_quant_fp8(
     return _aiter_per_tensor_quant(
         x,
         scale=scale,
-        quant_dtype=torch.float8_e4m3fn,
+        quant_dtype=_aiter_fp8_quant_dtype(),
     )
 
 
