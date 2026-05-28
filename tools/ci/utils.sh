@@ -5,6 +5,16 @@
 # SPDX-License-Identifier: MIT
 #
 
+# Keep files written into the shared HuggingFace cache on NFS
+# (/group/amdneuralopt/huggingface/) group-writable.
+#
+# CI containers run as root. On NFS exports without root_squash, root-created
+# files (e.g. datasets FileLock files) land on disk as root-owned 644 under
+# the default umask 022, and subsequent CI jobs in the same `quark` group
+# then fail to acquire those locks with EACCES. Setting umask 002 here makes
+# new files 664 / new dirs 2775 so the cache stays writable across the group.
+umask 002
+
 # QUARK_CI_VERBOSE=0 (default): quiet logs, no progress bars. Set to 1 for xtrace debugging.
 configure_ci_verbose() {
     if [[ "${QUARK_CI_VERBOSE:-0}" == "1" ]]; then
