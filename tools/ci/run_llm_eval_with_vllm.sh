@@ -5,7 +5,16 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <model_path> <tp_size> <tasks> <num_fewshot> <output_dir> [vllm_version] [vllm_serve_args] [lm_eval_limit] [vllm_env_vars] [lm_eval_batch_size] [lm_eval_model_args_extra] [eval_backend] [gsm8k_num_questions] [vllm_reinstall_from_source] [lm_eval_install] [lm_eval_pip_spec] [eval_ppl] [lm_eval_ppl_model_args_extra]"
+    echo "Usage: $0 <model_path> <tp_size> <eval_gsm8k> <gsm8k_num_fewshot> <output_dir> [vllm_version] [vllm_serve_args] [gsm8k_limit] [vllm_env_vars] [eval_batch_size] [gsm8k_model_args_extra] [eval_backend] [gsm8k_num_questions] [vllm_reinstall_from_source] [lm_eval_install] [lm_eval_pip_spec] [eval_ppl] [ppl_model_args_extra] [gsm8k_gen_kwargs] [eval_trust_remote_code] [transformers_pip_spec]"
+    echo "  eval_gsm8k:   true|false – whether to run the gsm8k task"
+    echo "  eval_ppl:     true|false – whether to additionally run the wikitext PPL task"
+    echo "  eval_backend: lm_eval (server + local-completions), gsm8k_eval (server + gsm8k_eval.py), or lm_eval_vllm (offline lm_eval --model vllm; no vllm serve)"
+    echo "  gsm8k_gen_kwargs: optional comma-separated value for lm_eval --gen_kwargs (e.g. temperature=1.0,top_p=0.95,top_k=40)"
+    echo "  eval_trust_remote_code: true|false – when true, add lm_eval CLI flag --trust_remote_code (auto-merges into model_args)"
+    echo "  transformers_pip_spec: optional pip spec installed before evaluation (e.g. 'transformers==5.3.0' or"
+    echo "                         'git+https://github.com/huggingface/transformers.git'). Keep eval-side transformers"
+    echo "                         in lockstep with the quantization-side version so the saved checkpoint's model_type"
+    echo "                         is recognized at load time. Leave empty to use whatever ships in the eval image."
 }
 
 log_info() {
@@ -79,9 +88,29 @@ resolve_gsm8k_eval_script() {
 }
 
 install_lm_eval() {
+    # Accepts a whitespace-separated list of pip specs so callers can install
+    # auxiliary deps (e.g. ray, which lm_eval/models/vllm_causallms.py imports
+    # unconditionally at module load and is missing from some rolling vLLM
+    # nightly images) in the same step. Example: "lm-eval[api]==0.4.10 ray".
     local pip_spec="${1:-lm-eval[api]}"
+    local -a pip_args=()
+    read -r -a pip_args <<< "${pip_spec}"
     log_info "Installing lm-eval via pip spec: ${pip_spec}"
-    pip install "${pip_spec}"
+    pip install "${pip_args[@]}"
+}
+
+install_transformers() {
+    # Pin the eval-side transformers to the same version as the quant container so
+    # newly added model architectures (e.g. qwen3_5_moe, glm-5, kimi-k2.6) saved by
+    # quantization can be loaded by HF Auto* in this image without the
+    # "Transformers does not recognize this architecture" ValueError.
+    local pip_spec="${1:-}"
+    if [ -z "${pip_spec}" ]; then
+        log_info "No transformers pip spec provided; using image-preinstalled transformers."
+        return 0
+    fi
+    log_info "Installing transformers via pip spec: ${pip_spec}"
+    pip install --no-cache-dir "${pip_spec}"
 }
 
 install_quark_runtime() {
@@ -166,6 +195,7 @@ start_vllm_server() {
     local vllm_log="$4"
     local extra_serve_args="${5:-}"
     local extra_env_vars="${6:-}"
+    local trust_remote_code="${7:-true}"
     local -a serve_cmd=()
     local -a parsed_extra_args=()
 
@@ -174,9 +204,14 @@ start_vllm_server() {
     serve_cmd=(
         vllm serve "${model_path}"
         -tp "${tp_size}"
-        --trust-remote-code
         --port "${server_port}"
     )
+
+    if is_true "${trust_remote_code}"; then
+        serve_cmd+=(--trust-remote-code)
+    else
+        log_info "trust_remote_code=false, vLLM serve will NOT use --trust-remote-code."
+    fi
 
     if [ -n "${extra_serve_args}" ]; then
         read -r -a parsed_extra_args <<< "${extra_serve_args}"
@@ -248,30 +283,31 @@ except Exception:
 run_lm_eval() {
     local model_name="$1"
     local server_url="$2"
-    local tasks="$3"
+    local task="$3"
     local num_fewshot="$4"
     local output_dir="$5"
-    local output_label="${6:-${tasks}}"
-    local lm_eval_limit="${7:-}"
-    local lm_eval_batch_size="${8:-1}"
-    local lm_eval_model_args_extra="${9:-}"
+    local output_label="${6:-${task}}"
+    local task_limit="${7:-}"
+    local batch_size="${8:-1}"
+    local task_model_args_extra="${9:-}"
+    local trust_remote_code="${10:-false}"
     local model_args
     local lm_eval_log
     local lm_eval_results
     local -a eval_cmd=()
 
     model_args="model=${model_name},base_url=${server_url}/v1/completions"
-    if [ -n "${lm_eval_model_args_extra}" ]; then
-        model_args="${model_args},${lm_eval_model_args_extra}"
+    if [ -n "${task_model_args_extra}" ]; then
+        model_args="${model_args},${task_model_args_extra}"
     fi
-    log_info "Running lm_eval ..."
+    log_info "Running lm_eval (task=${task}) ..."
     lm_eval_results="${output_dir}/lm_eval_${output_label}_results.json"
     eval_cmd=(
         lm_eval
         --model local-completions
         --model_args "${model_args}"
-        --tasks "${tasks}"
-        --batch_size "${lm_eval_batch_size}"
+        --tasks "${task}"
+        --batch_size "${batch_size}"
         --output_path "${lm_eval_results}"
     )
 
@@ -279,8 +315,67 @@ run_lm_eval() {
         eval_cmd+=(--num_fewshot "${num_fewshot}")
     fi
 
-    if [ -n "${lm_eval_limit}" ]; then
-        eval_cmd+=(--limit "${lm_eval_limit}")
+    if [ -n "${task_limit}" ]; then
+        eval_cmd+=(--limit "${task_limit}")
+    fi
+
+    if is_true "${trust_remote_code}"; then
+        eval_cmd+=(--trust_remote_code)
+    fi
+
+    lm_eval_log="${output_dir}/lm_eval_${output_label}.log"
+    log_info "Saving lm_eval results to: ${lm_eval_results}"
+    log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
+    log_command "lm_eval command" "${eval_cmd[@]}"
+    "${eval_cmd[@]}" 2>&1 | tee "${lm_eval_log}"
+}
+
+run_lm_eval_vllm() {
+    local model_path="$1"
+    local tp_size="$2"
+    local task="$3"
+    local num_fewshot="$4"
+    local output_dir="$5"
+    local output_label="${6:-${task}}"
+    local task_limit="${7:-}"
+    local batch_size="${8:-1}"
+    local task_model_args_extra="${9:-}"
+    local task_gen_kwargs="${10:-}"
+    local trust_remote_code="${11:-false}"
+    local model_args
+    local lm_eval_log
+    local lm_eval_results
+    local -a eval_cmd=()
+
+    model_args="pretrained=${model_path},tensor_parallel_size=${tp_size}"
+    if [ -n "${task_model_args_extra}" ]; then
+        model_args="${model_args},${task_model_args_extra}"
+    fi
+    log_info "Running lm_eval --model vllm (offline, task=${task}) ..."
+    lm_eval_results="${output_dir}/lm_eval_${output_label}_results.json"
+    eval_cmd=(
+        lm_eval
+        --model vllm
+        --model_args "${model_args}"
+        --tasks "${task}"
+        --batch_size "${batch_size}"
+        --output_path "${lm_eval_results}"
+    )
+
+    if [ -n "${num_fewshot}" ]; then
+        eval_cmd+=(--num_fewshot "${num_fewshot}")
+    fi
+
+    if [ -n "${task_limit}" ]; then
+        eval_cmd+=(--limit "${task_limit}")
+    fi
+
+    if [ -n "${task_gen_kwargs}" ]; then
+        eval_cmd+=(--gen_kwargs "${task_gen_kwargs}")
+    fi
+
+    if is_true "${trust_remote_code}"; then
+        eval_cmd+=(--trust_remote_code)
     fi
 
     lm_eval_log="${output_dir}/lm_eval_${output_label}.log"
@@ -321,10 +416,11 @@ run_additional_ppl_eval() {
     local model_name="$1"
     local server_url="$2"
     local output_dir="$3"
-    local lm_eval_batch_size="${4:-1}"
+    local batch_size="${4:-1}"
     local tokenizer_path="$5"
-    local lm_eval_ppl_model_args_extra="${6:-}"
-    local ppl_model_args_extra="${lm_eval_ppl_model_args_extra}"
+    local ppl_model_args_extra_in="${6:-}"
+    local trust_remote_code="${7:-false}"
+    local ppl_model_args_extra="${ppl_model_args_extra_in}"
 
     if [ -n "${tokenizer_path}" ]; then
         if [ -n "${ppl_model_args_extra}" ]; then
@@ -335,7 +431,7 @@ run_additional_ppl_eval() {
     fi
 
     log_info "eval_ppl=true, running additional lm_eval wikitext task for PPL-compatible metrics ..."
-    run_lm_eval "${model_name}" "${server_url}" "wikitext" "" "${output_dir}" "wikitext" "" "${lm_eval_batch_size}" "${ppl_model_args_extra}"
+    run_lm_eval "${model_name}" "${server_url}" "wikitext" "" "${output_dir}" "wikitext" "" "${batch_size}" "${ppl_model_args_extra}" "${trust_remote_code}"
 }
 
 main() {
@@ -346,49 +442,67 @@ main() {
 
     local model_path="$1"
     local tp_size="${2:-4}"
-    local tasks="${3:-gsm8k}"
-    local num_fewshot="${4:-}"
+    # Scheme A: per-task boolean flags decide which tasks to run.
+    local eval_gsm8k="${3:-${EVAL_GSM8K:-true}}"
+    local gsm8k_num_fewshot="${4:-${GSM8K_NUM_FEWSHOT:-}}"
     local output_dir="$5"
     local vllm_version="${6:-${VLLM_VERSION:-}}"
     local vllm_serve_args="${7:-${VLLM_SERVE_ARGS:-}}"
-    local lm_eval_limit="${8:-${LM_EVAL_LIMIT:-}}"
+    local gsm8k_limit="${8:-${GSM8K_LIMIT:-}}"
     local vllm_env_vars="${9:-${VLLM_EXTRA_ENV_VARS:-}}"
-    local lm_eval_batch_size="${10:-${LM_EVAL_BATCH_SIZE:-1}}"
-    local lm_eval_model_args_extra="${11:-${LM_EVAL_MODEL_ARGS_EXTRA:-}}"
+    local eval_batch_size="${10:-${EVAL_BATCH_SIZE:-1}}"
+    local gsm8k_model_args_extra="${11:-${GSM8K_MODEL_ARGS_EXTRA:-}}"
     local eval_backend="${12:-${EVAL_BACKEND:-lm_eval}}"
     local gsm8k_num_questions="${13:-${GSM8K_NUM_QUESTIONS:-1000}}"
     local vllm_reinstall_from_source="${14:-${VLLM_REINSTALL_FROM_SOURCE:-true}}"
     local lm_eval_install="${15:-${LM_EVAL_INSTALL:-true}}"
     local lm_eval_pip_spec="${16:-${LM_EVAL_PIP_SPEC:-lm-eval}}"
     local eval_ppl="${17:-${EVAL_PPL:-false}}"
-    local lm_eval_ppl_model_args_extra="${18:-${LM_EVAL_PPL_MODEL_ARGS_EXTRA:-}}"
+    local ppl_model_args_extra="${18:-${PPL_MODEL_ARGS_EXTRA:-}}"
+    local gsm8k_gen_kwargs="${19:-${GSM8K_GEN_KWARGS:-}}"
+    # When true, vLLM serve uses --trust-remote-code AND lm_eval is invoked with
+    # --trust_remote_code (which auto-merges into model_args). Default is true to
+    # match the prior hard-coded behavior; set to false to opt out per entry.
+    local eval_trust_remote_code="${20:-${EVAL_TRUST_REMOTE_CODE:-true}}"
+    # Optional pip spec used to align eval-side transformers with the quant-side
+    # version (workflow defaults this to transformers==<matrix.transformers_version>).
+    local transformers_pip_spec="${21:-${EVAL_TRANSFORMERS_PIP_SPEC:-}}"
     local resolved_model_name=""
     local server_port="${VLLM_SERVER_PORT:-8000}"
     local server_host="${VLLM_SERVER_HOST:-127.0.0.1}"
     local server_url="http://${server_host}:${server_port}"
     local vllm_log="${output_dir}/vllm_server.log"
+    local need_lm_eval_engine="false"
 
     trap cleanup EXIT
     mkdir -p "${output_dir}"
 
     log_info "model_path=${model_path}"
     log_info "tp_size=${tp_size}"
-    log_info "tasks=${tasks}"
-    log_info "num_fewshot=${num_fewshot:-<none>}"
+    log_info "eval_backend=${eval_backend}"
+    log_info "eval_batch_size=${eval_batch_size}"
+    log_info "eval_gsm8k=${eval_gsm8k}"
+    log_info "gsm8k_num_fewshot=${gsm8k_num_fewshot:-<none>}"
+    log_info "gsm8k_limit=${gsm8k_limit:-<none>}"
+    log_info "gsm8k_model_args_extra=${gsm8k_model_args_extra:-<none>}"
+    log_info "gsm8k_gen_kwargs=${gsm8k_gen_kwargs:-<none>}"
+    log_info "gsm8k_num_questions=${gsm8k_num_questions}"
+    log_info "eval_ppl=${eval_ppl}"
+    log_info "ppl_model_args_extra=${ppl_model_args_extra:-<none>}"
+    log_info "eval_trust_remote_code=${eval_trust_remote_code}"
     log_info "output_dir=${output_dir}"
     log_info "requested_vllm_version=${vllm_version}"
     log_info "vllm_serve_args=${vllm_serve_args:-<none>}"
-    log_info "lm_eval_limit=${lm_eval_limit:-<none>}"
     log_info "vllm_env_vars=${vllm_env_vars:-<none>}"
-    log_info "lm_eval_batch_size=${lm_eval_batch_size}"
-    log_info "lm_eval_model_args_extra=${lm_eval_model_args_extra:-<none>}"
-    log_info "eval_backend=${eval_backend}"
-    log_info "gsm8k_num_questions=${gsm8k_num_questions}"
     log_info "vllm_reinstall_from_source=${vllm_reinstall_from_source}"
     log_info "lm_eval_install=${lm_eval_install}"
     log_info "lm_eval_pip_spec=${lm_eval_pip_spec}"
-    log_info "eval_ppl=${eval_ppl}"
-    log_info "lm_eval_ppl_model_args_extra=${lm_eval_ppl_model_args_extra:-<none>}"
+    log_info "transformers_pip_spec=${transformers_pip_spec:-<image default>}"
+
+    if ! is_true "${eval_gsm8k}" && ! is_true "${eval_ppl}"; then
+        log_info "No evaluation tasks enabled (eval_gsm8k=false, eval_ppl=false). Nothing to do."
+        return 0
+    fi
 
     if is_true "${vllm_reinstall_from_source}"; then
         if [ -z "${vllm_version}" ]; then
@@ -400,35 +514,94 @@ main() {
         log_info "Skipping vLLM reinstall from source; using image preinstalled vLLM."
     fi
     install_quark_runtime
-    start_vllm_server "${model_path}" "${tp_size}" "${server_port}" "${vllm_log}" "${vllm_serve_args}" "${vllm_env_vars}"
-    wait_for_vllm_server "${server_url}" "${vllm_log}" "${VLLM_READY_MAX_POLLS}" "${VLLM_READY_POLL_INTERVAL_SEC}"
+    # Order matters: align transformers AFTER vllm/quark so any older transformers
+    # pulled in by those installs gets overridden to the quant-side version.
+    install_transformers "${transformers_pip_spec}"
+
+    # Determine whether the lm-eval pip install is needed for the chosen task set / backend.
     case "${eval_backend}" in
-        lm_eval)
+        lm_eval|lm_eval_vllm)
+            if is_true "${eval_gsm8k}" || is_true "${eval_ppl}"; then
+                need_lm_eval_engine="true"
+            fi
+            ;;
+        gsm8k_eval)
+            # gsm8k_eval.py does not require lm-eval; only the optional PPL pass does.
+            if is_true "${eval_ppl}"; then
+                need_lm_eval_engine="true"
+            fi
+            ;;
+    esac
+
+    if [ "${eval_backend}" = "lm_eval_vllm" ]; then
+        log_info "Offline mode: skipping vllm serve; lm_eval will load vLLM in-process."
+        apply_extra_vllm_env_vars "${vllm_env_vars}"
+        if is_true "${need_lm_eval_engine}"; then
             if is_true "${lm_eval_install}"; then
                 install_lm_eval "${lm_eval_pip_spec}"
             else
                 log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
             fi
-            resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-            run_lm_eval "${resolved_model_name}" "${server_url}" "${tasks}" "${num_fewshot}" "${output_dir}" "${tasks}" "${lm_eval_limit}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
-            if is_true "${eval_ppl}"; then
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${model_path}" "${lm_eval_ppl_model_args_extra}"
+        fi
+        if is_true "${eval_gsm8k}"; then
+            run_lm_eval_vllm "${model_path}" "${tp_size}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${gsm8k_gen_kwargs}" "${eval_trust_remote_code}"
+        else
+            log_info "eval_gsm8k=false, skipping gsm8k task."
+        fi
+        if is_true "${eval_ppl}"; then
+            local merged_ppl_args="${ppl_model_args_extra}"
+            if [ -n "${merged_ppl_args}" ]; then
+                merged_ppl_args="${merged_ppl_args},tokenizer=${model_path}"
+            else
+                merged_ppl_args="tokenizer=${model_path}"
             fi
-            ;;
-        gsm8k_eval)
-            run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}"
-            if is_true "${eval_ppl}"; then
+            run_lm_eval_vllm "${model_path}" "${tp_size}" "wikitext" "" "${output_dir}" "wikitext" "" "${eval_batch_size}" "${merged_ppl_args}" "" "${eval_trust_remote_code}"
+        fi
+        log_info "Evaluation complete. Results saved to ${output_dir}"
+        return 0
+    fi
+
+    start_vllm_server "${model_path}" "${tp_size}" "${server_port}" "${vllm_log}" "${vllm_serve_args}" "${vllm_env_vars}" "${eval_trust_remote_code}"
+    wait_for_vllm_server "${server_url}" "${vllm_log}" "${VLLM_READY_MAX_POLLS}" "${VLLM_READY_POLL_INTERVAL_SEC}"
+    case "${eval_backend}" in
+        lm_eval)
+            if is_true "${need_lm_eval_engine}"; then
                 if is_true "${lm_eval_install}"; then
                     install_lm_eval "${lm_eval_pip_spec}"
                 else
                     log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
                 fi
+            fi
+            resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
+            if is_true "${eval_gsm8k}"; then
+                run_lm_eval "${resolved_model_name}" "${server_url}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${eval_trust_remote_code}"
+            else
+                log_info "eval_gsm8k=false, skipping gsm8k task."
+            fi
+            if is_true "${eval_ppl}"; then
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}"
+            fi
+            ;;
+        gsm8k_eval)
+            if is_true "${eval_gsm8k}"; then
+                run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}"
+            else
+                log_info "eval_gsm8k=false, skipping gsm8k_eval.py."
+            fi
+            if is_true "${eval_ppl}"; then
+                if is_true "${need_lm_eval_engine}"; then
+                    if is_true "${lm_eval_install}"; then
+                        install_lm_eval "${lm_eval_pip_spec}"
+                    else
+                        log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
+                    fi
+                fi
                 resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${model_path}" "${lm_eval_ppl_model_args_extra}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}"
             fi
             ;;
         *)
-            log_error "Unsupported eval backend: ${eval_backend}. Supported: lm_eval, gsm8k_eval"
+            log_error "Unsupported eval backend: ${eval_backend}. Supported: lm_eval, gsm8k_eval, lm_eval_vllm"
             exit 1
             ;;
     esac

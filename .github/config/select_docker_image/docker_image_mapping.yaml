@@ -143,6 +143,20 @@ mappings:
     is_public: false
     description: Private nightly_main vLLM ROCm image for Qwen3.5 Day0 evaluation
 
+  - image_name: rocm/vllm-dev:nightly_main_20260417
+    vllm_version: "0.19.1rc1.dev369+gb1dc87a09"
+    accelerator_version: rocm-7.2.1
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.10.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm-dev
+    tag: "nightly_main_20260417"
+    is_public: false
+    description: Private nightly_main vLLM ROCm image for Kimi-K2.6 evaluation
+
   - image_name: rocm/vllm-private:nightly-dpskv3.2-mxfp4
     vllm_version: null
     accelerator_version: rocm-7.1
@@ -171,12 +185,26 @@ mappings:
     is_public: false
     description: Shared private vLLM ROCm image for selected Kimi/GLM cases
 
+  - image_name: rocm/pytorch-private:vllm_glm5_0225
+    vllm_version: "0.16.0rc2.dev409+g596ed1f02"
+    accelerator_version: rocm-7.0
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.1"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/pytorch-private
+    tag: "vllm_glm5_0225"
+    is_public: false
+    description: Private vLLM ROCm image for GLM-5 / GLM-5.1 evaluation
+
   - image_name: vllm/vllm-openai-rocm:v0.14.0
     vllm_version: "0.14.0"
     accelerator_version: rocm-7.0
     os_version: ubuntu-22.04
     python_version: "3.12"
-    pytorch_version: "2.9.0"
+    pytorch_version: "2.9.1"
     onnxruntime_version: null
     transformers_version: null
     registry: docker.io

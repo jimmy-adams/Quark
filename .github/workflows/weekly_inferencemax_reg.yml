@@ -31,17 +31,40 @@ env:
 jobs:
   # ---------------------------------------------------------------------------
   # Job 1 – Prepare matrix (outputs JSON for use in the matrix strategy below)
-  # Each entry may carry optional vLLM eval fields:
+  # Optional per-entry quantization-phase fields:
+  #   transformers_version – override env.TRANSFORMERS_VERSION for this entry's
+  #                          `pip install transformers==X` inside the quant container.
+  #                          The docker image selection still uses env.TRANSFORMERS_VERSION.
+  #
+  # Each entry may carry optional vLLM eval fields. Tasks are now selected via
+  # boolean flags (Scheme A) so each task can be enabled/disabled independently.
   #   eval_with_vllm   – true to run vLLM eval after quantization (false = skip)
   #   eval_tp_size     – tensor-parallel degree for vllm serve
-  #   eval_tasks       – lm-eval task(s)
-  #   eval_num_fewshot – few-shot count
-  #   eval_backend – optional eval backend, e.g. gsm8k_eval or lm_eval
-  #   eval_gsm8k_num_questions – optional question count for gsm8k_eval.py
-  #   eval_lm_eval_limit – optional lm_eval sample limit (maps to `--limit`)
-  #   eval_lm_eval_batch_size – optional lm_eval batch size (e.g. auto, 1)
-  #   eval_lm_eval_model_args_extra – optional extra model_args for the primary lm-eval task(s)
-  #   eval_lm_eval_ppl_model_args_extra – optional extra model_args used only for PPL/wikitext
+  #   eval_backend     – evaluation engine: lm_eval (vllm serve + local-completions),
+  #                  lm_eval_vllm (offline lm_eval --model vllm; no vllm serve),
+  #                  or gsm8k_eval (vllm serve + vLLM's gsm8k_eval.py)
+  #   eval_batch_size  – batch size for lm-eval based tasks (e.g. auto, 1)
+  #   --- gsm8k task ---
+  #   eval_gsm8k                – run gsm8k task (default: true)
+  #   eval_gsm8k_num_fewshot    – fewshot count for gsm8k
+  #   eval_gsm8k_limit          – sample limit for gsm8k (maps to lm-eval `--limit`)
+  #   eval_gsm8k_model_args_extra – extra model_args appended for gsm8k
+  #   eval_gsm8k_gen_kwargs     – value for lm-eval `--gen_kwargs` for gsm8k
+  #                  (e.g. temperature=1.0,top_p=0.95,top_k=40); offline backend only
+  #   eval_gsm8k_num_questions  – question count for vLLM gsm8k_eval.py (gsm8k_eval backend only)
+  #   --- ppl/wikitext task ---
+  #   eval_ppl                  – run additional wikitext PPL (default: false)
+  #   eval_ppl_model_args_extra – extra model_args appended for ppl/wikitext
+  #   --- shared across tasks ---
+  #   eval_trust_remote_code    – default true. When true, vLLM serve is launched
+  #                  with --trust-remote-code AND lm_eval is invoked with the CLI
+  #                  flag --trust_remote_code (which auto-merges trust_remote_code=True
+  #                  into model_args). Set to false only for cases where the model
+  #                  must NOT execute remote code (rare). Prefer this entry-level
+  #                  flag over hand-placing `trust_remote_code=True` inside
+  #                  eval_gsm8k_model_args_extra / eval_ppl_model_args_extra,
+  #                  because the local-completions backend silently ignores
+  #                  unknown kwargs in --model_args.
   #   eval_vllm_version – optional per-case vLLM git tag/branch override
   #   eval_vllm_selector_vllm_version – optional per-case vLLM package version used only for image selection filter
   #   eval_vllm_image_name – direct vLLM image selector used for YAML lookup
@@ -89,9 +112,9 @@ jobs:
               runner: MI325
               eval_with_vllm: true
               eval_tp_size: 4
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_lm_eval_limit: 1000
+              eval_gsm8k_limit: 1000
               eval_vllm_version: "v0.13.0"
               eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
               eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
@@ -112,9 +135,9 @@ jobs:
               runner: MI325
               eval_with_vllm: true
               eval_tp_size: 4
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_lm_eval_limit: 1000
+              eval_gsm8k_limit: 1000
               eval_vllm_version: "v0.13.0"
               eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
               eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
@@ -145,9 +168,9 @@ jobs:
             #   eval_with_vllm: true
             #   eval_backend: "lm_eval"
             #   eval_tp_size: 4
-            #   eval_tasks: "gsm8k"
+            #   eval_gsm8k: true
             #   eval_ppl: true
-            #   eval_lm_eval_batch_size: "auto"
+            #   eval_batch_size: "auto"
             #   eval_vllm_version: "0900cedb3f89e475bea256c4cf5a13b5f02635bc"
             #   eval_vllm_image_name: "rocm/vllm-private:nightly-dpskv3.2-mxfp4"
             #   eval_vllm_accelerator_version: rocm-7.1
@@ -167,7 +190,7 @@ jobs:
               runner: MI325
               eval_with_vllm: true
               eval_tp_size: 4
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
               eval_lm_eval_limit: 1000
               # Pin to a private nightly_main snapshot whose preinstalled vLLM
@@ -197,11 +220,11 @@ jobs:
               eval_with_vllm: true
               eval_backend: "lm_eval"
               eval_tp_size: 8
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_num_fewshot: 5
-              eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -211,6 +234,7 @@ jobs:
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
+              eval_trust_remote_code: true
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2-Thinking
@@ -224,11 +248,11 @@ jobs:
               eval_with_vllm: true
               eval_backend: "lm_eval"
               eval_tp_size: 8
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_num_fewshot: 5
-              eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -238,6 +262,7 @@ jobs:
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
+              eval_trust_remote_code: true
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2.5
@@ -251,11 +276,11 @@ jobs:
               eval_with_vllm: true
               eval_backend: "lm_eval"
               eval_tp_size: 4
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_num_fewshot: 5
-              eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
               eval_vllm_selector_vllm_version: "0.17.0"
               eval_vllm_accelerator_version: rocm-7.0
@@ -265,6 +290,7 @@ jobs:
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
               eval_vllm_env_vars: ""
               eval_vllm_reinstall_from_source: "false"
+              eval_trust_remote_code: true
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-4.7
@@ -278,11 +304,11 @@ jobs:
               eval_with_vllm: true
               eval_backend: "lm_eval"
               eval_tp_size: 4
-              eval_tasks: "gsm8k"
+              eval_gsm8k: true
               eval_ppl: true
-              eval_num_fewshot: 5
-              eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -292,6 +318,444 @@ jobs:
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser glm47 --reasoning-parser glm45"
+            # Day0 cases use the same quantization + vLLM evaluation path.
+            # Keep them in the InferenceMax workflow so they run in one weekly queue.
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Qwen3-Coder-Next
+              model_path_suffix: Qwen/Qwen3-Coder-Next
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head *linear_attn.in_proj_ba *linear_attn.in_proj_qkvz *mlp.gate *mlp.shared_expert_gate *self_attn.k_proj *self_attn.q_proj *self_attn.v_proj --skip_evaluation"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              eval_backend: "lm_eval"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "num_concurrent=256,max_retries=10,max_gen_toks=2048,tokenized_requests=False,tokenizer_backend=None"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_vllm_version: "ecb4f822091a64b5084b3a4aff326906487a363f"
+              eval_vllm_selector_vllm_version: "0.14.0"
+              eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.14.0"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+              eval_vllm_env_vars: "SAFETENSORS_FAST_GPU=1 VLLM_ALLOW_LONG_MAX_MODEL_LEN=1"
+              eval_vllm_serve_args: "--reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder"
+            - cfg_name: "w_ptpc_fp8_a_ptpc_fp8"
+              model_name: Qwen3.5-397B-A17B-FP8
+              model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
+              quant_scheme: ptpc_fp8
+              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # PPL via lm-eval loglikelihood_rolling triggers compute_logprobs
+              # which allocates an fp32 log_softmax tensor sized
+              # (batched_tokens, vocab). With max_model_len=262144 vLLM packs
+              # a single ~15.5K-token prompt into one step on this 397B model
+              # and the resulting ~14 GiB peak OOMs once KV cache (~240 GiB
+              # at gpu_memory_utilization=0.90) is allocated. Shrink to 8192:
+              # wikitext-2 chunks fit well below this so PPL is unaffected
+              # and the per-step logits stay ~5 GiB.
+              eval_ppl_model_args_extra: "max_model_len=8192,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
+            - cfg_name: "w_ptpc_fp8_a_ptpc_fp8_incl_mtp"
+              model_name: Qwen3.5-397B-A17B-FP8
+              model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
+              quant_scheme: ptpc_fp8
+              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.fc --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # Same PPL OOM as the sibling w_ptpc_fp8_a_ptpc_fp8 entry above:
+              # loglikelihood_rolling triggers compute_logprobs whose fp32
+              # log_softmax tensor sized (batched_tokens, vocab) peaks ~14 GiB
+              # on a 15K-token prompt and OOMs once KV cache eats ~240 GiB at
+              # gpu_memory_utilization=0.90. The exclude_layers difference
+              # (mtp.fc vs mtp.*) does not affect vocab, max_model_len, or
+              # the prompt_logprobs path, so the same 8192 fix applies.
+              eval_ppl_model_args_extra: "max_model_len=8192,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Qwen3.5-397B-A17B-FP8
+              model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # Same PPL OOM as the two sibling 397B ptpc_fp8 entries above.
+              # The mxfp4 vs ptpc_fp8 quant_scheme does not affect vocab,
+              # max_model_len, or the fp32 log_softmax tensor that drives the
+              # OOM; mxfp4 weights are smaller but vLLM still reserves
+              # gpu_memory_utilization=0.90 of HBM up front, leaving the same
+              # ~26 GiB headroom that cannot fit a ~14 GiB peak. Apply the
+              # same 8192 fix.
+              eval_ppl_model_args_extra: "max_model_len=8192,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: GLM-5
+              model_path_suffix: zai-org/GLM-5
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              transformers_version: "5.2.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              eval_backend: "lm_eval"
+              eval_tp_size: 8
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "num_concurrent=32,max_retries=10,max_gen_toks=2048,tokenizer_backend=None,tokenized_requests=False"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_install: "false"
+              eval_vllm_image_name: "rocm/pytorch-private:vllm_glm5_0225"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev409+g596ed1f02"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              # GLM-5 maps to vLLM's deepseek_v2 model which uses a Sparse
+              # attention indexer; on ROCm this op has no fallback and the
+              # custom kernel hard-requires VLLM_ROCM_USE_AITER=1, otherwise
+              # forward raises and torch.compile re-wraps it as a Dynamo
+              # "Observed exception". The FP8BMM/FP4BMM sub-flags are kept
+              # off as before (those AITER paths still misbehave).
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+              eval_trust_remote_code: true
+              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: GLM-5.1
+              model_path_suffix: zai-org/GLM-5.1
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              transformers_version: "5.2.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              eval_backend: "lm_eval"
+              eval_tp_size: 8
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "num_concurrent=32,max_retries=10,max_gen_toks=2048,tokenizer_backend=None,tokenized_requests=False"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_install: "false"
+              eval_vllm_image_name: "rocm/pytorch-private:vllm_glm5_0225"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev409+g596ed1f02"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              # Same deepseek_v2 + Sparse attention indexer dependency as
+              # GLM-5 above: VLLM_ROCM_USE_AITER must be enabled or the
+              # ROCm custom op raises in the compiled forward.
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+              eval_trust_remote_code: true
+              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Qwen3.5-35B-A3B-FP8
+              model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.2.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 1
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90"
+              # Pin to the same private nightly_main snapshot as the other
+              # Qwen3.5 / MiniMax mxfp4 entries: preinstalled vLLM
+              # (0.16.0rc2.dev119+g31d992d21) already supports Quark mxfp4
+              # weights with a working MoE backend oracle. The rolling
+              # rocm/vllm-dev:nightly tag has a too-new vLLM whose mxfp4
+              # MoE oracle does not list this (weight, activation, MI325)
+              # combo.
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              # Pin lm-eval 0.4.12 (per dev): it has the try/except
+              # fallback for resolve_hf_chat_template (vllm PR #30200) so
+              # it is compatible with the vllm in this image. No ray
+              # needed: 0.4.12 lazy-imports ray only when
+              # data_parallel_size > 1; this case is TP=1/DP=1.
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+            - cfg_name: "w_ptpc_fp8_a_ptpc_fp8"
+              model_name: Qwen3.5-35B-A3B-FP8
+              model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
+              quant_scheme: ptpc_fp8
+              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *conv1d *in_proj_a *in_proj_b mtp.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # PPL via lm-eval loglikelihood_rolling triggers compute_logprobs
+              # which allocates a fp32 logits tensor (~14 GiB at vocab=152k and
+              # the default max_num_batched_tokens that tracks max_model_len).
+              # 262144 made KV cache + this buffer OOM on MI325. Shrink to 8192:
+              # wikitext-2 chunks fit well below this so PPL is unaffected.
+              # Even at max_model_len=8192, vllm v1 chunked prefill defaults
+              # max_num_batched_tokens to 16384, so a single step can pack 2x
+              # 8191-token prompts and the prompt_logprobs=1 path keeps a
+              # (16384, vocab) logits tensor that peaks ~30 GiB in fp32
+              # log_softmax. Pin max_num_batched_tokens=4096 so one step
+              # processes at most 4096 tokens, capping the logits peak to
+              # ~7 GiB and fitting inside the headroom left by
+              # gpu_memory_utilization=0.90.
+              eval_ppl_model_args_extra: "max_model_len=8192,max_num_batched_tokens=4096,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Qwen3.5-122B-A10B-FP8
+              model_path_suffix: Qwen/Qwen3.5-122B-A10B-FP8
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "max_model_len=8192,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: MiniMax-M2.5
+              model_path_suffix: MiniMaxAI/MiniMax-M2.5
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation"
+              transformers_version: "4.57.1"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 4
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 8
+              eval_gsm8k_model_args_extra: "enforce_eager=True,max_model_len=16384"
+              eval_gsm8k_gen_kwargs: "temperature=1.0,top_p=0.95,top_k=40"
+              eval_ppl: true
+              # PPL via lm-eval loglikelihood_rolling calls vLLM with
+              # prompt_logprobs=1, which allocates an fp32 (batched_tokens,
+              # vocab) log_softmax tensor *outside* vLLM's profile-pass
+              # bookkeeping. With M2.5 vocab=200064 and max_model_len=16384
+              # (vLLM's default max_num_batched_tokens tracks max_model_len),
+              # that tensor peaks ~12.5 GiB; combined with weights (~30 GiB),
+              # KV cache (~191 GiB) and profile-measured activations
+              # (~9 GiB), the runtime crosses 256 GiB HBM and ROCm HSA
+              # aborts a TP worker with "Available Free mem : 0 MB" — we
+              # observed exactly this with max_model_len=16384.
+              # Shrinking max_model_len to 8192 halves both batched_tokens
+              # and the logits peak (~6.4 GiB); vLLM's profile pass then
+              # also measures ~4.6 GiB activations and reallocates KV
+              # accordingly, leaving ~19 GiB of headroom that comfortably
+              # absorbs the prompt_logprobs tensor + MoE-routing imbalance.
+              # wikitext-2 documents are far shorter than 8192 tokens so
+              # PPL numbers are unaffected. If a future repro still OOMs we
+              # can add max_num_batched_tokens=4096 as a hard cap.
+              eval_ppl_model_args_extra: "enforce_eager=True,max_model_len=8192"
+              # Pin to the same private nightly_main snapshot as the MiniMax-M2.1
+              # entry. Rationale:
+              #   1) M2.5 and M2.1 share the same architecture per HF config
+              #      (architectures=["MiniMaxM2ForCausalLM"], model_type=minimax_m2,
+              #      identical hidden_size/num_layers/num_experts/etc.), so the
+              #      preinstalled vLLM (0.16.0rc2.dev119+g31d992d21) — already
+              #      proven to load M2.1 + Quark mxfp4 — handles M2.5 too.
+              #   2) The rolling rocm/vllm-dev:nightly tag now points to a vLLM
+              #      where vllm.entrypoints.chat_utils no longer exposes
+              #      resolve_hf_chat_template (vllm PR #30200), which makes
+              #      lm-eval <= 0.4.11 ImportError at module load (the symbol is
+              #      hard-imported at vllm_causallms.py line 41 in those versions).
+              #      Pinning sidesteps the rolling drift without forcing 0.4.12.
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              # lm-eval 0.4.11 still hard-imports `ray` at the module top
+              # (vllm_causallms.py:14); keep ray in the pip spec so installation
+              # is self-contained regardless of what the image preinstalls.
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11 ray"
+            # Step-3.5-Flash temporarily disabled: model setup is complex
+            # (custom vLLM image + vLLM source rebuild at de7dd63 +
+            # QUARK_MXFP4_IMPL=triton). Re-enable once the recipe is stable.
+            # To re-enable: register the target vLLM image in
+            # .github/config/select_docker_image/docker_image_mapping.yaml and
+            # reference it via eval_vllm_image_name + selector version fields below.
+            # - cfg_name: "w_mxfp4_a_mxfp4"
+            #   model_name: Step-3.5-Flash
+            #   model_path_suffix: stepfun-ai/Step-3.5-Flash
+            #   quant_scheme: mxfp4
+            #   base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers model.embed_tokens* *embed_tokens* *lm_head* *layernorm* *norm* *moe.gate *moe.router_bias* model.layers.0.mlp.* model.layers.1.mlp.* model.layers.2.mlp.* *share_expert* *self_attn* --trust_remote_code"
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 8
+            #   runner: MI325
+            #   eval_with_vllm: true
+            #   # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+            #   eval_backend: "lm_eval_vllm"
+            #   eval_tp_size: 4
+            #   eval_gsm8k: true
+            #   eval_batch_size: "auto"
+            #   eval_gsm8k_model_args_extra: "attention_backend=ROCM_AITER_UNIFIED_ATTN,quantization=quark"
+            #   # Reinstall vLLM from a specific commit per the model authors' instructions.
+            #   eval_vllm_version: "de7dd634b969adc6e5f50cff0cc09c1be1711d01"
+            #   eval_vllm_reinstall_from_source: "true"
+            #   # TODO: register the target vLLM image in docker_image_mapping.yaml,
+            #   # then fill the four selector fields below.
+            #   eval_vllm_image_name: "<TODO: image_name registered in docker_image_mapping.yaml>"
+            #   eval_vllm_selector_vllm_version: "<TODO: pinned vLLM package version used as selector filter (or remove)>"
+            #   eval_vllm_accelerator_version: "<TODO: e.g. rocm-7.0>"
+            #   eval_vllm_os_version: ubuntu-22.04
+            #   eval_vllm_python_version: "3.12"
+            #   eval_vllm_pytorch_version: "<TODO: e.g. 2.9.1>"
+            #   eval_vllm_env_vars: "QUARK_MXFP4_IMPL=triton"
+            #   eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Kimi-K2.6
+              model_path_suffix: moonshotai/Kimi-K2.6
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *mlp.gate.linear *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *mm_projector* *vision_tower* --file2file_quantization"
+              transformers_version: "5.5.4"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260417"
+              eval_vllm_selector_vllm_version: "0.19.1rc1.dev369+gb1dc87a09"
+              eval_vllm_accelerator_version: rocm-7.2.1
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.10.0"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           python3 -c "
@@ -379,7 +843,7 @@ jobs:
             '${{ env.ONNXRUNTIME_VERSION }}' \
             '${{ env.PYTORCH_VERSION }}' \
             '${{ env.ACCELERATOR_VERSION }}' \
-            '${{ env.TRANSFORMERS_VERSION }}'"
+            '${{ matrix.transformers_version || env.TRANSFORMERS_VERSION }}'"
           docker run \
           --rm \
           --network=host \
@@ -425,7 +889,7 @@ jobs:
             --python-version "${{ matrix.eval_vllm_python_version || env.EVAL_VLLM_PYTHON_VERSION }}" \
             --pytorch-version "${{ matrix.eval_vllm_pytorch_version || env.EVAL_VLLM_PYTORCH_VERSION }}" \
             --image-name "${{ matrix.eval_vllm_image_name }}" \
-            --vllm-version "${{ matrix.eval_vllm_selector_vllm_version || '' }}"
+            --vllm-version "${{ matrix.eval_vllm_selector_vllm_version || matrix.eval_vllm_version || '' }}"
       - name: Configure Docker login (when needed) and pull vLLM eval image
         if: ${{ matrix.eval_with_vllm }}
         id: docker-pull-vllm-eval
@@ -449,16 +913,30 @@ jobs:
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
           VLLM_VERSION: ${{ matrix.eval_vllm_version || env.VLLM_VERSION }}
           VLLM_SERVE_ARGS: ${{ matrix.eval_vllm_serve_args || '' }}
-          LM_EVAL_LIMIT: ${{ matrix.eval_lm_eval_limit || '' }}
-          LM_EVAL_BATCH_SIZE: ${{ matrix.eval_lm_eval_batch_size || '1' }}
-          LM_EVAL_MODEL_ARGS_EXTRA: ${{ matrix.eval_lm_eval_model_args_extra || '' }}
-          LM_EVAL_PPL_MODEL_ARGS_EXTRA: ${{ matrix.eval_lm_eval_ppl_model_args_extra || '' }}
           EVAL_BACKEND: ${{ matrix.eval_backend || 'gsm8k_eval' }}
+          EVAL_BATCH_SIZE: ${{ matrix.eval_batch_size || '1' }}
+          # Scheme A: per-task boolean flags. gsm8k defaults to true; ppl defaults to false.
+          # format(...) avoids the GH-Actions quirk where `null == false` is truthy.
+          EVAL_GSM8K: ${{ format('{0}', matrix.eval_gsm8k) == 'false' && 'false' || 'true' }}
+          GSM8K_NUM_FEWSHOT: ${{ matrix.eval_gsm8k_num_fewshot || '' }}
+          GSM8K_LIMIT: ${{ matrix.eval_gsm8k_limit || '' }}
+          GSM8K_MODEL_ARGS_EXTRA: ${{ matrix.eval_gsm8k_model_args_extra || '' }}
+          GSM8K_GEN_KWARGS: ${{ matrix.eval_gsm8k_gen_kwargs || '' }}
           GSM8K_NUM_QUESTIONS: ${{ matrix.eval_gsm8k_num_questions || '1000' }}
+          EVAL_PPL: ${{ matrix.eval_ppl || 'false' }}
+          PPL_MODEL_ARGS_EXTRA: ${{ matrix.eval_ppl_model_args_extra || '' }}
+          # Default true: vLLM serve gets --trust-remote-code AND lm_eval gets
+          # --trust_remote_code (auto-merges into model_args). Set matrix entry to
+          # `false` to opt out per case. format(...) avoids the GH-Actions quirk
+          # where `null == false` is truthy.
+          EVAL_TRUST_REMOTE_CODE: ${{ format('{0}', matrix.eval_trust_remote_code) == 'false' && 'false' || 'true' }}
           VLLM_REINSTALL_FROM_SOURCE: ${{ matrix.eval_vllm_reinstall_from_source || 'true' }}
           LM_EVAL_INSTALL: ${{ matrix.eval_lm_eval_install || 'true' }}
           LM_EVAL_PIP_SPEC: ${{ matrix.eval_lm_eval_pip_spec || 'lm-eval[api]' }}
-          EVAL_PPL: ${{ matrix.eval_ppl || 'false' }}
+          # Keep eval-side transformers in lockstep with the quant-side version: default
+          # to `transformers==<matrix.transformers_version || env.TRANSFORMERS_VERSION>`,
+          # allow per-entry override via `eval_transformers_pip_spec` for dev/git installs.
+          EVAL_TRANSFORMERS_PIP_SPEC: ${{ matrix.eval_transformers_pip_spec || format('transformers=={0}', matrix.transformers_version || env.TRANSFORMERS_VERSION) }}
           VLLM_EXTRA_ENV_VARS: ${{ matrix.eval_vllm_env_vars || '' }}
           VLLM_EVAL_DOCKER_IMAGE: ${{ steps.docker-pull-vllm-eval.outputs.image }}
           VLLM_SERVER_PORT: ${{ matrix.eval_vllm_port || env.VLLM_SERVER_PORT }}
@@ -472,15 +950,20 @@ jobs:
           echo "vllm_eval_docker_image=${VLLM_EVAL_DOCKER_IMAGE}"
           echo "vllm_serve_args=${VLLM_SERVE_ARGS}"
           echo "eval_backend=${EVAL_BACKEND}"
+          echo "eval_batch_size=${EVAL_BATCH_SIZE}"
+          echo "eval_gsm8k=${EVAL_GSM8K}"
+          echo "gsm8k_num_fewshot=${GSM8K_NUM_FEWSHOT}"
+          echo "gsm8k_limit=${GSM8K_LIMIT}"
+          echo "gsm8k_model_args_extra=${GSM8K_MODEL_ARGS_EXTRA}"
+          echo "gsm8k_gen_kwargs=${GSM8K_GEN_KWARGS}"
           echo "gsm8k_num_questions=${GSM8K_NUM_QUESTIONS}"
+          echo "eval_ppl=${EVAL_PPL}"
+          echo "ppl_model_args_extra=${PPL_MODEL_ARGS_EXTRA}"
+          echo "eval_trust_remote_code=${EVAL_TRUST_REMOTE_CODE}"
           echo "vllm_reinstall_from_source=${VLLM_REINSTALL_FROM_SOURCE}"
           echo "lm_eval_install=${LM_EVAL_INSTALL}"
           echo "lm_eval_pip_spec=${LM_EVAL_PIP_SPEC}"
-          echo "eval_ppl=${EVAL_PPL}"
-          echo "lm_eval_limit=${LM_EVAL_LIMIT}"
-          echo "lm_eval_batch_size=${LM_EVAL_BATCH_SIZE}"
-          echo "lm_eval_model_args_extra=${LM_EVAL_MODEL_ARGS_EXTRA}"
-          echo "lm_eval_ppl_model_args_extra=${LM_EVAL_PPL_MODEL_ARGS_EXTRA}"
+          echo "eval_transformers_pip_spec=${EVAL_TRANSFORMERS_PIP_SPEC}"
           echo "vllm_extra_env_vars=${VLLM_EXTRA_ENV_VARS}"
           mkdir -p "${GITHUB_WORKSPACE}/logs_regression_test"
 
@@ -506,27 +989,31 @@ jobs:
           -e VLLM_VERSION=${VLLM_VERSION} \
           -e VLLM_SERVER_PORT=${VLLM_SERVER_PORT} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          -e EVAL_TRANSFORMERS_PIP_SPEC="${EVAL_TRANSFORMERS_PIP_SPEC}" \
           --entrypoint /bin/bash \
           ${{ steps.docker-pull-vllm-eval.outputs.image }} \
           "${GITHUB_WORKSPACE}/tools/ci/run_llm_eval_with_vllm.sh" \
             "${QUANT_OUTPUT_DIR}" \
             "${{ matrix.eval_tp_size || 4 }}" \
-            "${{ matrix.eval_tasks || 'gsm8k' }}" \
-            "${{ matrix.eval_num_fewshot || '' }}" \
+            "${EVAL_GSM8K}" \
+            "${GSM8K_NUM_FEWSHOT}" \
             "${GITHUB_WORKSPACE}/logs_regression_test" \
             "${VLLM_VERSION}" \
             "${VLLM_SERVE_ARGS}" \
-            "${LM_EVAL_LIMIT}" \
+            "${GSM8K_LIMIT}" \
             "${VLLM_EXTRA_ENV_VARS}" \
-            "${LM_EVAL_BATCH_SIZE}" \
-            "${LM_EVAL_MODEL_ARGS_EXTRA}" \
+            "${EVAL_BATCH_SIZE}" \
+            "${GSM8K_MODEL_ARGS_EXTRA}" \
             "${EVAL_BACKEND}" \
             "${GSM8K_NUM_QUESTIONS}" \
             "${VLLM_REINSTALL_FROM_SOURCE}" \
             "${LM_EVAL_INSTALL}" \
             "${LM_EVAL_PIP_SPEC}" \
             "${EVAL_PPL}" \
-            "${LM_EVAL_PPL_MODEL_ARGS_EXTRA}"
+            "${PPL_MODEL_ARGS_EXTRA}" \
+            "${GSM8K_GEN_KWARGS}" \
+            "${EVAL_TRUST_REMOTE_CODE}" \
+            "${EVAL_TRANSFORMERS_PIP_SPEC}"
 
       - name: Clean up quantized model output
         if: ${{ always() && matrix.eval_with_vllm }}

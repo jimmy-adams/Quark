@@ -99,6 +99,7 @@ MULTI_GPU_MODELS=(
     "Qwen3-235B-A22B-Instruct-2507"
     "Qwen3-Coder-480B-A35B-Instruct"
     "MiniMax-M2.1"
+    "MiniMax-M2.5"
     "GLM-4.7"
 )
 needs_multi_gpu() {
