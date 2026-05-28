@@ -6,21 +6,40 @@
 
 AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstream `transformers<5`.
 
-### New Features
+### AMD Quark Infrastructure
+
+#### New Features
 
 - Support for Python 3.11 up to 3.13
 
-### Deprecations and breaking changes
+#### Deprecations and breaking changes
 
 - The `quark.testing` module has been deprecated and removed. All testing utilities have been consolidated into `quark.common.utils.testing_utils`. Update your imports as follows:
   - `from quark.testing import skip_if_no_gpu, slow_test, slow_test_if` → `from quark.common.utils.testing_utils import skip_if_no_gpu, slow_test, slow_test_if`
   - `from quark.testing.common_utils import TestCase` → `from quark.common.utils.testing_utils import TestCase`
 
-### Shapeshifter (formerly ONNX Adapter)
+#### Shapeshifter (formerly ONNX Adapter)
 
-#### Deprecations and breaking changes
+##### Deprecations and breaking changes
 
 - The `quark-cli onnx-adapter` command is deprecated and will be removed in a future release. Please use `quark-cli shapeshifter` instead. Both commands are functionally identical during this release to provide backward compatibility.
+
+### AMD Quark for PyTorch
+
+#### New Features
+
+- Support for Python 3.11 up to 3.13
+- Support NVFP4 quantization
+
+#### Model Support
+
+Supported out-of-box model architectures:
+
+- DeepSeek-V4-Pro, DeepSeek-V4-Flash
+- GLM-5, GLM-5.1
+- Kimi-K2.6
+- Minimax-M2.5, Minimax-M2.7
+- Qwen3.5-397B-A17B, Qwen3.5-35B-A3B
 
 ### AMD Quark for ONNX
 
