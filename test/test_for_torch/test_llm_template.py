@@ -849,6 +849,7 @@ def test_builtin_templates_exist():
         "granitemoehybrid",
         "grok-1",
         "instella",
+        "kimi_k2",
         "kimi_k25",
         "llama",
         "llama4",

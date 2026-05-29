@@ -624,6 +624,7 @@ class LLMTemplate:
             - granitemoehybrid
             - grok-1
             - instella
+            - kimi_k2
             - kimi_k25
             - llama
             - llama4
@@ -1036,6 +1037,19 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
+    },
+    "kimi_k2": {
+        "kv_layers_name": ["*kv_a_proj_with_mqa", "*kv_b_proj"],
+        "q_layer_name": "*q_a_proj",
+        "exclude_layers_name": [
+            "*self_attn*",
+            "*mlp.gate",
+            "*lm_head",
+            "*mlp.gate_proj",
+            "*mlp.up_proj",
+            "*mlp.down_proj",
+            "*shared_experts*",
+        ],
     },
     "kimi_k25": {
         "kv_layers_name": ["*kv_a_proj_with_mqa", "*kv_b_proj"],
