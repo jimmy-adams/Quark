@@ -1,9 +1,10 @@
 ---
 name: quark-torch-quant-plan
 description: >
-  Build a Quark Torch LLM PTQ quantization plan from model analysis and user intent. Use when the user needs quantization
-  scheme recommendations, exclusion lists, algorithm selection, KV cache decisions, layer overrides, or a draft quant_plan.
-  Trigger for "quantize with FP8", "what scheme should I use", "plan PTQ", "INT4 quantization", "choose quantization config",
+  Build a Quark Torch LLM PTQ quantization plan from model analysis and user intent. Use when the
+  user needs quantization scheme recommendations, exclusion lists, algorithm selection, KV cache
+  decisions, per-layer overrides, or a draft quant_plan. Trigger for "quantize with FP8",
+  "what scheme should I use", "plan PTQ", "INT4 quantization", "choose quantization config",
   "quantization plan", or when the user has a model analysis and needs to decide how to quantize it.
 layer: l1-atomic
 primary_artifact: quant_plan.json
@@ -39,9 +40,8 @@ Schema: [`quant_plan.schema.json`](../../../shared/contracts/quant_plan.schema.j
   },
   "global_scheme": "fp8",
   "kv_cache_scheme": "fp8",
-  "attention_scheme": null,
   "exclude_layers": ["lm_head"],
-  "layer_overrides": {},
+  "layer_quant_config": {},
   "algorithm": null,
   "calibration": {
     "dataset": "pileval",
@@ -146,9 +146,8 @@ Fill in the "Value" column based on the user's request and model analysis, then 
 |----------|-------|--------|
 | `global_scheme` | _(fill)_ | _(why this scheme)_ |
 | `kv_cache_scheme` | _(fill: `fp8` or `null`)_ | _(explain)_ |
-| `attention_scheme` | _(fill: `fp8` or `null`)_ | _(explain)_ |
 | `exclude_layers` | `["lm_head"]` | Standard — lm_head stays full precision |
-| `layer_overrides` | `{}` | No per-layer overrides unless requested |
+| `layer_quant_config` | _(fill: dict of `pattern -> scheme`, or `{}` if none)_ | _(explain which patterns and why)_ |
 | `algorithm` | _(fill: algorithm or `null`)_ | _(explain)_ |
 | `calibration_dataset` | `pileval` | Fast default |
 | `num_calib_data` | `128` | Standard default |
@@ -159,16 +158,34 @@ After showing the table, ask: "Confirm this plan? Any changes?"
 
 **Do NOT proceed until the user confirms.**
 
-## Layer-Specific Overrides
+## Layer-Specific Overrides via `layer_quant_config`
 
-For fine-grained control, individual layers or layer patterns can use different schemes:
+The `layer_quant_config` plan field is a dict of `pattern -> scheme` pairs. It is the
+single mechanism for any "quantize layer/module X with scheme Y" intent — including
+attention modules, MoE experts, lm_head, etc. Each entry emits one
+`--layer_quant_scheme PATTERN SCHEME` CLI argument.
+
+```json
+"layer_quant_config": {
+  "*self_attn*": "fp8",
+  "lm_head": "int8",
+  "*experts*": "fp8"
+}
+```
+
+translates to:
 
 ```bash
-# Example: INT4 for most layers, but INT8 for lm_head and FP8 for down_proj
---quant_scheme int4_wo_128 \
+--quant_scheme <global_scheme> \
+--layer_quant_scheme '*self_attn*' fp8 \
 --layer_quant_scheme lm_head int8 \
---layer_quant_scheme '*down_proj' fp8
+--layer_quant_scheme '*experts*' fp8
 ```
+
+When a user asks for attention-module quantization (e.g. "self_attn in fp8"), populate
+this field with the appropriate pattern (commonly `*self_attn*` for LLaMA-style models;
+adjust for models whose attention submodule has a different name). Do NOT introduce a
+dedicated attention field — keep all per-pattern overrides in `layer_quant_config`.
 
 ## Rules
 

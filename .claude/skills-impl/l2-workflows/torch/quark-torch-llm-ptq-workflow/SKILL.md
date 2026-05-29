@@ -1,12 +1,13 @@
 ---
 name: quark-torch-llm-ptq-workflow
 description: >
-  End-to-end Torch LLM PTQ workflow for AMD Quark — from model selection to quantized output. Use when the user wants
-  a complete PTQ pipeline: model inspection, quantization planning, script generation, and optional execution.
-  Trigger for "quantize my model", "run PTQ end to end", "run model quantization", "full quantization pipeline",
-  "quantize Llama/Qwen/Mistral with FP8/INT4", or any request that spans more than one PTQ step.
-  When in doubt between routing to an atomic skill vs. the workflow, prefer this workflow if the user's
-  request implies they want to go from model to quantized output.
+  End-to-end Torch LLM PTQ workflow for AMD Quark — from model selection to quantized output.
+  Use when the user wants a complete PTQ pipeline: model inspection, quantization planning,
+  script generation, and optional execution. Trigger for "quantize my model", "run PTQ end to end",
+  "run model quantization", "full quantization pipeline", "quantize Llama/Qwen/Mistral with
+  FP8/INT4", or any request that spans more than one PTQ step. When in doubt between routing to
+  an atomic skill vs. the workflow, prefer this workflow if the user's request implies they want
+  to go from model to quantized output.
 layer: l2-workflows
 primary_artifact: run_manifest.yaml
 source_knowledge:
@@ -180,9 +181,8 @@ Model Analysis:
    |----------|-------|--------|
    | `global_scheme` | `fp8` | User requested FP8 |
    | `kv_cache_scheme` | `fp8` | Recommended for FP8 inference |
-   | `attention_scheme` | `null` | Not needed for standard FP8 |
    | `exclude_layers` | `["lm_head"]` | Standard — lm_head stays full precision |
-   | `layer_overrides` | `{}` | No per-layer overrides |
+   | `layer_quant_config` | `{}` | No per-pattern overrides (or e.g. `{"*self_attn*": "fp8"}` if the user asked to quantize attention with a non-global scheme) |
    | `algorithm` | `null` | RTN baseline (fastest) |
    | `calibration_dataset` | `pileval` | Fast default |
    | `num_calib_data` | `128` | Standard default |
@@ -211,7 +211,7 @@ Wait for the user to say "ok", "confirm", "looks good", "continue", or similar. 
    | output dir | `--output_dir` |
    | `global_scheme` | `--quant_scheme` |
    | `kv_cache_scheme` | `--kv_cache_dtype` (only if non-null) |
-   | `attention_scheme` | `--attention_dtype` (only if non-null) |
+   | `layer_quant_config` | one `--layer_quant_scheme PATTERN SCHEME` per dict entry (only if non-empty) |
    | `exclude_layers` | `--exclude_layers` |
    | `algorithm` | `--quant_algo` (only if non-null) |
    | `num_calib_data` | `--num_calib_data` |
@@ -234,6 +234,8 @@ Wait for the user to say "ok", "confirm", "looks good", "continue", or similar. 
      --data_type auto \
      --device cuda
    ```
+
+   **Note on `layer_quant_config` patterns.** Patterns are wildcard module-name matches against the model's `named_modules()`. Common LLaMA-style picks: `'*self_attn*'` (attention block), `'*experts*'` (MoE experts — covers all expert FFN submodules in one entry), `'lm_head'` (output head). For models with different naming (e.g. `attention`, `attn`, `self_attention`, DeepSeek MLA), the pattern matches nothing silently and no override is applied — inspect `named_modules()` and adjust the pattern before running.
 
 3. **Show expected output:**
 

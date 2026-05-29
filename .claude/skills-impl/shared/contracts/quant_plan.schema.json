@@ -6,7 +6,7 @@
     "model",
     "global_scheme",
     "exclude_layers",
-    "layer_overrides",
+    "layer_quant_config",
     "requires_confirmation"
   ],
   "properties": {
@@ -35,23 +35,18 @@
         "null"
       ]
     },
-    "attention_scheme": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "exclude_layers": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "layer_overrides": {
+    "layer_quant_config": {
       "type": "object",
       "additionalProperties": {
         "type": "string"
-      }
+      },
+      "description": "Per-pattern quantization scheme overrides. Each key is a layer name or wildcard pattern (e.g. '*self_attn*', 'lm_head', '*experts*'), each value is a quantization scheme. Emitted as one --layer_quant_scheme PATTERN SCHEME pair per entry."
     },
     "algorithm": {
       "type": [
