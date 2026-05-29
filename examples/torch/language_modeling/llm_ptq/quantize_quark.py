@@ -179,11 +179,16 @@ def main(args: argparse.Namespace) -> None:
 
         print("\n[INFO]: Quantizing safetensors shards directly (file-to-file) ...")
 
+        weight_converters = LLMTemplate.get(model_config_type).f2f_weight_converters
+        if weight_converters:
+            logger.info(f"Applying {len(weight_converters)} weight converter(s) for model type '{model_config_type}'")
+
         with profiler.scope(ProfileStep.FILE_TO_FILE_QUANTIZATION):
             quantizer = ModelQuantizer(quant_config)
             quantizer.direct_quantize_checkpoint(
                 pretrained_model_path=args.model_dir,
                 save_path=args.output_dir,
+                weight_converters=weight_converters,
             )
 
         print(f"[INFO]: File-to-file quantization output saved to {args.output_dir}")

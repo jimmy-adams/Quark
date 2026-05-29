@@ -102,6 +102,73 @@ class Chunk(ConversionOps):
         return Concatenate(self.dim)
 
 
+class SplitFusedExperts(ConversionOps):
+    """Unfuse a stacked MoE expert tensor of shape ``[num_experts, ...]`` into per-expert tensors.
+
+    For two target patterns (e.g. gate/up) the per-expert tensor is additionally split along
+    ``split_axis`` into equal halves. For one target pattern (e.g. down) only the per-expert
+    unfusion is applied. Output keys are prefixed with ``{expert_index}.`` so downstream
+    expansion produces ``...experts.{i}.gate_proj.weight`` etc.
+
+    :param int split_axis: Axis on the per-expert (post-unfuse) tensor along which to split
+        gate/up halves. Defaults to ``0``, matching the qwen3_5_moe layout where each
+        per-expert ``gate_up`` tensor has shape ``(2*intermediate, hidden)``.
+    """
+
+    def __init__(self, split_axis: int = 0):
+        self.split_axis = split_axis
+
+    @torch.no_grad
+    def convert(
+        self,
+        input_dict: dict[str, torch.Tensor],
+        source_patterns: list[str],
+        target_patterns: list[str],
+        **kwargs: Any,
+    ) -> dict[str, torch.Tensor]:
+        tensor_values = next(iter(input_dict.values()))
+        fused_expert_tensor = tensor_values[0] if isinstance(tensor_values, list) else tensor_values
+
+        if fused_expert_tensor.ndim != 3:
+            raise ValueError(f"Expected a 3D fused expert tensor, but got shape {tuple(fused_expert_tensor.shape)}.")
+
+        converted_tensors: dict[str, torch.Tensor] = {}
+
+        if len(target_patterns) == 1:
+            target_pattern = target_patterns[0]
+            for expert_index in range(fused_expert_tensor.shape[0]):
+                converted_tensors[f"{expert_index}.{target_pattern}"] = fused_expert_tensor[expert_index]
+            return converted_tensors
+
+        if len(target_patterns) != 2:
+            raise ValueError(f"Expected 1 or 2 target patterns, but got {len(target_patterns)}.")
+
+        # Per-expert view is one dim smaller than the fused tensor. Map split_axis onto it
+        # and validate the split dim is even.
+        per_expert_split_dim = self.split_axis
+        per_expert_ndim = fused_expert_tensor.ndim - 1
+        if per_expert_split_dim < 0:
+            per_expert_split_dim += per_expert_ndim
+        if not 0 <= per_expert_split_dim < per_expert_ndim:
+            raise ValueError(
+                f"split_axis={self.split_axis} is out of range for per-expert tensor of ndim {per_expert_ndim}."
+            )
+        fused_split_dim = per_expert_split_dim + 1  # account for the leading num_experts dim
+        if fused_expert_tensor.shape[fused_split_dim] % 2 != 0:
+            raise ValueError(
+                f"Expected the fused gate_up tensor to have an even size along axis {fused_split_dim}, "
+                f"but got shape {tuple(fused_expert_tensor.shape)}."
+            )
+
+        gate_target_pattern, up_target_pattern = target_patterns
+        for expert_index in range(fused_expert_tensor.shape[0]):
+            expert_gate_up_tensor = fused_expert_tensor[expert_index]
+            gate_half, up_half = torch.chunk(expert_gate_up_tensor, 2, dim=per_expert_split_dim)
+            converted_tensors[f"{expert_index}.{gate_target_pattern}"] = gate_half
+            converted_tensors[f"{expert_index}.{up_target_pattern}"] = up_half
+        return converted_tensors
+
+
 class Concatenate(ConversionOps):
     """Concatenate tensors along ``dim``."""
 

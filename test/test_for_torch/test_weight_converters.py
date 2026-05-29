@@ -22,6 +22,7 @@ from quark.torch.quantization.weight_convert import (
     Concatenate,
     LoadStateDictInfo,
     SkipParameters,
+    SplitFusedExperts,
     WeightConverter,
     WeightTransform,
     log_conversion_errors,
@@ -535,6 +536,192 @@ class TestWeightConvertUtilities:
         with pytest.raises(SkipParameters), log_conversion_errors("generic.weight", info, {"extra": "context"}):
             raise RuntimeError("generic-error")
         assert info.conversion_errors["generic.weight"] == "{'extra': 'context'} |Error: generic-error"
+
+
+class TestSplitFusedExperts:
+    """Tests for the SplitFusedExperts ConversionOp."""
+
+    def test_split_gate_up_unfuses_experts_and_halves(self):
+        """3D fused gate_up tensor → per-expert gate/up halves, keys prefixed with expert index."""
+        num_experts, intermediate, hidden = 4, 8, 6
+        fused = torch.arange(num_experts * 2 * intermediate * hidden, dtype=torch.float32).reshape(
+            num_experts, 2 * intermediate, hidden
+        )
+        op = SplitFusedExperts()
+
+        result = op.convert(
+            {"gate_up_proj": fused},
+            source_patterns=["gate_up_proj"],
+            target_patterns=["gate_proj.weight", "up_proj.weight"],
+        )
+
+        assert len(result) == 2 * num_experts
+        for expert_index in range(num_experts):
+            gate_key = f"{expert_index}.gate_proj.weight"
+            up_key = f"{expert_index}.up_proj.weight"
+            assert result[gate_key].shape == (intermediate, hidden)
+            assert result[up_key].shape == (intermediate, hidden)
+            torch.testing.assert_close(result[gate_key], fused[expert_index, :intermediate, :])
+            torch.testing.assert_close(result[up_key], fused[expert_index, intermediate:, :])
+
+    def test_split_down_proj_unfuses_experts_only(self):
+        """3D fused down_proj → per-expert tensors, no further halving."""
+        num_experts, out_dim, in_dim = 3, 6, 8
+        fused = torch.arange(num_experts * out_dim * in_dim, dtype=torch.float32).reshape(num_experts, out_dim, in_dim)
+        op = SplitFusedExperts()
+
+        result = op.convert(
+            {"down_proj": fused},
+            source_patterns=["down_proj"],
+            target_patterns=["down_proj.weight"],
+        )
+
+        assert len(result) == num_experts
+        for expert_index in range(num_experts):
+            key = f"{expert_index}.down_proj.weight"
+            assert result[key].shape == (out_dim, in_dim)
+            torch.testing.assert_close(result[key], fused[expert_index])
+
+    def test_rejects_non_3d_input(self):
+        op = SplitFusedExperts()
+        with pytest.raises(ValueError, match="Expected a 3D fused expert tensor"):
+            op.convert(
+                {"down_proj": torch.zeros(4, 6)},
+                source_patterns=["down_proj"],
+                target_patterns=["down_proj.weight"],
+            )
+
+    def test_rejects_odd_intermediate_for_gate_up(self):
+        op = SplitFusedExperts()
+        with pytest.raises(ValueError, match="even size along axis"):
+            op.convert(
+                {"gate_up_proj": torch.zeros(2, 7, 4)},
+                source_patterns=["gate_up_proj"],
+                target_patterns=["gate_proj.weight", "up_proj.weight"],
+            )
+
+    def test_rejects_too_many_target_patterns(self):
+        op = SplitFusedExperts()
+        with pytest.raises(ValueError, match="Expected 1 or 2 target patterns"):
+            op.convert(
+                {"src": torch.zeros(2, 4, 4)},
+                source_patterns=["src"],
+                target_patterns=["a.weight", "b.weight", "c.weight"],
+            )
+
+    def test_end_to_end_with_apply_weight_converters_gate_up(self):
+        """Full file2file path: tensor name prefix is preserved, experts unfused under the prefix."""
+        num_experts, intermediate, hidden = 2, 4, 3
+        fused = torch.arange(num_experts * 2 * intermediate * hidden, dtype=torch.float32).reshape(
+            num_experts, 2 * intermediate, hidden
+        )
+        tensors = {"model.layers.0.mlp.experts.gate_up_proj": fused}
+
+        converter = WeightConverter(
+            "gate_up_proj",
+            ["gate_proj.weight", "up_proj.weight"],
+            operations=[SplitFusedExperts()],
+        )
+
+        result = _apply_weight_converters(tensors, [converter])
+
+        expected_keys = {
+            f"model.layers.0.mlp.experts.{i}.{name}"
+            for i in range(num_experts)
+            for name in ("gate_proj.weight", "up_proj.weight")
+        }
+        assert set(result) == expected_keys
+        torch.testing.assert_close(
+            result["model.layers.0.mlp.experts.1.up_proj.weight"],
+            fused[1, intermediate:, :],
+        )
+
+    def test_end_to_end_with_apply_weight_converters_down_proj(self):
+        """Full file2file path for the down_proj (single target) variant."""
+        num_experts, out_dim, in_dim = 3, 5, 4
+        fused = torch.arange(num_experts * out_dim * in_dim, dtype=torch.float32).reshape(num_experts, out_dim, in_dim)
+        tensors = {"model.layers.7.mlp.experts.down_proj": fused}
+
+        converter = WeightConverter(
+            "down_proj",
+            ["down_proj.weight"],
+            operations=[SplitFusedExperts()],
+        )
+
+        result = _apply_weight_converters(tensors, [converter])
+
+        assert set(result) == {f"model.layers.7.mlp.experts.{i}.down_proj.weight" for i in range(num_experts)}
+        torch.testing.assert_close(result["model.layers.7.mlp.experts.2.down_proj.weight"], fused[2])
+
+    def test_fused_vs_split_moe_forward_is_bit_exact(self):
+        """End-to-end equivalence: a SwiGLU MoE forward must produce identical
+        outputs whether it is computed from the fused (3D) expert weights or
+        from the per-expert weights produced by ``SplitFusedExperts``.
+
+        Splitting is pure slicing, so the two forward passes must match
+        exactly (``torch.equal``), not just be numerically close.
+        """
+        torch.manual_seed(0)
+        num_experts, intermediate, hidden = 4, 5, 7
+        num_tokens = 6
+        top_k = 2
+
+        fused_gate_up = torch.randn(num_experts, 2 * intermediate, hidden)
+        fused_down = torch.randn(num_experts, hidden, intermediate)
+        hidden_states = torch.randn(num_tokens, hidden)
+        # Deterministic routing: each token picks `top_k` distinct experts.
+        topk_experts = torch.stack(
+            [torch.randperm(num_experts)[:top_k] for _ in range(num_tokens)],
+            dim=0,
+        )
+        topk_weights = torch.softmax(torch.randn(num_tokens, top_k), dim=-1)
+
+        def swiglu_moe(gate_proj_fn, up_proj_fn, down_proj_fn):
+            """Generic MoE forward; the three *_fn return the per-expert weight."""
+            out = torch.zeros_like(hidden_states)
+            for token_index in range(num_tokens):
+                x = hidden_states[token_index]
+                for k in range(top_k):
+                    expert_index = int(topk_experts[token_index, k])
+                    weight = topk_weights[token_index, k]
+                    gate = x @ gate_proj_fn(expert_index).T
+                    up = x @ up_proj_fn(expert_index).T
+                    activated = torch.nn.functional.silu(gate) * up
+                    out[token_index] += weight * (activated @ down_proj_fn(expert_index).T)
+            return out
+
+        fused_out = swiglu_moe(
+            gate_proj_fn=lambda i: fused_gate_up[i, :intermediate, :],
+            up_proj_fn=lambda i: fused_gate_up[i, intermediate:, :],
+            down_proj_fn=lambda i: fused_down[i],
+        )
+
+        tensors = {
+            "model.layers.0.mlp.experts.gate_up_proj": fused_gate_up,
+            "model.layers.0.mlp.experts.down_proj": fused_down,
+        }
+        converters = [
+            WeightConverter(
+                "gate_up_proj",
+                ["gate_proj.weight", "up_proj.weight"],
+                operations=[SplitFusedExperts()],
+            ),
+            WeightConverter(
+                "down_proj",
+                ["down_proj.weight"],
+                operations=[SplitFusedExperts()],
+            ),
+        ]
+        split = _apply_weight_converters(tensors, converters)
+
+        prefix = "model.layers.0.mlp.experts"
+        split_out = swiglu_moe(
+            gate_proj_fn=lambda i: split[f"{prefix}.{i}.gate_proj.weight"],
+            up_proj_fn=lambda i: split[f"{prefix}.{i}.up_proj.weight"],
+            down_proj_fn=lambda i: split[f"{prefix}.{i}.down_proj.weight"],
+        )
+
+        assert torch.equal(fused_out, split_out)
 
 
 class TestWeightTransformAndConverter:

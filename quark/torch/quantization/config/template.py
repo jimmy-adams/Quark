@@ -31,6 +31,7 @@ from quark.torch.quantization.config.config import (
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
 )
+from quark.torch.quantization.weight_convert import SplitFusedExperts, WeightConverter
 
 logger = ScreenLogger(__name__)
 
@@ -493,6 +494,7 @@ class LLMTemplate:
         gate_up_layers_name: list[str] | None = None,
         exclude_layers_name: list[str] = [],
         algorithm_configs: dict[str, AlgoConfig | None] | None = None,
+        f2f_weight_converters: list[WeightConverter] | None = None,
         **legacy_algorithm_parameters: AlgoConfig | None,
     ):
         self.model_type = model_type
@@ -501,6 +503,11 @@ class LLMTemplate:
         self.exclude_layers_name = exclude_layers_name
         # Model-specific gate/up projection layer names for shared scale groups.
         self.gate_up_layers_name = gate_up_layers_name if gate_up_layers_name is not None else ["gate_proj", "up_proj"]
+        # Pre-quantization checkpoint transformations applied only on the file-to-file path.
+        # For models whose checkpoint stores fused MoE expert tensors, these converters
+        # unfuse them into per-expert tensors so the resulting shards match the model's
+        # forward-pass layout. ``None`` means no transformation is required.
+        self.f2f_weight_converters = f2f_weight_converters
 
         # Algorithm-specific configuration fields. New code should use
         # `algorithm_configs`; `legacy_algorithm_parameters` is kept only
@@ -1183,6 +1190,23 @@ DEFAULT_TEMPLATES = {
             "*.self_attn.*",
             "*.shared_expert.*",
         ],
+        # qwen3_5_moe stores experts as fused tensors:
+        #   gate_up_proj: (num_experts, 2*intermediate, hidden)
+        #   down_proj:    (num_experts, hidden, intermediate)
+        # The file-to-file path needs to unfuse them into per-expert tensors so the
+        # resulting shards match the per-expert nn.Linear forward layout.
+        "f2f_weight_converters": [
+            WeightConverter(
+                "gate_up_proj",
+                ["gate_proj.weight", "up_proj.weight"],
+                operations=[SplitFusedExperts(split_axis=0)],
+            ),
+            WeightConverter(
+                "down_proj",
+                ["down_proj.weight"],
+                operations=[SplitFusedExperts(split_axis=0)],
+            ),
+        ],
     },
 }
 
@@ -1200,6 +1224,7 @@ def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLM
         gate_up_layers_name=config.get("gate_up_layers_name"),
         exclude_layers_name=config["exclude_layers_name"],
         algorithm_configs=algorithm_configs,
+        f2f_weight_converters=config.get("f2f_weight_converters"),
     )  # type: ignore
 
 
