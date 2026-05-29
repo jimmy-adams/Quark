@@ -9,9 +9,20 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-# PEP 517 execs setup.py with source root off sys.path; needed for `from quark.*`
-# (in particular ``quark.common.torch_cpp_build_specs`` below).
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Anchor setup.py to its own directory:
+# (1) so ``from quark.*`` works under PEP 517 frontends that exec
+#     setup.py with the source root off ``sys.path`` (in particular
+#     ``quark.common.torch_cpp_build_specs`` below); and
+# (2) so relative paths in this file (``quark/version.txt``,
+#     ``pyproject.toml``, ``requirements.txt``, etc.) resolve correctly
+#     regardless of the caller's CWD. The second part matters on
+#     Windows wheel builds where ``vcvarsx86_amd64.bat`` (sourced
+#     before ``python -m build`` to set up MSVC for AOT-compiled
+#     stable-ABI ``_C`` extensions) shifts CWD to the Visual Studio
+#     install tree as a documented side effect.
+_setup_py_dir = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _setup_py_dir)
+os.chdir(_setup_py_dir)
 
 
 from setuptools import find_packages, setup
@@ -115,36 +126,13 @@ Incoherent combinations (``cuda`` requested with a ROCm torch installed, or
 vice versa) raise rather than silently produce a wrong-ABI wheel.
 """
 
-# Anchor all file accesses to setup.py's own directory rather than
-# ``os.getcwd()``. ``python -m build`` runs the PEP 517 backend in a
-# subprocess whose CWD is *supposed* to be the source dir, but on Windows
-# CI ``vcvarsx86_amd64.bat`` (invoked before ``python -m build`` to set up
-# the MSVC compiler for AOT-compiled stable-ABI ``_C`` extensions) shifts
-# CWD to the Visual Studio install tree as a documented side effect, so
-# previously this module raised
-# ``FileNotFoundError: 'quark/version.txt'`` even though the file is on
-# disk. Resolving everything against ``__file__`` makes setup.py
-# CWD-independent and removes the implicit "CWD == repo root" contract.
-_HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def _here(*parts: str) -> str:
-    return os.path.join(_HERE, *parts)
-
-
-# Diagnostic: surface where setup.py is reading from in CI logs so future
-# CWD-related regressions are obvious on first read of the log.
-print(f"[setup.py] cwd={os.getcwd()!r} __file__={__file__!r} _HERE={_HERE!r}", flush=True)
-
-
 def update_pyproject_toml_project_name(new_name: str) -> None:
     if not new_name.replace("-", "_").isidentifier():
         raise ValueError(f"Invalid python package name: {new_name}")
 
-    pyproject_path = _here('pyproject.toml')
-    with open(pyproject_path, 'r') as f:
+    with open('pyproject.toml', 'r') as f:
         lines = f.readlines()
-    with open(pyproject_path, 'w') as f:
+    with open('pyproject.toml', 'w') as f:
         for line in lines:
             if line.replace(" ", "").startswith("name="):
                 line = f'name = "{new_name}"\n'
@@ -162,7 +150,7 @@ def string_to_bool(s):
 
 
 package_name = os.getenv("QUARK_WHEEL_NAME", "amd-quark")
-_version_txt = open(_here("quark", "version.txt"), "r").read().strip()
+_version_txt = open("quark/version.txt", "r").read().strip()
 is_nightly = string_to_bool(os.getenv('QUARK_NIGHTLY', 'false')) is True
 is_release = string_to_bool(os.getenv('QUARK_RELEASE', 'false')) is True
 
@@ -201,7 +189,7 @@ def os_path_abspath(path):
 
 
 def read_requirements():
-    with open(_here('requirements.txt'), 'r') as f:
+    with open('requirements.txt', 'r') as f:
         requirements = f.read().splitlines()
     return requirements
 
@@ -340,11 +328,9 @@ def get_package_data():
 
 class BuildCommand(_build_py):
     def run(self):
-        # Generate protobuf files before building. Anchor to setup.py's
-        # directory (``_HERE``) so the protoc invocation does not depend
-        # on the build subprocess's CWD.
-        source_dir = Path(_here("quark", "contrib", "onnx_utils", "src", "onnx_custom_ops"))
-        dest_dir = Path(_here("quark", "contrib", "onnx_utils", "src", "ryzenai_onnx_utils", "proto"))
+        # Generate protobuf files before building.
+        source_dir = Path("quark/contrib/onnx_utils/src/onnx_custom_ops")
+        dest_dir = Path("quark/contrib/onnx_utils/src/ryzenai_onnx_utils/proto")
         generate_proto(source_dir, dest_dir, mypy=True)
 
         # Continue with the standard build process

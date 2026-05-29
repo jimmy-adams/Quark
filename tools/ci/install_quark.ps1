@@ -733,46 +733,6 @@ function Install-QuarkFromCurrentSrc {
     ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
     ${pipCmd} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
 
-    # Diagnostic: on the V100 persistent runner we have seen
-    # ``FileNotFoundError`` for ``...\Quark\Quark\quark\version.txt`` *with
-    # the absolute path already resolved correctly by setup.py's ``__file__``
-    # anchor* — meaning the file is genuinely missing on disk after
-    # checkout, not a CWD bug. Dump enough state here to disambiguate
-    # (checkout dropped it / a previous run mutated the workspace / git
-    # tracking issue) without needing SSH access to the runner. Cheap on
-    # success, invaluable on failure.
-    Write-Host "===== Workspace diagnostic dump (pre-build) ====="
-    Write-Host "[diag] workspaceDir=${workspaceDir}"
-    Write-Host "[diag] PWD=$(Get-Location)"
-    Write-Host "[diag] quark\version.txt exists? $(Test-Path "${workspaceDir}\quark\version.txt")"
-    Write-Host "[diag] quark\ exists? $(Test-Path "${workspaceDir}\quark")"
-    Write-Host "[diag] setup.py exists? $(Test-Path "${workspaceDir}\setup.py")"
-    Write-Host "[diag] requirements.txt exists? $(Test-Path "${workspaceDir}\requirements.txt")"
-    Write-Host "[diag] pyproject.toml exists? $(Test-Path "${workspaceDir}\pyproject.toml")"
-    Write-Host "[diag] ---- top-level workspace listing ----"
-    Get-ChildItem -Force "${workspaceDir}" -ErrorAction SilentlyContinue | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
-    Write-Host "[diag] ---- quark/ subdir listing (top 40) ----"
-    if (Test-Path "${workspaceDir}\quark") {
-        Get-ChildItem -Force "${workspaceDir}\quark" -ErrorAction SilentlyContinue | Select-Object -First 40 Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
-    } else {
-        Write-Host "[diag] (quark/ directory does not exist)"
-    }
-    Write-Host "[diag] ---- git status (porcelain, first 30 lines) ----"
-    & cmd /c "cd /d `"${workspaceDir}`" && git status --porcelain=v1 2>&1" | Select-Object -First 30 | Out-String | Write-Host
-    Write-Host "[diag] ---- git ls-files quark/version.txt ----"
-    & cmd /c "cd /d `"${workspaceDir}`" && git ls-files quark/version.txt 2>&1" | Out-String | Write-Host
-    Write-Host "[diag] ---- git HEAD ----"
-    & cmd /c "cd /d `"${workspaceDir}`" && git rev-parse HEAD 2>&1 && git log -1 --oneline 2>&1" | Out-String | Write-Host
-    Write-Host "[diag] ---- sparse-checkout state ----"
-    & cmd /c "cd /d `"${workspaceDir}`" && git config --get core.sparseCheckout 2>&1" | Out-String | Write-Host
-    if (Test-Path "${workspaceDir}\.git\info\sparse-checkout") {
-        Write-Host "[diag] .git/info/sparse-checkout PRESENT, contents:"
-        Get-Content "${workspaceDir}\.git\info\sparse-checkout" -ErrorAction SilentlyContinue | Out-String | Write-Host
-    } else {
-        Write-Host "[diag] .git/info/sparse-checkout absent"
-    }
-    Write-Host "===== End diagnostic dump ====="
-
     # Self-heal sparse-checkout state leaked from a prior job on this
     # self-hosted runner. ``actions/checkout@v4`` on persistent runners
     # silently honors a pre-existing ``.git/info/sparse-checkout`` left
@@ -782,9 +742,8 @@ function Install-QuarkFromCurrentSrc {
     # ``git status`` is clean. ``git sparse-checkout disable`` clears
     # ``core.sparseCheckout``, removes ``.git/info/sparse-checkout``,
     # AND restores every tracked file to its HEAD state in one shot.
-    # Safe to run unconditionally (no-op when sparse-checkout is not
-    # active), but guarded on the symptom to keep the happy-path log
-    # noise-free.
+    # Guarded on the symptom so happy-path logs stay quiet; general
+    # workspace diagnostics live in ``.github/actions/print_runner_environment``.
     if (-not (Test-Path "${workspaceDir}\quark\version.txt")) {
         Write-Host "[fix] quark/version.txt missing -> 'git sparse-checkout disable' to undo persistent runner state..."
         & cmd /c "cd /d `"${workspaceDir}`" && git sparse-checkout disable 2>&1" | Out-String | Write-Host
@@ -795,8 +754,6 @@ function Install-QuarkFromCurrentSrc {
             Write-Host "[fix] still missing -> 'git checkout HEAD -- .' to force-restore tracked files..."
             & cmd /c "cd /d `"${workspaceDir}`" && git checkout HEAD -- . 2>&1" | Out-String | Write-Host
         }
-        Write-Host "[fix] post-fix: quark/version.txt exists? $(Test-Path "${workspaceDir}\quark\version.txt")"
-        Write-Host "[fix] post-fix: quark/ exists? $(Test-Path "${workspaceDir}\quark")"
         if (-not (Test-Path "${workspaceDir}\quark\version.txt")) {
             Write-Error "Workspace recovery failed: quark/version.txt still missing after sparse-checkout disable + git checkout. Aborting before build."
             exit 1
