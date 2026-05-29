@@ -21,6 +21,7 @@ from quark.onnx.tools.remove_bf16_cast import remove_bf16_cast
 from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
+from quark.onnx.utils.model_utils import fill_all_tensors_value_info
 
 logger = ScreenLogger(__name__)
 
@@ -200,6 +201,7 @@ def apply_post_quantization_algorithms(
 @log_errors
 def apply_post_optimization_after_algo(
     quant_model: onnx.ModelProto,
+    data_reader: CachedDataReader,
     nodes_to_quantize: list[str] = [],
     nodes_to_exclude: list[str] = [],
     op_types_to_quantize: list[str] | None = None,
@@ -210,6 +212,7 @@ def apply_post_optimization_after_algo(
     Note that these processes may affect accuracy and CANNOT be optimized through PTQ algorithms.
 
     :param onnx.ModelProto quant_model: The quantized model to be optimized.
+    :param CachedDataReader data_reader: Data reader.
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
     :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
@@ -254,6 +257,14 @@ def apply_post_optimization_after_algo(
             fold_batch_norm_after_concat=False,
             dedicate_dq_node=True,
         )
+
+    if extra_options.get("FillAllValueInfo", False):
+        try:
+            # Fill value info for all tensors because the compilers need it to
+            # infer all shapes
+            quant_model = fill_all_tensors_value_info(quant_model, data_reader)
+        except Exception as e:
+            logger.warning(f"Fail to fill value info for all tensors beacuse of {e}.")
 
     return quant_model
 
@@ -318,6 +329,7 @@ def apply_post_process(
 
     quant_model = apply_post_optimization_after_algo(
         quant_model,
+        data_reader,
         nodes_to_quantize,
         nodes_to_exclude,
         op_types_to_quantize,

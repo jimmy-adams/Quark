@@ -75,6 +75,7 @@ Supported out-of-box model architectures:
 
 #### Enhancements
 
+- Added `FillAllValueInfo` option to post-processing. When set to `True`, missing `graph.value_info` entries are populated for all intermediate tensors (activations, weights, biases) using one ORT inference pass, which is required by many downstream compilers to infer tensor shapes. The default is `False`.
 - Added support for ONNX Runtime 1.23.2, 1.24.2, and 1.25.1
 
 #### Deprecations and breaking changes

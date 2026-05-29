@@ -16,6 +16,7 @@ import onnx
 import onnxruntime
 from google.protobuf import text_format
 from onnx import ModelProto, NodeProto, TensorProto, TensorShapeProto, ValueInfoProto
+from onnxruntime.quantization.calibrate import CalibrationDataReader
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import add_infer_metadata
 
@@ -828,6 +829,200 @@ def create_infer_session_for_onnx_model(
         session = create_inference_session(model)
 
     return session
+
+
+def collect_tensor_shapes_from_feed(
+    model: onnx.ModelProto,
+    feed_dict: dict[str, np.ndarray[Any, Any]],
+) -> dict[str, tuple[int, tuple[int, ...]]]:
+    """Collect shape and dtype for every non-input intermediate tensor in *model*.
+
+    The model is mutated in-place during the call (intermediate tensors are
+    temporarily appended as graph outputs) and restored before returning.
+
+    :param model: ONNX model whose intermediate tensor shapes should be inferred.
+        The graph is mutated in-place and restored after the ORT run.
+    :param feed_dict: One sample dict mapping graph input names to numpy arrays.
+    :return: Mapping ``tensor_name -> (onnx_elem_type_int, shape_tuple)``.
+        Returns an empty dict if the ORT session cannot be created or run.
+    """
+    graph_input_names: set[str] = {inp.name for inp in model.graph.input} | {
+        init.name for init in model.graph.initializer
+    }
+
+    # Collect unique non-empty intermediate tensor names: all node outputs plus
+    # node inputs (to catch any tensor consumed but not produced by a graph node),
+    # excluding graph inputs and initializers.
+    seen: set[str] = set()
+    output_list: list[str] = []
+    for node in model.graph.node:
+        for name in node.output:
+            if name and name not in graph_input_names and name not in seen:
+                seen.add(name)
+                output_list.append(name)
+        for name in node.input:
+            if name and name not in graph_input_names and name not in seen:
+                seen.add(name)
+                output_list.append(name)
+
+    if not output_list:
+        return {}
+
+    # Append tensors as temporary graph outputs (in-place; restored below).
+    original_output_len = len(model.graph.output)
+    for name in output_list:
+        model.graph.output.append(onnx.ValueInfoProto(name=name))
+
+    result_map: dict[str, tuple[int, tuple[int, ...]]] = {}
+    try:
+        session = create_infer_session_for_onnx_model(model)
+        results: list[np.ndarray[Any, Any]] = session.run(output_list, feed_dict)
+        for name, arr in zip(output_list, results, strict=True):
+            if arr is None:
+                continue
+            try:
+                elem_type: int = onnx.helper.np_dtype_to_tensor_dtype(arr.dtype)
+            except Exception:
+                continue
+            result_map[name] = (elem_type, tuple(int(d) for d in arr.shape))
+    except Exception as e:
+        logger.warning(
+            f"collect_tensor_shapes_from_feed: ORT inference failed, value_info will not be populated. Reason: {e}"
+        )
+    finally:
+        # Always restore the model to its original output list.
+        del model.graph.output[original_output_len:]
+
+    return result_map
+
+
+def fill_all_tensors_value_info(
+    model: onnx.ModelProto,
+    data_reader: "CalibrationDataReader | None",
+) -> onnx.ModelProto:
+    """Populate and synchronise ``value_info`` entries for every intermediate tensor.
+
+    Runs one ORT inference pass with a single sample from *data_reader* and
+    records the concrete shape and dtype of every intermediate tensor.
+
+    - Tensors in ``graph.input``, ``graph.output``, or ``graph.initializer``
+      are skipped (they carry type information separately).
+    - Tensors already present in ``graph.value_info`` are checked for
+      consistency with the observed shape and dtype.  If inconsistent, a
+      warning is logged and the entry is updated to match ORT's observation.
+    - Tensors missing from ``graph.value_info`` have a new entry added.
+
+    :param onnx.ModelProto model: The model to be updated in-place.
+    :param data_reader: Data reader with a ``get_next()`` method that returns a
+        ``dict[str, np.ndarray]`` sample.  If ``None`` or ``get_next()`` returns
+        ``None``, a warning is logged and the model is returned unchanged.
+
+    :return: The model with updated ``graph.value_info``.
+    """
+    if data_reader is None:
+        logger.warning("fill_all_tensors_value_info: data_reader is None; skipping value_info population.")
+        return model
+
+    # Reset then fetch exactly one sample.
+    if hasattr(data_reader, "reset_iter"):
+        data_reader.reset_iter()
+    feed_dict = data_reader.get_next()
+    if hasattr(data_reader, "reset_iter"):
+        data_reader.reset_iter()
+
+    if feed_dict is None:
+        logger.warning("fill_all_tensors_value_info: data_reader returned no sample; skipping value_info population.")
+        return model
+
+    # Tensors whose type is already described outside graph.value_info.
+    skip_names: set[str] = (
+        {inp.name for inp in model.graph.input}
+        | {out.name for out in model.graph.output}
+        | {init.name for init in model.graph.initializer}
+    )
+
+    # Run ORT to collect concrete shapes and dtypes.
+    shape_map = collect_tensor_shapes_from_feed(model, feed_dict)
+
+    if not shape_map:
+        logger.warning(
+            "fill_all_tensors_value_info: ORT inference returned no tensor shapes; value_info will not be populated."
+        )
+        return model
+
+    # Fix dynamic dims on graph inputs using the feed_dict arrays directly.
+    for inp in model.graph.input:
+        if inp.name in feed_dict:
+            arr = feed_dict[inp.name]
+            tt = inp.type.tensor_type
+            if tt.HasField("shape") and any(d.HasField("dim_param") for d in tt.shape.dim):
+                for i, d in enumerate(tt.shape.dim):
+                    if d.HasField("dim_param"):
+                        d.ClearField("dim_param")
+                        d.dim_value = int(arr.shape[i])
+
+    # Fix dynamic dims on graph outputs using shapes already collected in shape_map.
+    for out in model.graph.output:
+        tt = out.type.tensor_type
+        if tt.HasField("shape") and any(d.HasField("dim_param") for d in tt.shape.dim):
+            if out.name in shape_map:
+                _, shape_tuple = shape_map[out.name]
+                for i, d in enumerate(tt.shape.dim):
+                    if d.HasField("dim_param"):
+                        d.ClearField("dim_param")
+                        d.dim_value = int(shape_tuple[i])
+
+    # Build a mutable lookup of existing value_info entries.
+    existing_vi_map: dict[str, onnx.ValueInfoProto] = {vi.name: vi for vi in model.graph.value_info}
+
+    new_entries: list[onnx.ValueInfoProto] = []
+    updated = 0
+    for tensor_name, (elem_type, shape_tuple) in shape_map.items():
+        if tensor_name in skip_names:
+            continue
+        try:
+            new_vi = onnx.helper.make_tensor_value_info(tensor_name, elem_type, list(shape_tuple))
+        except Exception as e:
+            logger.warning(f"fill_all_tensors_value_info: could not create value_info for '{tensor_name}': {e}")
+            continue
+
+        if tensor_name in existing_vi_map:
+            old_vi = existing_vi_map[tensor_name]
+            old_tt = old_vi.type.tensor_type
+            new_tt = new_vi.type.tensor_type
+            # Check dtype and shape consistency against new_tt.
+            # Any dim_param (symbolic/dynamic axis) in the existing entry is treated as a
+            # mismatch: we always replace it with the concrete value observed by ORT.
+            if old_tt.HasField("shape") and new_tt.HasField("shape"):
+                has_dynamic = any(d.HasField("dim_param") for d in old_tt.shape.dim)
+                old_shape = tuple(d.dim_value if not d.HasField("dim_param") else None for d in old_tt.shape.dim)
+                new_shape = tuple(d.dim_value for d in new_tt.shape.dim)
+                shapes_match = (
+                    not has_dynamic
+                    and old_tt.elem_type == new_tt.elem_type
+                    and len(old_shape) == len(new_shape)
+                    and all(o == n for o, n in zip(old_shape, new_shape, strict=False))
+                )
+            else:
+                old_shape = None
+                new_shape = shape_tuple
+                shapes_match = False
+            if not shapes_match:
+                logger.warning(
+                    f"fill_all_tensors_value_info: inconsistent value_info for '{tensor_name}': "
+                    f"existing (dtype={old_tt.elem_type}, shape={old_shape}) != "
+                    f"observed (dtype={new_tt.elem_type}, shape={new_shape}). Updating."
+                )
+                old_vi.CopyFrom(new_vi)
+                updated += 1
+        else:
+            new_entries.append(new_vi)
+
+    if new_entries:
+        model.graph.value_info.extend(new_entries)
+    logger.info(f"Filled value info for {len(new_entries)} tensor(s), updated {updated} inconsistent tensor(s).")
+
+    return model
 
 
 def register_custom_ops_library(session_options: onnxruntime.SessionOptions, device: str = "CPU") -> None:

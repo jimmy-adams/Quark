@@ -140,6 +140,7 @@ QCONFIG_ALL_PARAMS = {
     "BF16WithClip",
     "BF16QDQToCast",
     "FixShapes",
+    "FillAllValueInfo",
     "FoldRelu",
     "CalibDataSize",
     "CalibOptimizeMem",

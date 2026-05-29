@@ -79,7 +79,7 @@ The table below groups all ``extra_options`` keys into functional categories.
    * - 10
      - Runtime & Infrastructure
      - Configures ORT execution providers for calibration, initializer deduplication, custom op libraries, fixed output shapes, temp directories, and cryptographic protection of model data.
-     - ``ExecutionProviders``, ``RemoveInputInit``, ``CopySharedInit``, ``CopyBiasInit``, ``AlignEltwiseQuantType``, ``FixShapes``, ``TmpDir``, ``UserCustomOpLibPath``, ``EncryptionAlgorithm``, ``CryptoMode``
+     - ``ExecutionProviders``, ``RemoveInputInit``, ``CopySharedInit``, ``CopyBiasInit``, ``AlignEltwiseQuantType``, ``FixShapes``, ``TmpDir``, ``UserCustomOpLibPath``, ``EncryptionAlgorithm``, ``CryptoMode``, ``FillAllValueInfo``
    * - 11
      - Debug, Logging & Evaluation
      - Controls log verbosity and debug output, and optionally evaluates quantization quality by computing cosine similarity and L2 loss against the original float model.
@@ -260,6 +260,7 @@ Quantization Configuration
       -  **rmax**: (Float) Override the maximum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
       -  **rmin**: (Float) Override the minimum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
    - **CalibPassthroughOpTypes**: (List of str) defines the set of ONNX operator types that are considered distribution-preserving during Selective Calibration Propagation (SCP). Operators listed in this parameter do not require independent calibration because they do not alter the statistical distribution of tensor values. Recommended setting is ["Reshape", "Transpose", "MaxPool", "Split", "Slice", "Squeeze", "Unsqueeze", "Gather",], default is [].
+   -  **FillAllValueInfo**: (Boolean) If True, value info (data type and shape) is filled for all intermediate tensors in the quantized model after quantization. This is required by many downstream compilers to infer tensor shapes throughout the graph. The default is False.
 
 Table 7. Quantization Data Types can be selected
 
