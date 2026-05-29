@@ -4,6 +4,7 @@
 #
 """Quark Quantization API for ONNX."""
 
+import copy
 import os
 import warnings
 from pathlib import Path
@@ -13,6 +14,7 @@ from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.common.utils.log import ScreenLogger, log_errors
 
+from ..utils.print_utils import print_user_supplied_configuration
 from .config.algorithm import (
     AdaQuantConfig,
     AdaRoundConfig,
@@ -104,6 +106,10 @@ class ModelQuantizer:
 
         if not (isinstance(self.config, QuantizationConfig) and self.config.use_dynamic_quant):
             algorithms = _resolove_algo_conflict(algorithms)
+            # Snapshot the raw user input before algorithm configs mutate it, so the
+            # effective-config summary (QConfig path only) can show both "what the
+            # user passed" and "what quantize_static will actually run with".
+            user_extra_snapshot = copy.deepcopy(self.config.extra_options) if isinstance(self.config, QConfig) else None
             for algo in algorithms:
                 recursive_update(self.config.extra_options, algo._get_config(self.config.extra_options))
             if isinstance(self.config, QuantizationConfig):
@@ -150,10 +156,30 @@ class ModelQuantizer:
                     debug_mode=self.config.debug_mode,
                     crypto_mode=self.config.crypto_mode,
                     print_summary=self.config.print_summary,
+                    # Legacy Config / QuantizationConfig keeps main's flat-dump
+                    # summary; only QConfig opts into the categorized one below.
+                    _print_effective_summary=False,
                     extra_options=self.config.extra_options,
                 )
             if isinstance(self.config, QConfig):
                 mapping = _map_q_config(self.config, model_input)
+
+                # Pre-quantization: echo user input as supplied to quantize_static.
+                # Values shown here may still be normalized downstream (FP16 detect,
+                # TensorQuantOverrides upgrade, Int16Scale flip). The final
+                # effective extra_options is printed after run_static_quantization.
+                print_user_supplied_configuration(
+                    q_config_source=self.config,
+                    user_extra=user_extra_snapshot if user_extra_snapshot is not None else {},
+                    quant_format=mapping["quant_format"],
+                    activation_type=mapping["activation_type"].map_onnx_format,
+                    weight_type=mapping["weight_type"].map_onnx_format,
+                    calibrate_method=mapping["calibrate_method"],
+                    optimize_model=mapping["extra_options"]["OptimizeModel"],
+                    model_input=model_input,
+                    model_output=model_output,
+                    calibration_data_reader=calibration_data_reader,
+                )
 
                 return quantize_static(
                     model_input=model_input,
@@ -178,6 +204,8 @@ class ModelQuantizer:
                     debug_mode=mapping["extra_options"]["DebugMode"],
                     crypto_mode=mapping["extra_options"]["CryptoMode"],
                     print_summary=mapping["extra_options"]["PrintSummary"],
+                    _print_effective_summary=True,
+                    _user_extra_snapshot=user_extra_snapshot,
                     nodes_to_exclude=mapping["nodes_to_exclude"],
                     subgraphs_to_exclude=mapping["subgraphs_to_exclude"],
                     per_channel=mapping["per_channel"],

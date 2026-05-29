@@ -119,11 +119,17 @@ def check_fast_fintune_arguments(
 
     if weight_type in [ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16]:
         if "AddQDQPairToWeight" in extra_options and not extra_options["AddQDQPairToWeight"]:
-            logger.warning("Fast finetune requires not to fold QuantizeLinear for weights.")
+            logger.warning(
+                "Fast finetune requires not to fold QuantizeLinear for weights. "
+                "AddQDQPairToWeight has been changed to True."
+            )
         extra_options["AddQDQPairToWeight"] = True
     else:
         if "AddQDQPairToWeight" in extra_options and extra_options["AddQDQPairToWeight"]:
-            logger.warning("Fast finetune requires folding QuantizeLinear for weights.")
+            logger.warning(
+                "Fast finetune requires folding QuantizeLinear for weights. "
+                "AddQDQPairToWeight has been changed to False."
+            )
         extra_options["AddQDQPairToWeight"] = False
 
 

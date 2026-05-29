@@ -41,6 +41,97 @@ from .methods import LayerWiseMethod, PowerOfTwoMethod
 logger = ScreenLogger(__name__)
 
 
+# Per-method calibrator-internal default keys (lowercase, matching what
+# create_calibrator_* constructors expect). These mirror the inline `x = default
+# if "x" not in extra_options else extra_options["x"]` blocks that used to live
+# in create_calibrator_power_of_two / create_calibrator_float_scale.
+_CALIB_METHOD_DEFAULTS: dict[Any, dict[str, Any]] = {
+    PowerOfTwoMethod.NonOverflow: {
+        "symmetric": True,
+        "moving_average": False,
+        "averaging_constant": 0.01,
+        "optimize_mem": True,
+    },
+    PowerOfTwoMethod.MinMSE: {
+        "symmetric": True,
+        "minmse_mode": "All",
+        "num_bins": 2048,
+        "percentile": 99.999,
+        "optimize_mem": True,
+        "worker_num": 1,
+    },
+    CalibrationMethod.MinMax: {
+        "symmetric": False,
+        "moving_average": False,
+        "averaging_constant": 0.01,
+        "optimize_mem": True,
+    },
+    CalibrationMethod.Entropy: {
+        "num_bins": 128,
+        "num_quantized_bins": 128,
+        "symmetric": False,
+        "optimize_mem": True,
+        "worker_num": 1,
+    },
+    CalibrationMethod.Percentile: {
+        "num_bins": 2048,
+        "percentile": 99.999,
+        "symmetric": True,
+        "optimize_mem": True,
+        "worker_num": 1,
+    },
+    CalibrationMethod.Distribution: {
+        "num_bins": 2048,
+        "scenario": "same",
+        "optimize_mem": True,
+        "worker_num": 1,
+    },
+    LayerWiseMethod.LayerWisePercentile: {
+        "num_bins": 2048,
+        "percentile": 99.999,
+        "symmetric": True,
+        "optimize_disk": True,
+        "optimize_mem": False,
+        "worker_num": 1,
+        "lwp_metric": "mae",
+        "percentile_candidates": [99.99, 99.999, 99.99999],
+    },
+}
+
+
+def resolve_calibrator_extra_defaults(
+    calibrate_method: Any,
+    extra_options: dict[str, Any],
+    *,
+    emit_warnings: bool = True,
+) -> dict[str, Any]:
+    """Return the effective ``{lowercase_key: value}`` overlay for the given
+    ``calibrate_method`` based on user-provided ``extra_options`` and built-in
+    per-method defaults.
+
+    Single source of truth for calibrator-internal defaults. Used by both the
+    calibrator factories in this module and the effective-config summary
+    printer in :mod:`quark.onnx.utils.print_utils` so the two never drift.
+
+    For :data:`LayerWiseMethod.LayerWisePercentile`, applies the
+    ``optimize_disk`` / ``optimize_mem`` mutex (when both are True the latter
+    is forced to False). Pass ``emit_warnings=False`` from the summary path
+    to avoid duplicate warnings.
+    """
+    defaults = _CALIB_METHOD_DEFAULTS.get(calibrate_method)
+    if defaults is None:
+        return {}
+    resolved = {k: extra_options.get(k, v) for k, v in defaults.items()}
+    if calibrate_method == LayerWiseMethod.LayerWisePercentile:
+        if resolved["optimize_disk"] and resolved["optimize_mem"]:
+            resolved["optimize_mem"] = False
+            if emit_warnings:
+                logger.warning(
+                    "CalibOptimizeDisk will also optimize memory usage, here CalibOptimizeMem is forced to be False."
+                )
+    return resolved
+
+
 def generate_an_empty_onnx_model(model_path: str) -> None:
     """
     This function is used to generate an empty onnx model based on
@@ -1198,28 +1289,19 @@ def create_calibrator_power_of_two(
     """
     calibrator = None
 
+    overlay = resolve_calibrator_extra_defaults(calibrate_method, extra_options)
     if calibrate_method == PowerOfTwoMethod.NonOverflow:
-        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
-        averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            symmetric=symmetric,
-            moving_average=moving_average,
-            averaging_constant=averaging_constant,
-            optimize_mem=optimize_mem,
+            symmetric=overlay["symmetric"],
+            moving_average=overlay["moving_average"],
+            averaging_constant=overlay["averaging_constant"],
+            optimize_mem=overlay["optimize_mem"],
         )
     elif calibrate_method == PowerOfTwoMethod.MinMSE:
-        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        minmse_mode = "All" if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
-        num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
-        percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
-        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = PowOfTwoCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1227,12 +1309,12 @@ def create_calibrator_power_of_two(
             use_external_data_format=use_external_data_format,
             activation_type=activation_type,
             method=calibrate_method,
-            symmetric=symmetric,
-            minmse_mode=minmse_mode,
-            num_bins=num_bins,
-            percentile=percentile,
-            optimize_mem=optimize_mem,
-            worker_num=worker_num,
+            symmetric=overlay["symmetric"],
+            minmse_mode=overlay["minmse_mode"],
+            num_bins=overlay["num_bins"],
+            percentile=overlay["percentile"],
+            optimize_mem=overlay["optimize_mem"],
+            worker_num=overlay["worker_num"],
             quantized_tensor_type=quantized_tensor_type,
         )
 
@@ -1270,108 +1352,69 @@ def create_calibrator_float_scale(
     :return: Initialized calibrator object.
     """
     calibrator = None
+    overlay = resolve_calibrator_extra_defaults(calibrate_method, extra_options)
 
     if calibrate_method == CalibrationMethod.MinMax:
-        # default settings for min-max algorithm
-        symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
-        moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
-        averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            symmetric=symmetric,
-            moving_average=moving_average,
-            averaging_constant=averaging_constant,
-            optimize_mem=optimize_mem,
+            symmetric=overlay["symmetric"],
+            moving_average=overlay["moving_average"],
+            averaging_constant=overlay["averaging_constant"],
+            optimize_mem=overlay["optimize_mem"],
         )
     elif calibrate_method == CalibrationMethod.Entropy:
-        # default settings for entropy algorithm
-        num_bins = 128 if "num_bins" not in extra_options else extra_options["num_bins"]
-        num_quantized_bins = 128 if "num_quantized_bins" not in extra_options else extra_options["num_quantized_bins"]
-        symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
-        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = EntropyCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            symmetric=symmetric,
-            num_bins=num_bins,
-            num_quantized_bins=num_quantized_bins,
-            optimize_mem=optimize_mem,
-            worker_num=worker_num,
+            symmetric=overlay["symmetric"],
+            num_bins=overlay["num_bins"],
+            num_quantized_bins=overlay["num_quantized_bins"],
+            optimize_mem=overlay["optimize_mem"],
+            worker_num=overlay["worker_num"],
         )
     elif calibrate_method == CalibrationMethod.Percentile:
-        # default settings for percentile algorithm
-        num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
-        percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
-        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
-        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = PercentileCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            symmetric=symmetric,
-            num_bins=num_bins,
-            percentile=percentile,
-            optimize_mem=optimize_mem,
-            worker_num=worker_num,
+            symmetric=overlay["symmetric"],
+            num_bins=overlay["num_bins"],
+            percentile=overlay["percentile"],
+            optimize_mem=overlay["optimize_mem"],
+            worker_num=overlay["worker_num"],
         )
     elif calibrate_method == CalibrationMethod.Distribution:
-        # default settings for distribution algorithm
-        num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
-        scenario = "same" if "scenario" not in extra_options else extra_options["scenario"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
-        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = DistributionCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            num_bins=num_bins,
-            scenario=scenario,
-            optimize_mem=optimize_mem,
-            worker_num=worker_num,
+            num_bins=overlay["num_bins"],
+            scenario=overlay["scenario"],
+            optimize_mem=overlay["optimize_mem"],
+            worker_num=overlay["worker_num"],
         )
     elif calibrate_method == LayerWiseMethod.LayerWisePercentile:
-        # default settings for layerwise percentile algorithm
-        num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
-        percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
-        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        optimize_disk = True if "optimize_disk" not in extra_options else extra_options["optimize_disk"]
-        optimize_mem = False if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
-        if optimize_disk and optimize_mem:
-            optimize_mem = False
-            logger.warning(
-                "CalibOptimizeDisk will also optimize memory usage, here CalibOptimizeMem is forced to be False."
-            )
-        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
-        lwp_metric = "mae" if "lwp_metric" not in extra_options else extra_options["lwp_metric"]
-        percentile_candidates = (
-            [99.99, 99.999, 99.99999]
-            if "percentile_candidates" not in extra_options
-            else extra_options["percentile_candidates"]
-        )
         calibrator = LayerWisePercentileCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
-            symmetric=symmetric,
-            num_bins=num_bins,
-            percentile=percentile,
-            optimize_mem=optimize_mem,
-            optimize_disk=optimize_disk,
-            worker_num=worker_num,
-            lwp_metric=lwp_metric,
+            symmetric=overlay["symmetric"],
+            num_bins=overlay["num_bins"],
+            percentile=overlay["percentile"],
+            optimize_mem=overlay["optimize_mem"],
+            optimize_disk=overlay["optimize_disk"],
+            worker_num=overlay["worker_num"],
+            lwp_metric=overlay["lwp_metric"],
             activation_type=activation_type,
-            percentile_candidates=percentile_candidates,
+            percentile_candidates=overlay["percentile_candidates"],
         )
 
     if calibrator:

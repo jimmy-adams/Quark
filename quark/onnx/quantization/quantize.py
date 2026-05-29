@@ -61,6 +61,7 @@ from quark.onnx.utils.model_utils import (
     update_user_custom_op_lib_paths,
 )
 from quark.onnx.utils.print_utils import (
+    print_effective_quantization_summary,
     print_fp32_nodes,
     print_quantize_dynamic_info,
     print_quantize_static_info,
@@ -226,6 +227,21 @@ def quantize_static(
     include_fast_ft: bool = False,
     include_auto_mp: bool = False,
     print_summary: bool = True,
+    # Private kwargs used by ModelQuantizer to feed print_effective_quantization_summary.
+    # Not part of the public quantize_static() contract; do not rely on them externally.
+    #   _print_effective_summary: True  -> categorized 11-section summary printed
+    #                                      after run_static_quantization (on both
+    #                                      success and failure), used by the
+    #                                      QConfig path.
+    #                             False -> flat legacy print_quantize_static_info
+    #                                      dump printed before calibration (legacy
+    #                                      Config / direct-call path, matches main).
+    #   _user_extra_snapshot:     deepcopy of extra_options taken before algorithm
+    #                             mutation, so the effective summary can show the
+    #                             original user input alongside the normalized
+    #                             effective values.
+    _print_effective_summary: bool = False,
+    _user_extra_snapshot: dict[str, Any] | None = None,
     extra_options: dict[str, Any] | None = {},
 ) -> onnx.ModelProto | None:
     """Qantize a given onnx model using static quantization. This api will return an onnx.ModelProto format quantized model
@@ -327,40 +343,45 @@ def quantize_static(
         logger.warning("The 'enable_dpu' will be deprecated in future versions. Please use 'enable_npu_cnn' instead.")
         enable_npu_cnn = enable_dpu
 
-    print_quantize_static_info(
-        model_input,
-        model_output,
-        calibration_data_reader,
-        calibration_data_path,
-        quant_format,
-        input_nodes,
-        output_nodes,
-        op_types_to_quantize,
-        extra_op_types_to_quantize,
-        per_channel,
-        reduce_range,
-        activation_type,
-        weight_type,
-        nodes_to_quantize,
-        nodes_to_exclude,
-        subgraphs_to_exclude,
-        optimize_model,
-        use_external_data_format,
-        calibrate_method,
-        execution_providers,
-        enable_npu_cnn,
-        enable_npu_transformer,
-        specific_tensor_precision,
-        debug_mode,
-        crypto_mode,
-        convert_fp16_to_fp32,
-        convert_nchw_to_nhwc,
-        include_cle,
-        include_sq,
-        include_rotation,
-        include_fast_ft,
-        extra_options,
-    )
+    # Legacy summary (flat dump). Used by direct quantize_static callers and by
+    # the ModelQuantizer legacy Config / QuantizationConfig path. The QConfig
+    # path opts into the categorized effective-config summary instead (printed
+    # after normalization, just before run_static_quantization).
+    if not _print_effective_summary:
+        print_quantize_static_info(
+            model_input,
+            model_output,
+            calibration_data_reader,
+            calibration_data_path,
+            quant_format,
+            input_nodes,
+            output_nodes,
+            op_types_to_quantize,
+            extra_op_types_to_quantize,
+            per_channel,
+            reduce_range,
+            activation_type,
+            weight_type,
+            nodes_to_quantize,
+            nodes_to_exclude,
+            subgraphs_to_exclude,
+            optimize_model,
+            use_external_data_format,
+            calibrate_method,
+            execution_providers,
+            enable_npu_cnn,
+            enable_npu_transformer,
+            specific_tensor_precision,
+            debug_mode,
+            crypto_mode,
+            convert_fp16_to_fp32,
+            convert_nchw_to_nhwc,
+            include_cle,
+            include_sq,
+            include_rotation,
+            include_fast_ft,
+            extra_options,
+        )
 
     check_onnx_model(float_model)
     check_shared_initializers(float_model)
@@ -563,22 +584,53 @@ def quantize_static(
             else:
                 calibrate_method = Int16Method.MinMax
 
-        quant_model = run_static_quantization(
-            float_model,
-            tensors_range,
-            per_channel,
-            reduce_range,
-            weight_type,
-            activation_type,
-            enable_npu_cnn,
-            enable_npu_transformer,
-            quant_format,
-            calibrate_method,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            op_types_to_quantize,
-            extra_options,
-        )
+        # Run quantization wrapped in try/finally so the 11-category effective
+        # extra_options summary is printed on BOTH success and failure paths.
+        # The failure-path print is tagged with the exception class name so a
+        # summary from a failed run is not mistaken for a successful one. The
+        # printer reads extra_options/quant_format/calibrate_method by
+        # reference, so on failure it captures the state at the failure point.
+        _effective_print_exc: str | None = None
+        try:
+            quant_model = run_static_quantization(
+                float_model,
+                tensors_range,
+                per_channel,
+                reduce_range,
+                weight_type,
+                activation_type,
+                enable_npu_cnn,
+                enable_npu_transformer,
+                quant_format,
+                calibrate_method,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                extra_options,
+            )
+        except Exception as exc:
+            _effective_print_exc = type(exc).__name__
+            raise
+        finally:
+            # Print extra_options as-is. We deliberately do NOT mirror runtime
+            # default-resolution here: any such mirror is a second source of
+            # truth that drifts as soon as the real default changes. The
+            # summary shows what was passed in plus whatever the pipeline
+            # explicitly wrote back into extra_options (e.g. FP16 auto-detect
+            # at quantize.py:312-318, TensorQuantOverrides upgrade); unset
+            # keys are rendered from the schema's static defaults inside
+            # print_effective_quantization_summary.
+            if _print_effective_summary and not crypto_mode:
+                print_effective_quantization_summary(
+                    user_extra=_user_extra_snapshot if _user_extra_snapshot is not None else dict(extra_options),
+                    effective_extra=dict(extra_options),
+                    effective_quant_format=quant_format,
+                    effective_calibrate_method=calibrate_method,
+                    effective_enable_npu_cnn=enable_npu_cnn,
+                    effective_activation_type=activation_type,
+                    effective_weight_type=weight_type,
+                    exception_context=_effective_print_exc,
+                )
 
     float_model = topo_model.model
     quant_model = apply_post_process(
