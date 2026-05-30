@@ -455,6 +455,49 @@ jobs:
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+            - cfg_name: "w_mxfp4_a_mxfp4_attnfp8"
+              model_name: Qwen3.5-397B-A17B-FP8
+              model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
+              quant_scheme: mxfp4
+              # Distinct from the sibling `w_mxfp4_a_mxfp4` entry above.
+              # Naming mirrors dev's HF artifact `amd/Qwen3.5-397B-A17B-MXFP4-AttnFP8`.
+              # Exclude diff vs. the sibling mxfp4 entry:
+              #   * drops `*.linear_attn.* *.self_attn.*` (attention goes
+              #     through Quark mxfp4 instead of staying at the source FP8)
+              #   * adds `*conv1d *in_proj_a *in_proj_b` (Mamba-style state
+              #     matrices stay at source dtype to preserve numerics).
+              # Same shared_expert / mlp.gate / shared_expert_gate / visual /
+              # mtp.* / lm_head exclusions as the sibling.
+              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.shared_expert.* *conv1d *in_proj_a *in_proj_b --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # Same PPL OOM rationale as the three sibling 397B FP8 entries
+              # above (ptpc_fp8 + mxfp4): loglikelihood_rolling's fp32
+              # log_softmax (~14 GiB at vocab=152k + max_num_batched_tokens
+              # ~16k) does not fit alongside KV cache at
+              # gpu_memory_utilization=0.90. Shrink max_model_len to 8192;
+              # wikitext-2 chunks fit well below this so PPL is unaffected.
+              eval_ppl_model_args_extra: "max_model_len=8192,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-5
               model_path_suffix: zai-org/GLM-5
@@ -488,7 +531,12 @@ jobs:
               # forward raises and torch.compile re-wraps it as a Dynamo
               # "Observed exception". The FP8BMM/FP4BMM sub-flags are kept
               # off as before (those AITER paths still misbehave).
-              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+              # GPU_ARCHS=gfx942 + clean-aiter-jit-cache: the shared GLM-5
+              # image's preinstalled aiter JIT .so cache was built for a
+              # different gfx target (gfx90a per dev); on MI325 (gfx942) it
+              # mis-loads. Wipe the cache once so aiter re-JITs against gfx942.
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0 GPU_ARCHS=gfx942"
+              eval_vllm_clean_aiter_jit_cache: true
               eval_trust_remote_code: true
               eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -512,15 +560,25 @@ jobs:
               eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
-              eval_vllm_image_name: "rocm/pytorch-private:vllm_glm5_0225"
-              eval_vllm_selector_vllm_version: "0.16.0rc2.dev409+g596ed1f02"
-              eval_vllm_accelerator_version: rocm-7.0
+              # GLM-5.1 needs the newer nightly_main snapshot (deepseek_v2
+              # sparse-attention indexer + AITER MoE landed in vLLM 0.21.x).
+              # The shared rocm/pytorch-private:vllm_glm5_0225 image used by
+              # GLM-5 ships an older 0.16.x that can't load GLM-5.1.
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260526"
+              eval_vllm_selector_vllm_version: "0.21.1rc1.dev313+ge19b9b104"
+              eval_vllm_accelerator_version: rocm-7.2.2
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
-              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_pytorch_version: "2.10.0"
               # Same deepseek_v2 + Sparse attention indexer dependency as
               # GLM-5 above: VLLM_ROCM_USE_AITER must be enabled or the
-              # ROCm custom op raises in the compiled forward.
+              # ROCm custom op raises in the compiled forward. The two
+              # FP*BMM sub-flags stay off (those AITER paths still misbehave).
+              # NOTE: unlike the GLM-5 entry above, GLM-5.1 does NOT need
+              # GPU_ARCHS=gfx942 nor the aiter JIT-cache wipe -- the newer
+              # rocm/vllm-dev:nightly_main_20260526 image already ships an
+              # aiter build targeting MI325 (gfx942), so the preinstalled
+              # JIT artifacts load correctly without a rebuild.
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
               eval_trust_remote_code: true
               eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
@@ -679,6 +737,48 @@ jobs:
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+            - cfg_name: "w_ptpc_fp8_a_ptpc_fp8"
+              model_name: Qwen3.5-122B-A10B-FP8
+              model_path_suffix: Qwen/Qwen3.5-122B-A10B-FP8
+              quant_scheme: ptpc_fp8
+              # Exclude list per dev: mlp.gate / shared_expert_gate / in_proj_a /
+              # in_proj_b / conv1d stay out of fp8, plus the visual and mtp.*
+              # branches. (Same shape as the 35B-A3B-FP8 ptpc_fp8 sibling.)
+              # --file2file_quantization keeps memory low so 1 GPU is enough
+              # for calibration (matches the sibling mxfp4 122B-A10B entry).
+              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *in_proj_a *in_proj_b *conv1d mtp.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.3.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
+              eval_ppl: true
+              # PPL via lm-eval loglikelihood_rolling triggers compute_logprobs
+              # which allocates a fp32 logits (batched_tokens, vocab) tensor.
+              # 262144 plus the default max_num_batched_tokens-tracks-max_model_len
+              # would OOM on MI325 once KV cache (~gpu_memory_utilization=0.90)
+              # is allocated. Shrink max_model_len to 8192 (wikitext-2 chunks
+              # fit well below this) and cap max_num_batched_tokens to 4096 so
+              # one step processes at most 4096 tokens, keeping the fp32
+              # log_softmax peak ~7 GiB. Same rationale as the 35B-A3B-FP8
+              # ptpc_fp8 sibling above.
+              eval_ppl_model_args_extra: "max_model_len=8192,max_num_batched_tokens=4096,gpu_memory_utilization=0.90"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: MiniMax-M2.5
               model_path_suffix: MiniMaxAI/MiniMax-M2.5
@@ -742,6 +842,48 @@ jobs:
               # (vllm_causallms.py:14); keep ray in the pip spec so installation
               # is self-contained regardless of what the image preinstalls.
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11 ray"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: MiniMax-M2.7
+              model_path_suffix: MiniMaxAI/MiniMax-M2.7
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation"
+              transformers_version: "4.57.1"
+              export_flag: true
+              export_format: hf_format
+              # 240B params in fp8 source → bf16 upcast during mxfp4 calibration
+              # ≈ 480 GiB total weights. On 4×MI325 (1024 GiB aggregate) HF
+              # Accelerate's device_map="auto" piles embeddings + lm_head + the
+              # 3 MTP heads on GPU 0, and Quark's per-layer MoE scale buffer
+              # (256 experts × per-layer dim) adds another 15–20 GiB on the
+              # active GPU, pushing GPU 0 past 256 GiB and OOMing calibration.
+              # Bump to 6 to give an extra ~40% headroom (per-GPU peak drops
+              # from ~170 GiB to ~115 GiB); revisit with `--file2file_quantization`
+              # if 6 still OOMs (M2.5 sibling above is identical arch and runs
+              # 4-GPU, but M2.7's borderline placement triggers OOM in practice).
+              require_gpu_count: 8
+              runner: MI325
+              eval_with_vllm: true
+              # Use vLLM's bundled gsm8k_eval.py (server + HTTP completions);
+              # this is the workflow default, declared explicitly for clarity.
+              eval_backend: "gsm8k_eval"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              # Per dev: MiniMax-M2.7 needs minimax_m2 tool-call + the
+              # minimax_m2_append_think reasoning parser at serve time so
+              # gsm8k_eval.py's chat-completions requests parse correctly.
+              eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser minimax_m2 --reasoning-parser minimax_m2_append_think"
+              # Pin to the same private nightly_main snapshot used for M2.1/M2.5:
+              # the preinstalled vLLM (0.16.0rc2.dev119+g31d992d21) already
+              # supports minimax_m2 parsers and the Quark mxfp4 MoE weight
+              # loader. The rolling rocm/vllm-dev:nightly tag drifts ahead of
+              # what M2.x + Quark mxfp4 has been validated against.
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
             # Step-3.5-Flash temporarily disabled: model setup is complex
             # (custom vLLM image + vLLM source rebuild at de7dd63 +
             # QUARK_MXFP4_IMPL=triton). Re-enable once the recipe is stable.
@@ -991,6 +1133,13 @@ jobs:
           # allow per-entry override via `eval_transformers_pip_spec` for dev/git installs.
           EVAL_TRANSFORMERS_PIP_SPEC: ${{ matrix.eval_transformers_pip_spec || format('transformers=={0}', matrix.transformers_version || env.TRANSFORMERS_VERSION) }}
           VLLM_EXTRA_ENV_VARS: ${{ matrix.eval_vllm_env_vars || '' }}
+          # Per-entry opt-in to wipe aiter's HIP-JIT .so cache before vLLM
+          # serves. Combined with GPU_ARCHS=gfx942 in eval_vllm_env_vars this
+          # forces a fresh JIT for MI325 on first aiter op call. Default
+          # false; turn on only when the eval image was built for a different
+          # gfx target than the runner (e.g. GLM-5 / GLM-5.1 on MI325).
+          # format(...) avoids the GH-Actions quirk where `null == false` is truthy.
+          EVAL_CLEAN_AITER_JIT_CACHE: ${{ format('{0}', matrix.eval_vllm_clean_aiter_jit_cache) == 'true' && 'true' || 'false' }}
           VLLM_EVAL_DOCKER_IMAGE: ${{ steps.docker-pull-vllm-eval.outputs.image }}
           VLLM_SERVER_PORT: ${{ matrix.eval_vllm_port || env.VLLM_SERVER_PORT }}
           # The quantized model is at: ${WORKSPACE}/tools/ci/output_<model>_<cfg>_<format>
@@ -1043,6 +1192,7 @@ jobs:
           -e VLLM_SERVER_PORT=${VLLM_SERVER_PORT} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e EVAL_TRANSFORMERS_PIP_SPEC="${EVAL_TRANSFORMERS_PIP_SPEC}" \
+          -e EVAL_CLEAN_AITER_JIT_CACHE=${EVAL_CLEAN_AITER_JIT_CACHE} \
           --entrypoint /bin/bash \
           ${{ steps.docker-pull-vllm-eval.outputs.image }} \
           "${GITHUB_WORKSPACE}/tools/ci/run_llm_eval_with_vllm.sh" \

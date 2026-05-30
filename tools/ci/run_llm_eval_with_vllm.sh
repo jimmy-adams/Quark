@@ -131,6 +131,26 @@ install_quark_runtime() {
     # Prefer the wheel built in quantization stage for exact version parity.
     # Typical path: <workspace_root_dir>/output_whl/amd_quark-*.whl
     quark_wheel="$(ls -t "${workspace_root_dir}"/output_whl/amd_quark-*.whl 2>/dev/null | head -n 1 || true)"
+
+    # Quark 0.12+ ships PyTorch C++ extensions, so the wheel is tagged for a
+    # specific CPython ABI (e.g. cp313-cp313-linux_x86_64). The quant stage
+    # builds against env.PYTHON_VERSION (currently 3.13) but the vLLM eval
+    # image ships its own Python (e.g. 3.12 for rocm/vllm-dev:nightly_main_*).
+    # If we silently `pip install` a cp313 wheel into a cp312 interpreter,
+    # pip rejects it ("not a supported wheel on this platform"). Detect the
+    # mismatch up front and fall through to the source-build branch below,
+    # which compiles the extensions against the eval container's own Python.
+    # Wheels without a cp tag (py3-none-any) pass through unchanged.
+    if [ -n "${quark_wheel}" ]; then
+        local wheel_py_tag current_py_tag
+        wheel_py_tag="$(basename "${quark_wheel}" | sed -nE 's/.*-(cp[0-9]+)-cp[0-9]+-.*/\1/p')"
+        current_py_tag="$(python3 -c 'import sys; print(f"cp{sys.version_info.major}{sys.version_info.minor}")')"
+        if [ -n "${wheel_py_tag}" ] && [ "${wheel_py_tag}" != "${current_py_tag}" ]; then
+            log_info "Prebuilt wheel ${quark_wheel##*/} is ${wheel_py_tag} but the eval container's Python is ${current_py_tag}; ignoring it and falling back to source build."
+            quark_wheel=""
+        fi
+    fi
+
     if [ -n "${quark_wheel}" ]; then
         log_info "Installing Quark from local wheel: ${quark_wheel}"
         pip install --no-cache-dir "${quark_wheel}"
@@ -138,6 +158,26 @@ install_quark_runtime() {
         log_info "Local wheel not found. Calling install_quark_from_current_src from install_quark.sh ..."
         python_version="${PYTHON_VERSION:-$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')}"
         accelerator_version="${ACCELERATOR_VERSION:-rocm}"
+        # install_quark_from_current_src runs `python -m build --no-isolation`
+        # which requires the PEP 517 `build` frontend. The Quark/quant build
+        # container preinstalls it but the vLLM eval images don't, so install
+        # here as part of the fallback path. `setuptools` and `wheel` are
+        # near-universal but pinned defensively for the same reason. None of
+        # this affects the quant-side flow.
+        log_info "Ensuring PEP 517 build tooling (build, setuptools, wheel) is present ..."
+        pip install --no-cache-dir --upgrade "build>=1.0" "setuptools>=61.0" wheel
+        # install_quark_from_current_src writes the rebuilt wheel into the
+        # same output_whl/ and then runs `pip install output_whl/*.whl`.
+        # Any stale wheel left over from the quant stage (typically a
+        # cp313-cp313 wheel that we just rejected above due to ABI mismatch)
+        # would be matched by that glob and make pip abort with
+        # "not a supported wheel on this platform" before it ever reaches
+        # the freshly built cp312 wheel. Wipe the directory here so only
+        # the about-to-be-built wheel is present at install time.
+        if compgen -G "${workspace_root_dir}/output_whl/amd_quark-*.whl" > /dev/null; then
+            log_info "Wiping stale wheels from ${workspace_root_dir}/output_whl/ before rebuild ..."
+            rm -f "${workspace_root_dir}"/output_whl/amd_quark-*.whl
+        fi
         if bash -c '
 set -e
 source "$1" "$2" "$3" "$4"
@@ -166,6 +206,34 @@ is_true() {
         1|true|yes|y|on) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+clean_aiter_jit_cache_if_requested() {
+    # aiter ships per-arch HIP-JIT artifacts under <aiter_pkg>/jit/*.so. When the
+    # eval container was built against a different gfx target (e.g. gfx90a for
+    # MI250/MI300) and the runner is MI325 (gfx942), those cached .so files load
+    # but their kernels mis-target the live GPU. Enabling
+    # ``eval_vllm_clean_aiter_jit_cache: true`` (matrix field) wipes the cache
+    # here so the next aiter import re-JITs against the GPU_ARCHS env var (which
+    # must be supplied via eval_vllm_env_vars, e.g. "GPU_ARCHS=gfx942").
+    local enabled="${EVAL_CLEAN_AITER_JIT_CACHE:-false}"
+    if ! is_true "${enabled}"; then
+        return 0
+    fi
+
+    local aiter_pkg_dir
+    aiter_pkg_dir="$(python3 -c 'import aiter, os; print(os.path.dirname(aiter.__file__))' 2>/dev/null || true)"
+    if [ -z "${aiter_pkg_dir}" ] || [ ! -d "${aiter_pkg_dir}/jit" ]; then
+        log_info "aiter is not importable or has no jit/ subdir; skipping JIT cache cleanup."
+        return 0
+    fi
+
+    log_info "Clearing aiter JIT cache under ${aiter_pkg_dir}/jit/ ..."
+    local removed=0
+    while IFS= read -r so; do
+        rm -f "${so}" && removed=$((removed + 1))
+    done < <(find "${aiter_pkg_dir}/jit" -maxdepth 1 -name '*.so' -type f 2>/dev/null)
+    log_info "Removed ${removed} aiter JIT .so file(s); next aiter import will re-JIT against GPU_ARCHS."
 }
 
 apply_extra_vllm_env_vars() {
@@ -517,6 +585,12 @@ main() {
     # Order matters: align transformers AFTER vllm/quark so any older transformers
     # pulled in by those installs gets overridden to the quant-side version.
     install_transformers "${transformers_pip_spec}"
+    # Wipe stale aiter HIP-JIT .so cache before any vLLM/aiter op is actually
+    # executed. Combined with GPU_ARCHS=gfx942 (supplied via eval_vllm_env_vars
+    # and exported by apply_extra_vllm_env_vars below), this forces aiter to
+    # re-JIT for MI325 on first op call. No-op when EVAL_CLEAN_AITER_JIT_CACHE
+    # is unset/false (the matrix default).
+    clean_aiter_jit_cache_if_requested
 
     # Determine whether the lm-eval pip install is needed for the chosen task set / backend.
     case "${eval_backend}" in
