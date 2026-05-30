@@ -65,14 +65,13 @@ jobs:
         pip install transformers==5.2.0  # Latest version
         $torchVer = python -c "import torch; print(torch.__version__.split('+')[0])"
         echo "torch-version=$torchVer" >> ${env:GITHUB_OUTPUT}
+    # The action exports QUARK_BUILD_DISABLE_JIT_FALLBACK to $GITHUB_ENV directly
+    # (torch >= 2.10), so subsequent native steps inherit it with no set-env step.
     - name: Check JIT Fallback
       id: jit-fallback
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ steps.install-reqs.outputs.torch-version }}
-    - name: Set JIT Fallback env
-      shell: powershell
-      run: Add-Content -Path $env:GITHUB_ENV -Value "${{ steps.jit-fallback.outputs.env-assignment }}"
     - name: Install quark from artifactory
       if: github.event_name == 'schedule'
       shell: powershell

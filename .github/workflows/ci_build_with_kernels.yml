@@ -466,14 +466,12 @@ jobs:
         with:
           accelerator-version: ${{ matrix.accelerator-version }}
       # No-op while matrix is torch < 2.10; in place for when this job's matrix bumps in step with Linux.
+      # The action exports the policy to $GITHUB_ENV directly, so the install/validate step inherits it.
       - name: Check JIT Fallback
         id: jit-fallback
         uses: ./.github/actions/get_torch_disable_jit_fallback_policy
         with:
           torch-version: ${{ matrix.torch-version }}
-      - name: Set JIT Fallback env
-        shell: pwsh
-        run: Add-Content -Path $env:GITHUB_ENV -Value "${{ steps.jit-fallback.outputs.env-assignment }}"
       - name: Install Quark and validate runtime kernel compilation
         shell: pwsh
         # env:

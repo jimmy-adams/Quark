@@ -20,7 +20,7 @@ inputs:
 
 outputs:
   env-assignment:
-    description: '"QUARK_BUILD_DISABLE_JIT_FALLBACK=1" when torch >= 2.10, empty string otherwise. Designed to be dropped directly into a workflow `env-vars` / `env` block (or used as the value half of an env assignment).'
+    description: '"QUARK_BUILD_DISABLE_JIT_FALLBACK=1" when torch >= 2.10, empty string otherwise. Drop into a docker_run_with_gpu env-vars block; the same value is also exported to $GITHUB_ENV for native (non-docker) steps, so those callers need no separate set-env step.'
     # Whichever platform-gated step ran emits the value; the skipped one yields
     # an empty string, so `||` selects the live output.
     value: ${{ steps.check-bash.outputs.env_assignment || steps.check-pwsh.outputs.env_assignment }}
@@ -35,10 +35,15 @@ runs:
         torch_major=$(echo "${{ inputs.torch-version }}" | cut -d. -f1)
         torch_minor=$(echo "${{ inputs.torch-version }}" | cut -d. -f2)
         if [[ ${torch_major} -gt 2 || ( ${torch_major} -eq 2 && ${torch_minor} -ge 10 ) ]]; then
-          echo "env_assignment=QUARK_BUILD_DISABLE_JIT_FALLBACK=1" >> $GITHUB_OUTPUT
+          assignment="QUARK_BUILD_DISABLE_JIT_FALLBACK=1"
         else
-          echo "env_assignment=" >> $GITHUB_OUTPUT
+          assignment=""
         fi
+        # GITHUB_ENV export covers native steps; the output covers docker env-vars blocks.
+        if [[ -n "${assignment}" ]]; then
+          echo "${assignment}" >> "${GITHUB_ENV}"
+        fi
+        echo "env_assignment=${assignment}" >> "${GITHUB_OUTPUT}"
 
     # Windows self-hosted runners don't ship bash on PATH; mirror the bash
     # branch in pwsh. Pattern matches print_runner_environment's dual-shell
@@ -51,7 +56,10 @@ runs:
         $torchMajor = [int]$parts[0]
         $torchMinor = [int]$parts[1]
         if ($torchMajor -gt 2 -or ($torchMajor -eq 2 -and $torchMinor -ge 10)) {
-          Add-Content -Path $env:GITHUB_OUTPUT -Value 'env_assignment=QUARK_BUILD_DISABLE_JIT_FALLBACK=1'
+          $assignment = 'QUARK_BUILD_DISABLE_JIT_FALLBACK=1'
         } else {
-          Add-Content -Path $env:GITHUB_OUTPUT -Value 'env_assignment='
+          $assignment = ''
         }
+        # GITHUB_ENV export covers native steps; the output covers docker env-vars blocks.
+        if ($assignment) { Add-Content -Path $env:GITHUB_ENV -Value $assignment }
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "env_assignment=$assignment"
