@@ -528,8 +528,18 @@ jobs:
               model_name: Qwen3.5-35B-A3B-FP8
               model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
               quant_scheme: mxfp4
+              # Quant base_params per dev's updated recipe (2026-05-29):
+              # excludes attention + shared_expert + mlp.gate to keep them at
+              # source dtype, plus mtp.* (MTP heads are kept fp8/source).
+              # `--file2file_quantization` enables layer-by-layer streaming so
+              # 1 GPU is enough (peak HBM ~30 GiB instead of the ~70 GiB the
+              # whole-model path needs).
               base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
-              transformers_version: "5.2.0"
+              # Bumped 5.2.0 -> 5.3.0 per dev's updated recipe; transformers
+              # 5.3.0 is what dev's reference run used to load the
+              # quant-exported HF checkpoint, and it matches the
+              # ptpc_fp8 sibling below.
+              transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -537,20 +547,55 @@ jobs:
               eval_with_vllm: true
               # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
               eval_backend: "lm_eval_vllm"
-              eval_tp_size: 1
+              # Bump TP from 1 to 4 per dev: Qwen3.5-A3B is hybrid-attn
+              # (full + linear_attn / DeltaNet) and vLLM v1's
+              # unify_kv_cache_spec_page_size asserts under TP=1 because the
+              # full-attn page_size and linear_attn state size cannot be
+              # aligned via block_size alone. With TP=4 the num_kv_heads/TP
+              # factor brings the two specs into alignment (matches the
+              # 397B/122B variants which already use TP=4).
+              eval_tp_size: 4
+              eval_trust_remote_code: true
               eval_gsm8k: true
               eval_batch_size: "auto"
               eval_gsm8k_num_fewshot: 5
+              # gsm8k model_args mirror dev's reference command exactly:
+              #   pretrained=$MODEL,tensor_parallel_size=4,max_model_len=262144,
+              #   gpu_memory_utilization=0.90,max_gen_toks=2048,
+              #   trust_remote_code=True,reasoning_parser=qwen3
+              # (tensor_parallel_size / pretrained / trust_remote_code are
+              # supplied by run_lm_eval_vllm + eval_tp_size + eval_trust_remote_code;
+              # only the in-engine knobs go here.)
               eval_gsm8k_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90,max_gen_toks=2048,reasoning_parser=qwen3"
               eval_ppl: true
-              eval_ppl_model_args_extra: "max_model_len=262144,gpu_memory_utilization=0.90"
-              # Pin to the same private nightly_main snapshot as the other
-              # Qwen3.5 / MiniMax mxfp4 entries: preinstalled vLLM
-              # (0.16.0rc2.dev119+g31d992d21) already supports Quark mxfp4
-              # weights with a working MoE backend oracle. The rolling
-              # rocm/vllm-dev:nightly tag has a too-new vLLM whose mxfp4
-              # MoE oracle does not list this (weight, activation, MI325)
-              # combo.
+              # PPL (lm-eval loglikelihood_rolling -> prompt_logprobs=1)
+              # allocates a fp32 logits tensor of shape
+              # (max_num_batched_tokens, vocab=152k). Even at
+              # gpu_memory_utilization=0.9, the default
+              # max_num_batched_tokens=max_model_len=262144 would peak
+              # ~159 GiB in fp32. Cap max_model_len=8192 and
+              # max_num_batched_tokens=4096 (same pattern as the 397B PTPC
+              # entry) to keep the logits peak <= ~2.5 GiB.
+              eval_ppl_model_args_extra: "max_model_len=8192,max_num_batched_tokens=4096,gpu_memory_utilization=0.90"
+              # AITER + AITER_MOE per dev's reference script. With the
+              # nightly_main_20260211 image (vLLM 0.16.0rc2.dev119) below,
+              # dev validated this exact env+model_args combo runs gsm8k to
+              # completion (flexible-extract 0.9227 / strict-match 0.9234
+              # on amd/Qwen3.5-35B-A3B-MXFP4), so the mxfp4 MoE oracle in
+              # this image does accept the Quark-exported QuantKey -- unlike
+              # the newer nightly_main_20260526 image we previously pinned,
+              # whose oracle rejected the same (weight=kMxfp4Static,
+              # activation=u8/GroupShape(1,32)/symmetric, MI325) signature.
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_MOE=1"
+              # Per dev's updated recipe (2026-05-29): use the Feb-11
+              # nightly_main snapshot. Same image as the Qwen3.5-397B /
+              # Qwen3.5-122B / MiniMax-M2.x mxfp4 entries above, already
+              # registered in docker_image_mapping.yaml. Selector versions
+              # match the mapping entry:
+              #   ROCm:    7.0
+              #   vLLM:    0.16.0rc2.dev119+g31d992d21
+              #   torch:   2.9.1
+              #   python:  3.12
               eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
               eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
               eval_vllm_accelerator_version: rocm-7.0
@@ -558,12 +603,13 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
-              # Pin lm-eval 0.4.12 (per dev): it has the try/except
-              # fallback for resolve_hf_chat_template (vllm PR #30200) so
-              # it is compatible with the vllm in this image. No ray
-              # needed: 0.4.12 lazy-imports ray only when
-              # data_parallel_size > 1; this case is TP=1/DP=1.
-              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+              # Pin lm-eval 0.4.11 per dev's updated recipe. Include `ray` in
+              # the pip spec because lm-eval 0.4.11 hard-imports ray at the
+              # top of vllm_causallms.py (line 14), so module load fails
+              # before any DP/TP check if the image's ray isn't picked up.
+              # Matches the MiniMax-M2.5 entry below which uses the same
+              # 0.4.11 + ray combo on this same image.
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11 ray"
             - cfg_name: "w_ptpc_fp8_a_ptpc_fp8"
               model_name: Qwen3.5-35B-A3B-FP8
               model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
