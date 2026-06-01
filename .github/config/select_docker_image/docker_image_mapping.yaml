@@ -25,7 +25,8 @@ mappings:
   - accelerator_version: rocm-7.1                   # required
     os_version: ubuntu-22.04                        # required
     python_version: "3.13, 3.12, 3.11"              # required
-    pytorch_version: "2.10.0, 2.9.1, 2.9.0"         # required
+    # ROCm 7.1 has no upstream torch 2.9.x wheels (whl/rocm7.1/ starts at 2.10).
+    pytorch_version: "2.10.0"                        # required
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null                      # null means "any version is acceptable"
     registry: xcoartifactory.xilinx.com/uai-docker-local
