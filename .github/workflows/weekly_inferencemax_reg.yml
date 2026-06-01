@@ -860,7 +860,7 @@ jobs:
               # from ~170 GiB to ~115 GiB); revisit with `--file2file_quantization`
               # if 6 still OOMs (M2.5 sibling above is identical arch and runs
               # 4-GPU, but M2.7's borderline placement triggers OOM in practice).
-              require_gpu_count: 8
+              require_gpu_count: 4
               runner: MI325
               eval_with_vllm: true
               # Use vLLM's bundled gsm8k_eval.py (server + HTTP completions);
