@@ -1,0 +1,55 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# Tracked in GHE issue #5612.
+
+name: Publish Quark wheel catalog (nightly)
+
+on:
+  schedule:
+    - cron: '00 12 * * *'
+  # No pull_request trigger: the catalog publishes to JFrog, so it must not run
+  # as a PR gate.
+  workflow_dispatch:
+    inputs:
+      overwrite_wheel:
+        description: 'If a wheel with the same filename already exists in JFrog, overwrite it instead of failing the cell.'
+        type: boolean
+        required: true
+        default: true
+      skip_tests:
+        description: 'Skip the unit-test step inside each cell. Default true -- a nightly rollout ships wheels fast and the unit suite is gated separately on PRs; flip to false to re-verify in-image before shipping.'
+        type: boolean
+        required: true
+        default: true
+      onnxruntime_version:
+        description: 'ONNX Runtime pin for the docker image lookup, applied to every cell. Must match a value in each resolved accelerator row of docker_image_mapping.yaml.'
+        type: string
+        required: true
+        default: '1.23.2'
+      narrow_to_ci_arches:
+        description: 'Narrow each wheel build to the CI fleet GPU arches. Leave off for torch full fan-out (max coverage). No effect on cpu builds.'
+        type: boolean
+        required: true
+        default: false
+
+concurrency:
+  # cancel-in-progress: a newer dispatch replaces the in-flight nightly;
+  # aborting a partial run is fine because the next run rebuilds the catalog.
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  publish-catalog:
+    uses: ./.github/workflows/_wheel_catalog.yml
+    with:
+      build_flavor: nightly
+      artifactory_dir: uai-pip-local/amd-quark-nightly
+      overwrite_wheel: ${{ inputs.overwrite_wheel || true }}
+      # Force a boolean: non-workflow_dispatch events have no `inputs` context,
+      # and a null skip_tests is rejected by the reusable's boolean input; only
+      # an explicit dispatch defers to the checkbox.
+      skip_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version || '1.23.2' }}
+      narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches || false }}
+    secrets: inherit

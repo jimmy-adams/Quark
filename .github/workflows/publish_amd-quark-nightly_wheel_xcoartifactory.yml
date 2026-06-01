@@ -1,200 +1,89 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-name: Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)
+name: Publish Quark wheel (nightly)
+
+run-name: >-
+  nightly publish: ${{ inputs.accelerator_version }}
+  / torch ${{ inputs.pytorch_version }}
+  / py ${{ inputs.python_version }}
+  / ort ${{ inputs.onnxruntime_version }}
+  ${{ inputs.overwrite_wheel && '(overwrite)' || '' }}
+  ${{ inputs.skip_tests == true && '(no tests)' || '' }}
 
 on:
-  schedule:
-  - cron: '00 12 * * *'
   workflow_dispatch:
     inputs:
       overwrite_wheel:
         description: 'Overwrite the wheel in the repository if it already exists'
         type: boolean
         required: true
-        default: false
+        default: true
       skip_tests:
         description: 'Skips unit tests before publishing the wheel package'
         type: boolean
         required: true
         default: true
+      accelerator_version:
+        description: 'Accelerator variant of the wheel to build'
+        type: choice
+        required: true
+        default: 'rocm-7.1'
+        options:
+          - cpu
+          - cuda-12.8.1
+          - rocm-6.4
+          - rocm-7.1
+      pytorch_version:
+        description: 'PyTorch pin for the wheel build (supported by tools/ci/install_torch.{sh,ps1}; e.g. 2.10.0, 2.9.1)'
+        type: string
+        required: true
+        default: '2.10.0'
+      python_version:
+        description: 'Python interpreter version for the wheel build (e.g. 3.11, 3.12, 3.13). Drives both the docker image selection and the cp tag of the produced wheel.'
+        type: string
+        required: true
+        default: '3.13'
+      onnxruntime_version:
+        # rocm-6.4 only ships ort ``1.22.2`` (its docker row isn't rebuilt
+        # against newer ort), so a rocm-6.4 dispatch must pin 1.22.2; other
+        # accels use the default 1.23.2.
+        description: 'ONNX Runtime pin for the docker image lookup (e.g. 1.23.2, 1.22.2). Must match a value in the resolved accelerator row of docker_image_mapping.yaml.'
+        type: string
+        required: true
+        default: '1.23.2'
+      os_version:
+        description: 'Build target OS: ubuntu-22.04 (Linux docker) or Windows (native).'
+        type: choice
+        required: true
+        default: 'ubuntu-22.04'
+        options:
+          - ubuntu-22.04
+          - Windows
+      narrow_to_ci_arches:
+        description: 'Narrow the wheel build to the CI fleet GPU arches from .github/actions/get_gpu_build_arch_policy/action.yml. Leave off for torch full fan-out (max coverage). No effect on cpu builds.'
+        type: boolean
+        required: true
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}
+  # Variant inputs in the group key let distinct cells run in parallel while
+  # same-cell re-dispatches cancel-and-replace.
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.accelerator_version || 'rocm-7.1' }}-${{ inputs.pytorch_version || '2.10.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
   cancel-in-progress: true
 
-env:
-  PYTHON_VERSION: 3.13          # The latest version
-  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
-  PYTORCH_VERSION: 2.10.0       # The latest version
-  TRANSFORMERS_VERSION: 5.2.0   # The latest version
-  ACCELERATOR_VERSION: rocm-7.1
-  OS_VERSION: ubuntu-22.04
-  ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
-  ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
-
 jobs:
-  parse_workflow_inputs:
-    outputs:
-      must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
-      must_skip_tests: ${{ steps.get_skip_tests.outputs.must_skip_tests }}
-    runs-on: [Ubuntu]
-    steps:
-    - name: Select whether to overwrite Quark's wheel package
-      id: get_overwrite_wheel
-      run: |
-        echo "must_overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> ${GITHUB_OUTPUT}
-        echo "Setting must_overwrite_wheel=$(grep 'must_overwrite_wheel' ${GITHUB_OUTPUT})"
-    - name: Select whether to skip unit tests
-      id: get_skip_tests
-      run: |
-        echo "must_skip_tests=${{ inputs.skip_tests || true }}" >> ${GITHUB_OUTPUT}
-        echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
-    - name: Check out source code
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 1
-    - name: Print Runner Environment
-      uses: ./.github/actions/print_runner_environment
-
-  build_and_publish_binaries:
-    needs:
-      - parse_workflow_inputs
-    runs-on: [ROCm]
-    outputs:
-      wheel_filename:  ${{ steps.save_wheel_filename.outputs.wheel_filename }}
-    steps:
-    - name: Check out source code
-      uses: actions/checkout@v4
-      with:
-        ref: ${{ github.ref_name }}
-    - name: Print Runner Environment
-      uses: ./.github/actions/print_runner_environment
-    - name: Set python
-      uses: actions/setup-python@v4
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-        check-latest: true
-        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Install PyYAML
-      run: |
-        python -m pip install --upgrade pip pyyaml
-    - name: Select Docker image
-      id: select-docker-image
-      run: |
-        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
-          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
-          --os-version ${{ env.OS_VERSION }} \
-          --python-version ${{ env.PYTHON_VERSION }} \
-          --pytorch-version ${{ env.PYTORCH_VERSION }} \
-          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
-          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        registry: ${{ steps.select-docker-image.outputs.registry }}
-        image: ${{ steps.select-docker-image.outputs.image }}
-        tag: ${{ steps.select-docker-image.outputs.tag }}
-        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
-        is-public: ${{ steps.select-docker-image.outputs.is_public }}
-        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
-        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
-    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
-      id: select_gpus
-      uses: ./.github/actions/select_gpus
-      with:
-        required-gpus: 1
-    - name: Check JIT Fallback
-      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
-      id: jit-fallback
-      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
-      with:
-        torch-version: ${{ env.PYTORCH_VERSION }}
-    - name: Build nightly wheel for ${{ github.ref_name }} branch
-      id: build_nightly_wheel
-      run: |
-        echo "Building quark nightly package using ${{ github.ref_name }} branch"
-    - name: Build wheel with docker
-      uses: ./.github/actions/docker_run_with_gpu
-      with:
-        docker-image: ${{ steps.docker-pull.outputs.image }}
-        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${{github.workspace}} && ${{github.workspace}}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0'"
-        volumes: |
-          /scratch:/scratch
-        env-vars: |
-          GITHUB_WORKSPACE=${{ github.workspace }}
-          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
-          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
-          QUARK_NIGHTLY=TRUE
-          QUARK_CI_VERBOSE=0
-    - name: Save wheel filename
-      id: save_wheel_filename
-      run: |
-        wheel_filename=$(ls output_whl/*.whl)
-        echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
-    - name: Setup JFrog CLI
-      uses: actions-ext/setup-jfrog-cli@v3.5.3
-      env:
-        JF_URL: ${{ vars.JF_URL }}
-        JF_USER: ${{ secrets.JF_USER }}
-        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
-
-    - name: Publish artifacts binaries
-      run: |
-        wheel_file=${{ steps.save_wheel_filename.outputs.wheel_filename }}
-        wheel_name=$(basename ${wheel_file})
-        zip_name_regex="^[^-]+-[^-]+" # "name-version" for either nightly or release versions
-        zip_name=$(echo ${wheel_name%.whl} | grep -oP ${zip_name_regex}).zip
-        # check if there is a ${wheel_name} at the jf repository
-        # e.g., jf rt s --count uai-pip-local/amd-quark-nightly/amd_quark-0.10.dev20250722*.whl
-        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_name})
-        echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${wheel_name}"
-        zip_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${zip_name})
-        echo "Found ${zip_count} zip files in ${ARTIFACTORY_DIR}/ with name ${zip_name}"
-        echo "must_overwrite_wheel=${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }}"
-
-        if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == true ]]; then
-          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_name} and ${ARTIFACTORY_DIR}/${zip_name})"
-          jf rt del ${ARTIFACTORY_DIR}/${wheel_name} --quiet
-          jf rt del ${ARTIFACTORY_DIR}/${zip_name} --quiet
-        elif [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == false ]]; then
-          echo "${ARTIFACTORY_DIR}/${wheel_name} already exist and overwrite_wheel is False. Aborting upload!"
-          exit 1
-        fi
-
-        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_name} and ${ARTIFACTORY_DIR}/${zip_name}"
-        jf rt upload  --flat --recursive=false ${wheel_file} ${ARTIFACTORY_DIR}/
-        jf rt upload  --flat --recursive=false ${zip_name} ${ARTIFACTORY_DIR}/
-
-    - name: Unit test to validate generated wheel
-      # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
-      # each push on release branch will trigger unit tests, so skip the unit tests here.
-      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
-      run: |
-        wheel_file=${{ steps.save_wheel_filename.outputs.wheel_filename }}
-        wheel_name=$(basename ${wheel_file})
-        echo "Testing wheel: ${wheel_file}"
-    - name: Run unit tests in docker
-      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
-      uses: ./.github/actions/docker_run_with_gpu
-      with:
-        docker-image: ${{ steps.docker-pull.outputs.image }}
-        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c '${{github.workspace}}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all false ${{ github.ref_name }} ${{ env.ACCELERATOR_VERSION }} \"\" /${wheel_name}'"
-        volumes: |
-          /scratch:/scratch
-          /group/amdneuralopt:/group/amdneuralopt
-          ${{ github.workspace }}/${{ steps.save_wheel_filename.outputs.wheel_filename }}:/${wheel_name}
-        env-vars: |
-          HF_HOME=/group/amdneuralopt/huggingface/
-          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
-          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
-          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
-          LOCAL_MODEL_CACHE=/group/amdneuralopt/
-          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
-          QUARK_TEST_WITH_SLOW=0
-          QUARK_CI_VERBOSE=0
-          ${{ steps.jit-fallback.outputs.env-assignment }}
+  build_publish:
+    uses: ./.github/workflows/_wheel_publish_common.yml
+    with:
+      accelerator_version: ${{ inputs.accelerator_version }}
+      pytorch_version: ${{ inputs.pytorch_version }}
+      python_version: ${{ inputs.python_version }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      os_version: ${{ inputs.os_version }}
+      overwrite_wheel: ${{ inputs.overwrite_wheel }}
+      skip_tests: ${{ inputs.skip_tests }}
+      narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
+      build_flavor: nightly
+      artifactory_dir: uai-pip-local/amd-quark-nightly
+    secrets: inherit

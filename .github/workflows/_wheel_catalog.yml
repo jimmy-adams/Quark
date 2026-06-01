@@ -1,0 +1,101 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) Quark wheel catalog
+
+# Single source of truth for the wheel catalog matrix (12 native + 1 universal
+# wheel, one cell per call). Calls the publish core directly to stay within
+# GitHub's 4-level reusable-workflow nesting cap.
+
+on:
+  workflow_call:
+    inputs:
+      build_flavor:
+        description: "'nightly' or 'release_or_customer'"
+        type: string
+        required: true
+      artifactory_dir:
+        description: 'JFrog target directory shared by every cell'
+        type: string
+        required: true
+      branch_name:
+        description: 'Release/customer branch (release flavor only)'
+        type: string
+        required: false
+        default: ''
+      source_subdir:
+        description: "Source tree subdir for the build ('.' or 'quark-local-copy')"
+        type: string
+        required: false
+        default: '.'
+      nested_checkout_repo:
+        description: 'Repo pulled into source_subdir for the release nested checkout'
+        type: string
+        required: false
+        default: ''
+      nested_checkout_ref:
+        description: 'Ref checked out into source_subdir when nested_checkout_repo is set'
+        type: string
+        required: false
+        default: ''
+      overwrite_wheel:
+        description: 'Overwrite on filename collision instead of failing the cell'
+        type: boolean
+        required: false
+        default: true
+      skip_tests:
+        description: 'Skip the unit-test step inside each cell'
+        type: boolean
+        required: false
+        default: false
+      onnxruntime_version:
+        description: 'ONNX Runtime pin for the docker image lookup, applied to every cell'
+        type: string
+        required: false
+        default: '1.23.2'
+      narrow_to_ci_arches:
+        description: 'Narrow each wheel build to the CI fleet GPU arches'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  publish-catalog:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { accel: cpu,       py: '3.11', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.12', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.13', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.11', torch: '2.10.0', os_version: Windows }
+          - { accel: cpu,       py: '3.12', torch: '2.10.0', os_version: Windows }
+          - { accel: cpu,       py: '3.13', torch: '2.10.0', os_version: Windows }
+          - { accel: rocm-7.1,  py: '3.11', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: rocm-7.1,  py: '3.12', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: rocm-7.1,  py: '3.13', torch: '2.10.0', os_version: ubuntu-22.04 }
+          - { accel: cuda-12.8.1, py: '3.11', torch: '2.10.0', os_version: Windows }
+          - { accel: cuda-12.8.1, py: '3.12', torch: '2.10.0', os_version: Windows }
+          - { accel: cuda-12.8.1, py: '3.13', torch: '2.10.0', os_version: Windows }
+          # universal:true makes packaging.sh build a torch-less bare py3-none-any
+          # wheel; torch 2.9.1 is still installed in the cell for the smoke test's
+          # JIT-on-import path.
+          - { accel: cpu,       py: '3.13', torch: '2.9.1',  os_version: ubuntu-22.04, universal: true }
+    uses: ./.github/workflows/_wheel_publish_common.yml
+    with:
+      accelerator_version: ${{ matrix.accel }}
+      python_version: ${{ matrix.py }}
+      pytorch_version: ${{ matrix.torch }}
+      os_version: ${{ matrix.os_version }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      overwrite_wheel: ${{ inputs.overwrite_wheel }}
+      skip_tests: ${{ inputs.skip_tests }}
+      narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
+      universal_wheel: ${{ matrix.universal || false }}
+      build_flavor: ${{ inputs.build_flavor }}
+      artifactory_dir: ${{ inputs.artifactory_dir }}
+      branch_name: ${{ inputs.branch_name }}
+      source_subdir: ${{ inputs.source_subdir }}
+      nested_checkout_repo: ${{ inputs.nested_checkout_repo }}
+      nested_checkout_ref: ${{ inputs.nested_checkout_ref }}
+    secrets: inherit

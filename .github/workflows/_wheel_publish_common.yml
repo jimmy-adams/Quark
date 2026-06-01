@@ -1,0 +1,193 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) Quark wheel publish core
+
+on:
+  workflow_call:
+    inputs:
+      accelerator_version:
+        description: 'Accelerator variant of the wheel to build (cpu, cuda-12.8.1, rocm-6.4, rocm-7.1)'
+        type: string
+        required: true
+      pytorch_version:
+        description: 'PyTorch pin for the wheel build'
+        type: string
+        required: true
+      python_version:
+        description: 'Python interpreter version for the wheel build'
+        type: string
+        required: true
+      onnxruntime_version:
+        description: 'ONNX Runtime pin for the docker image lookup'
+        type: string
+        required: false
+        default: '1.23.2'
+      os_version:
+        description: 'Build target OS: "Windows" (native) or a Linux docker base (e.g. ubuntu-22.04; must match docker_image_mapping.yaml).'
+        type: string
+        required: false
+        default: 'ubuntu-22.04'
+      overwrite_wheel:
+        description: 'Overwrite the wheel in the repository if it already exists'
+        type: boolean
+        required: false
+        default: true
+      skip_tests:
+        description: 'Skips unit tests before publishing the wheel package'
+        type: boolean
+        required: false
+        default: false
+      narrow_to_ci_arches:
+        description: 'Narrow the wheel build to the CI fleet GPU arches'
+        type: boolean
+        required: false
+        default: false
+      universal_wheel:
+        description: 'Build the single accelerator-agnostic bare py3-none-any wheel (catalog row 3) instead of a platform wheel. Forwarded to the build reusable; ignored by select-runner-pool/publish.'
+        type: boolean
+        required: false
+        default: false
+      build_flavor:
+        description: "'nightly' or 'release_or_customer' (routes QUARK_NIGHTLY/QUARK_RELEASE and the release branch classification)"
+        type: string
+        required: true
+      artifactory_dir:
+        description: 'JFrog target directory (e.g. uai-pip-local/amd-quark-nightly or uai-pip-local/com/amd/quark/release/0.9)'
+        type: string
+        required: true
+      branch_name:
+        description: 'Release/customer branch name (release flavor only); read by the build reusable to classify release vs customer'
+        type: string
+        required: false
+        default: ''
+      source_subdir:
+        description: "Source tree subdir for the build ('.' single checkout, 'quark-local-copy' release nested checkout)"
+        type: string
+        required: false
+        default: '.'
+      nested_checkout_repo:
+        description: 'When non-empty, the build reusable pulls this repo into source_subdir (release branch fetch)'
+        type: string
+        required: false
+        default: ''
+      nested_checkout_ref:
+        description: 'Ref checked out into source_subdir when nested_checkout_repo is set'
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  select-runner-pool:
+    outputs:
+      # Runner resolution must happen in an upstream job: runs-on is evaluated
+      # before a job is scheduled, so the build job can't derive its own runner
+      # labels from a step.
+      build_matrix: ${{ steps.get_build_matrix.outputs.build_matrix }}
+    runs-on: [Ubuntu]
+    steps:
+    - name: Compute build matrix
+      id: get_build_matrix
+      env:
+        ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
+        OS_VERSION: ${{ inputs.os_version }}
+      run: |
+        # Resolve runner_labels from (accelerator, os_version) as a
+        # JSON-list-string (matrix values must be scalars; runs-on recovers the
+        # array via fromJSON). Invalid pairs error early: rocm has no Windows
+        # wheel and there is no Linux-CUDA runner pool.
+        if [[ "${OS_VERSION}" == "Windows" ]]; then
+          case "${ACCELERATOR_VERSION}" in
+            cpu|cuda-*) runner_labels='[\"Windows\"]' ;;
+            rocm-*)     echo "No Windows build target for ${ACCELERATOR_VERSION} (no Windows ROCm wheel)" >&2; exit 1 ;;
+            *)          echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
+          esac
+        else
+          case "${ACCELERATOR_VERSION}" in
+            cpu)      runner_labels='[\"Ubuntu\"]' ;;
+            rocm-*)   runner_labels='[\"ROCm\"]' ;;
+            cuda-*)   echo "No Linux runner pool for ${ACCELERATOR_VERSION} (no Linux-CUDA fleet)" >&2; exit 1 ;;
+            *)        echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
+          esac
+        fi
+        build_matrix="[{\"os_version\":\"${OS_VERSION}\",\"runner_labels\":\"${runner_labels}\"}]"
+        echo "build_matrix=${build_matrix}" >> ${GITHUB_OUTPUT}
+        echo "Setting build_matrix=${build_matrix}"
+
+  build_binaries:
+    needs:
+      - select-runner-pool
+    uses: ./.github/workflows/_wheel_build.yml
+    with:
+      accelerator_version: ${{ inputs.accelerator_version }}
+      pytorch_version: ${{ inputs.pytorch_version }}
+      python_version: ${{ inputs.python_version }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      build_matrix: ${{ needs.select-runner-pool.outputs.build_matrix }}
+      build_flavor: ${{ inputs.build_flavor }}
+      branch_name: ${{ inputs.branch_name }}
+      source_subdir: ${{ inputs.source_subdir }}
+      nested_checkout_repo: ${{ inputs.nested_checkout_repo }}
+      nested_checkout_ref: ${{ inputs.nested_checkout_ref }}
+      skip_tests: ${{ inputs.skip_tests && 'true' || 'false' }}
+      narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
+      universal_wheel: ${{ inputs.universal_wheel }}
+    secrets: inherit
+
+  # Publish always runs on [Ubuntu] regardless of build OS: JFrog upload is
+  # platform-agnostic and the Ubuntu pool trusts the AMD root CA (Windows wheels
+  # must publish from Linux). Only matrix.os_version is used here (artifact-name
+  # matching); runner_labels is ignored.
+  publish_binaries:
+    name: ${{ matrix.os_version }} | publish ${{ inputs.accelerator_version }} torch${{ inputs.pytorch_version }} py${{ inputs.python_version }} ort${{ inputs.onnxruntime_version }}
+    needs:
+      - select-runner-pool
+      - build_binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.select-runner-pool.outputs.build_matrix) }}
+    runs-on: [Ubuntu]
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.ref_name }}
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python_version }}
+        check-latest: true
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+
+    # Download into a dedicated subdir so the companion-zip lookup
+    # (``wheel parent.parent``) matches the build-side artifact layout.
+    - name: Download wheel artifact
+      uses: actions/download-artifact@v3
+      with:
+        name: wheel-${{ matrix.os_version }}-${{ inputs.accelerator_version }}-py${{ inputs.python_version }}-torch${{ inputs.pytorch_version }}-ort${{ inputs.onnxruntime_version }}
+        path: wheel-download
+    - name: Locate downloaded wheel
+      id: locate_wheel
+      shell: python
+      run: |
+        import glob
+        import os
+        import sys
+
+        wheels = sorted(glob.glob("wheel-download/**/*.whl", recursive=True))
+        if not wheels:
+            sys.exit("ERROR: no wheel found under wheel-download/")
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"wheel_filename={wheels[0]}\n")
+        print(f"wheel_filename={wheels[0]}")
+
+    - name: Publish wheel to JFrog
+      uses: ./.github/actions/publish_wheel_artifactory
+      with:
+        wheel-file: ${{ steps.locate_wheel.outputs.wheel_filename }}
+        artifactory-dir: ${{ inputs.artifactory_dir }}
+        overwrite-wheel: ${{ inputs.overwrite_wheel && 'true' || 'false' }}
+        jf-url: ${{ vars.JF_URL }}
+        jf-user: ${{ secrets.JF_USER }}
+        jf-password: ${{ secrets.JF_PASSWORD }}

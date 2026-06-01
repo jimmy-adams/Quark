@@ -1,0 +1,123 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Publish wheel to JFrog
+description: >-
+  Upload a built wheel (and its companion docs zip, when present) to a JFrog
+  Artifactory directory via the JFrog CLI. Used by the publish_binaries job in
+  _wheel_publish_common.yml, which runs on the Ubuntu pool after downloading the
+  build artifact (all wheels publish from Linux -- the Windows runner doesn't
+  trust the AMD root CA). Encapsulates the upload/overwrite logic as a composite
+  action so the publish job stays readable.
+
+inputs:
+  wheel-file:
+    description: >-
+      Path to the .whl to publish. The companion <name>-<version>.zip is
+      auto-located near it (build layout: output_whl/<wheel> with the zip one
+      or two levels up), so only the wheel path is required.
+    required: true
+  artifactory-dir:
+    description: "JFrog target directory (e.g. uai-pip-local/amd-quark-nightly)."
+    required: true
+  overwrite-wheel:
+    description: "'true' delete-then-upload on filename collision; 'false' aborts."
+    required: false
+    default: 'false'
+  jf-url:
+    description: "JFrog base URL (pass vars.JF_URL)."
+    required: true
+  jf-user:
+    description: "JFrog username (pass secrets.JF_USER)."
+    required: true
+  jf-password:
+    description: "JFrog password/token (pass secrets.JF_PASSWORD)."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ inputs.jf-url }}
+        JF_USER: ${{ inputs.jf-user }}
+        JF_PASSWORD: ${{ inputs.jf-password }}
+        # Per-job config dir so concurrent publish jobs on a shared self-hosted
+        # host don't race on the default ~/.jfrog: without this, a neighbor's
+        # post-step ``jf c rm`` can wipe the shared server config between this
+        # job's ``jf rt s`` and ``jf rt upload`` ("the --url option is mandatory").
+        # RUNNER_TEMP is per-runner-instance (one job at a time), so it's unique
+        # per concurrent job. Must match the publish step below so config add and
+        # the upload resolve the same server.
+        JFROG_CLI_HOME_DIR: ${{ runner.temp }}/jfrog
+    - name: Publish artifacts binaries
+      shell: bash
+      env:
+        WHEEL_FILE: ${{ inputs.wheel-file }}
+        ARTIFACTORY_DIR: ${{ inputs.artifactory-dir }}
+        OVERWRITE: ${{ inputs.overwrite-wheel }}
+        # Must match the Setup step's JFROG_CLI_HOME_DIR (see note above).
+        JFROG_CLI_HOME_DIR: ${{ runner.temp }}/jfrog
+      run: |
+        set -euo pipefail
+
+        wheel_path=$(realpath "$WHEEL_FILE")
+        if [[ ! -f "$wheel_path" ]]; then
+          echo "ERROR: wheel file not found: $wheel_path" >&2
+          exit 1
+        fi
+        wheel_name=$(basename "$wheel_path")
+        wheel_stem="${wheel_name%.whl}"
+
+        if [[ ! "$wheel_stem" =~ ^([^-]+-[^-]+) ]]; then
+          echo "ERROR: cannot derive zip name from wheel: $wheel_name" >&2
+          exit 1
+        fi
+        derived_zip_name="${BASH_REMATCH[1]}.zip"
+
+        # An empty zip_path (soft-skip) is expected on Windows publishes, where
+        # docs/build_docs_with_conda.sh is bash-only and ships no docs zip.
+        wheel_parent=$(dirname "$wheel_path")
+        zip_path=""
+        for candidate in \
+            "$(dirname "$wheel_parent")/$derived_zip_name" \
+            "$(dirname "$(dirname "$wheel_parent")")/$derived_zip_name" \
+            "$wheel_parent/$derived_zip_name"; do
+          if [[ -f "$candidate" ]]; then
+            zip_path="$candidate"
+            break
+          fi
+        done
+
+        artifactory_dir="${ARTIFACTORY_DIR%/}"
+        target_wheel="$artifactory_dir/$wheel_name"
+        target_zip="$artifactory_dir/$derived_zip_name"
+        overwrite=false
+        case "${OVERWRITE,,}" in 1|true|yes) overwrite=true ;; esac
+
+        # jf rt s --count prints a CLI-version preamble before the integer;
+        # take the last digits-only line.
+        echo "[publish] \$ jf rt s --count $target_wheel"
+        count_output=$(jf rt s --count "$target_wheel")
+        wheel_count=$(printf '%s\n' "$count_output" | awk '/^[0-9]+$/{n=$0} END{print n+0}')
+        echo "Found $wheel_count wheels in $artifactory_dir/ with name $wheel_name"
+        echo "must_overwrite_wheel=$OVERWRITE"
+
+        if [[ "$wheel_count" -gt 0 && "$overwrite" == "true" ]]; then
+          echo "Deleting existing artifacts ($target_wheel and $target_zip)"
+          jf rt del "$target_wheel" --quiet
+          jf rt del "$target_zip" --quiet || echo "[publish] zip delete failed (continuing): $target_zip"
+        elif [[ "$wheel_count" -gt 0 ]]; then
+          echo "ERROR: $target_wheel already exists and overwrite_wheel is False. Aborting upload!" >&2
+          exit 1
+        fi
+
+        echo "Uploading $target_wheel"
+        jf rt upload --flat --recursive=false "$wheel_path" "$artifactory_dir/"
+        if [[ -n "$zip_path" ]]; then
+          echo "Uploading $target_zip"
+          jf rt upload --flat --recursive=false "$zip_path" "$artifactory_dir/"
+        else
+          echo "[publish] No companion zip found for $wheel_name; uploading wheel only (expected on Windows publishes where the docs zip is skipped)."
+        fi

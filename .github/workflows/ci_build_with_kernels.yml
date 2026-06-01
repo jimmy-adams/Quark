@@ -367,6 +367,9 @@ jobs:
       #   uses: actions-ext/PSModule-install-powershell
       #   with:
       #     Version: 7.5.0
+      - name: Set up conda at CONDA_DIR
+        id: setup-conda
+        uses: ./.github/actions/setup_conda
       - name: Install Quark and validate runtime kernel compilation
         shell: pwsh
         run: |
@@ -377,7 +380,7 @@ jobs:
           ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${transformersVersion} = "${{ matrix.transformers-version }}"
           ${workspaceRootDir} = "${{ github.workspace }}"
-          ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+          ${condaDir} = "${{ steps.setup-conda.outputs.conda-dir }}"
           # extension_subdir will be auto-detected, so leave it empty
           ${extensionSubdir} = ""
           ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
@@ -407,24 +410,11 @@ jobs:
               ExtensionSubdir = ${extensionSubdir}
           }
           & "${testScriptPath}" @scriptArgs
-      - name: Clean environment
+      - name: Clean torch extensions cache (Windows)
         if: always()
         shell: pwsh
         run: |
-          cd ${env:GITHUB_WORKSPACE}
-          ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
-          ${pythonVersion} = "${{ matrix.python-version }}"
-          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
-          ${torchVersion} = "${{ matrix.torch-version }}"
-          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
-          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
-          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
-          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
-          ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
-          & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
-          & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
+          & .\tools\ci\install_quark.ps1 clean_quark_torch_extensions_cache
   compile-kernels-windows-cuda-12:
     needs: [check-paths, check-github-label]
     if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
@@ -465,6 +455,9 @@ jobs:
         uses: ./.github/actions/get_gpu_build_arch_policy
         with:
           accelerator-version: ${{ matrix.accelerator-version }}
+      - name: Set up conda at CONDA_DIR
+        id: setup-conda
+        uses: ./.github/actions/setup_conda
       # No-op while matrix is torch < 2.10; in place for when this job's matrix bumps in step with Linux.
       # The action exports the policy to $GITHUB_ENV directly, so the install/validate step inherits it.
       - name: Check JIT Fallback
@@ -484,7 +477,7 @@ jobs:
           ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${transformersVersion} = "${{ matrix.transformers-version }}"
           ${workspaceRootDir} = "${{ github.workspace }}"
-          ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+          ${condaDir} = "${{ steps.setup-conda.outputs.conda-dir }}"
           # extension_subdir will be auto-detected, so leave it empty
           ${extensionSubdir} = ""
 
@@ -517,24 +510,11 @@ jobs:
               ExtensionSubdir = ${extensionSubdir}
           }
           & "${testScriptPath}" @scriptArgs
-      - name: Clean environment
+      - name: Clean torch extensions cache (Windows)
         if: always()
         shell: pwsh
         run: |
-          cd ${env:GITHUB_WORKSPACE}
-          ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
-          ${pythonVersion} = "${{ matrix.python-version }}"
-          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
-          ${torchVersion} = "${{ matrix.torch-version }}"
-          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
-          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
-          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
-          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
-          ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
-          & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
-          & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
+          & .\tools\ci\install_quark.ps1 clean_quark_torch_extensions_cache
   # TODO: Add runners with Windows and CUDA 13 support
   # compile-kernels-windows-cuda-13:
   #   needs: [check-paths, check-github-label]

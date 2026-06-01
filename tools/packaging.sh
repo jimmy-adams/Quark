@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #
-# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025 - 2026, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
@@ -52,8 +52,12 @@ if [[ -z "${package_dir}" ]]; then
     exit 1
 fi
 mkdir -p ${package_dir}
+# Absolute path so the doc build (which cd's around) can reuse this wheel.
+package_dir_abs="$(cd "${package_dir}" && pwd)"
 
 skip_doc_build=${8:-"0"}
+
+build_universal=${9:-"0"}
 
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
 # protobuf-protoc-bin / mypy-protobuf are PEP 517 build-system requires (see
@@ -61,18 +65,32 @@ echo "Building Quark wheel package and saving into ${package_dir} (current dir `
 # in the active env.
 pip install build setuptools wheel "protobuf-protoc-bin==31.1" mypy-protobuf
 
+# Torch-less throwaway venv -> bare py3-none-any wheel (no +torch tag, no _C);
+# the conda env keeps torch for docs/smoke and protoc tools stay on PATH.
+# --skip-dependency-check bypasses the torch>=2.2 build require, unmet here.
+build_python="python"
+build_extra_args=""
+if [[ "${build_universal}" == "universal" || "${build_universal}" == "1" || "${build_universal,,}" == "true" ]]; then
+    echo "Universal wheel requested: building a bare py3-none-any wheel in a torch-less venv..."
+    universal_venv="$(mktemp -d)/uvenv"
+    python -m venv "${universal_venv}"
+    build_python="${universal_venv}/bin/python"
+    "${build_python}" -m pip install --upgrade pip build setuptools wheel
+    build_extra_args="--skip-dependency-check"
+fi
+
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
 
-    QUARK_RELEASE=${QUARK_RELEASE} python -m build --no-isolation . --sdist --wheel --outdir ${package_dir}
+    QUARK_RELEASE=${QUARK_RELEASE} "${build_python}" -m build --no-isolation ${build_extra_args} . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 elif [[ -n "${QUARK_NIGHTLY}" && ( "${QUARK_NIGHTLY}" == "1" || "${QUARK_NIGHTLY,,}" == "true" || "${QUARK_NIGHTLY,,}" == "yes" ) ]]; then
     echo "Building nightly wheel..."
-    QUARK_NIGHTLY=${QUARK_NIGHTLY} python -m build --no-isolation . --sdist --wheel --outdir ${package_dir}
+    QUARK_NIGHTLY=${QUARK_NIGHTLY} "${build_python}" -m build --no-isolation ${build_extra_args} . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 else
     echo "Building regular wheel..."
-    python -m build --no-isolation . --sdist --wheel --outdir ${package_dir}
+    "${build_python}" -m build --no-isolation ${build_extra_args} . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
 fi
 
@@ -87,10 +105,22 @@ else
     # TODO: Remove the /etc/apt/sources.list.d hack
     #       W: GPG error: http://compute-artifactory.amd.com/artifactory/list/rocm-osdb-22.04-deb compute-rocm-rel-6.3
     #       InRelease: The following signatures couldn't be verified because the public key is not available: NO_PUBKEY AC344D255E48C714
-    zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && sudo apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
+    # if-guard not `||`/`&&`: left-associative precedence would run the trailing
+    # `mv .bkp` even when zip is present and the backup dir is absent, tripping `set -e`.
+    # No `sudo` -- the amd_quark docker runs as root and the cpu image lacks `sudo`.
+    if ! zip --version >/dev/null 2>&1; then
+        mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp
+        apt-get update
+        apt-get install -y zip
+        mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
+    fi
 
     echo "Compiling Sphinx documentation..."
-    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${accelerator_version})
+    # Pass the just-built wheel dir (${package_dir_abs}) so the docs build reuses
+    # it for its quark install instead of rebuilding from source -- avoids a
+    # redundant build and, for the universal cell, a second +torch-tagged wheel
+    # colliding with the bare one.
+    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${accelerator_version} ${package_dir_abs})
     echo "Documentation build succeeded..."
 
     target_dir=${tar_base_name}

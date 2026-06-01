@@ -1,0 +1,111 @@
+name: "Set up conda (Windows)"
+description: >-
+  Idempotently install Miniforge3 at a specific path on a Windows runner,
+  then wipe any pre-existing named envs under it so each job starts from a
+  clean conda. No-op on non-Windows. Replaces ``actions-ext/conda-
+  incubator-setup-miniconda@v2`` for the "I just want a conda at this exact
+  path" use case (the action's ``CONDA`` env-var handling appended a stray
+  ``3`` to the install path -- ``Miniforge3`` -> ``Miniforge33`` -- so
+  callers' hardcoded ``CONDA_DIR`` references then probed the wrong
+  directory).
+
+# NSIS /D=<path> must be the LAST argument and unquoted (NSIS parses it
+# specially).
+
+inputs:
+  path:
+    description: "Absolute path where Miniforge3 should be installed (typically <RUNNER_TOOL_CACHE>\\Miniforge3)."
+    required: false
+    default: ${{ runner.tool_cache }}\Miniforge3
+  env-name:
+    description: >-
+      Optional conda env to create + activate under the install. When set, the
+      env is created idempotently (reused if already present) with
+      ``python-version`` and its bin/Scripts/Library\bin dirs are prepended to
+      PATH for later job steps. Leave empty to only install Miniforge3.
+    required: false
+    default: ""
+  python-version:
+    description: "Python version for the env created when ``env-name`` is set."
+    required: false
+    default: "3.13"
+
+outputs:
+  conda-dir:
+    description: "Resolved absolute path to the Miniforge3 install (= the resolved ``path`` input). Reference this instead of re-hardcoding the install location in callers."
+    value: ${{ inputs.path }}
+  conda-prefix:
+    description: "Absolute path to the activated env (``<path>\\envs\\<env-name>``), or empty when ``env-name`` is unset."
+    value: ${{ inputs.env-name != '' && format('{0}\envs\{1}', inputs.path, inputs.env-name) || '' }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install Miniforge3
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $targetPath = "${{ inputs.path }}"
+        $condaBat = Join-Path $targetPath "condabin\conda.bat"
+        if (Test-Path $condaBat) {
+            Write-Host "Miniforge3 already installed at $targetPath; skipping."
+            exit 0
+        }
+        # NSIS refuses a non-empty target dir; force-remove a partial prior
+        # install before reinstalling.
+        if (Test-Path $targetPath) {
+            Write-Host "Stale $targetPath present (no conda.bat); force-removing before reinstall."
+            Remove-Item -Recurse -Force $targetPath
+        }
+        Write-Host "Installing Miniforge3 at $targetPath..."
+        $installerUrl = "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Windows-x86_64.exe"
+        $installerPath = Join-Path $env:RUNNER_TEMP "Miniforge3-Windows-x86_64.exe"
+        Invoke-WebRequest -Uri $installerUrl -OutFile $installerPath -UseBasicParsing
+        # Pass the installer args as one raw string: Start-Process
+        # -ArgumentList quotes each element, which breaks the unquoted-/D=
+        # requirement (/D= must be the last token).
+        $argString = "/InstallationType=JustMe /RegisterPython=0 /AddToPath=0 /S /D=$targetPath"
+        $proc = Start-Process -FilePath $installerPath -Wait -PassThru -ArgumentList $argString
+        if ($proc.ExitCode -ne 0) {
+            throw "Miniforge3 installer exited with $($proc.ExitCode)"
+        }
+        if (-not (Test-Path $condaBat)) {
+            throw "Miniforge3 installer completed but $condaBat is missing"
+        }
+        Write-Host "Miniforge3 installed successfully at $targetPath"
+
+    # Start-of-job env wipe via clean_conda_envs; runs after install so conda.bat exists.
+    - name: Clean stale conda envs at job start
+      if: runner.os == 'Windows'
+      uses: ./.github/actions/clean_conda_envs
+      with:
+        conda-dir: ${{ inputs.path }}
+
+    # Optional: create + activate a named env so callers don't repeat the
+    # create/PATH/GITHUB_ENV boilerplate. Writes to GITHUB_PATH / GITHUB_ENV,
+    # which propagate to subsequent steps in the calling job.
+    - name: Create + activate conda env
+      if: runner.os == 'Windows' && inputs.env-name != ''
+      shell: pwsh
+      env:
+        CONDA_DIR: ${{ inputs.path }}
+        ENV_NAME: ${{ inputs.env-name }}
+        PYTHON_VERSION: ${{ inputs.python-version }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $condaBat = Join-Path $env:CONDA_DIR "condabin\conda.bat"
+        $envDir = Join-Path $env:CONDA_DIR "envs\$env:ENV_NAME"
+        if (-not (Test-Path $envDir)) {
+            Write-Host "Creating conda env $env:ENV_NAME at $envDir with Python $env:PYTHON_VERSION"
+            & $condaBat create --override-channels -c conda-forge -y --prefix $envDir "python=$env:PYTHON_VERSION" pip
+            if ($LASTEXITCODE -ne 0) { throw "conda create failed" }
+        } else {
+            Write-Host "Conda env $env:ENV_NAME already at $envDir; reusing."
+        }
+        Add-Content -Path $env:GITHUB_PATH -Value $envDir
+        Add-Content -Path $env:GITHUB_PATH -Value "$envDir\Scripts"
+        Add-Content -Path $env:GITHUB_PATH -Value "$envDir\Library\bin"
+        "CONDA_DIR=$env:CONDA_DIR" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "CONDA_PREFIX=$envDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "CONDA_DEFAULT_ENV=$env:ENV_NAME" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

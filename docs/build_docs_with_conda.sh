@@ -46,6 +46,11 @@ if [[ -z "${accelerator_version}" ]]; then
     exit 1
 fi
 
+# Optional: directory holding a prebuilt quark wheel to install for docs instead
+# of rebuilding from source (see the install step below). Empty for standalone
+# callers (ci_doc, upload_whl docs job), which rebuild as before.
+reuse_wheel_dir=${7:-""}
+
 # Common functions needed by the unit test script
 cd ${workspace_root_dir}
 source ./tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
@@ -54,7 +59,21 @@ set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntim
 cd ${workspace_root_dir}/docs
 ./install_requirements.sh
 pip uninstall -y amd-quark
-install_quark_from_current_src "false" ${workspace_root_dir}
+# When the caller already built a wheel (reuse_wheel_dir), install that instead of
+# rebuilding quark from source: a rebuild here duplicates work and, for the
+# universal bare wheel, would emit a second +torch-tagged wheel in output_whl that
+# collides with the publishable one. With torch active, importing the wheel
+# JIT-compiles _C so autoapi resolves the full API.
+reuse_wheel=""
+if [[ -n "${reuse_wheel_dir}" ]]; then
+    reuse_wheel=$(ls "${reuse_wheel_dir}"/*.whl 2>/dev/null | head -n 1 || true)
+fi
+if [[ -n "${reuse_wheel}" ]]; then
+    echo "Reusing prebuilt quark wheel for docs: ${reuse_wheel}"
+    pip install "${reuse_wheel}"
+else
+    install_quark_from_current_src "false" ${workspace_root_dir}
+fi
 
 cd ${workspace_root_dir}
 source ./docs/build_docs.sh

@@ -412,7 +412,6 @@ class TestCpuOrtCompanion:
         assert _get("get_library_path")("CPU") == "/fake/site/_C_cpu.cpython.so"
         assert mock_find.call_args.kwargs["stem"] == "_C_cpu"
 
-    @patch(f"{_B}.modify_record")
     @patch(f"{_B}.handle_generated_files")
     @patch(f"{_B}.jit_compile_nonabi_library")
     @patch(f"{_B}.os.makedirs")

@@ -1,0 +1,45 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# Thin release wrapper over ``_wheel_catalog.yml``; all 13 wheels land flat
+# under ``uai-pip-local/com/amd/quark/<branch_name>/``. Tracked in GHE
+# issues #5612 and #4625.
+
+name: Publish Quark wheel catalog (release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch_name:
+        description: 'Release branch to publish from (e.g. release/0.9). All 13 wheels land in uai-pip-local/com/amd/quark/<branch_name>/.'
+        type: string
+        required: true
+      overwrite_wheel:
+        description: 'If a wheel with the same filename already exists in JFrog, overwrite it instead of failing the cell.'
+        type: boolean
+        required: true
+        default: true
+      skip_tests:
+        description: 'Skip the unit-test step inside each cell. Default true -- release wheels are gated separately before promotion; flip to false to re-verify in-image as part of the rollout.'
+        type: boolean
+        required: true
+        default: true
+
+concurrency:
+  # One rollout per branch; don't cancel in-flight cells on re-dispatch.
+  group: ${{ github.workflow }}-${{ inputs.branch_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish-catalog:
+    uses: ./.github/workflows/_wheel_catalog.yml
+    with:
+      build_flavor: release_or_customer
+      branch_name: ${{ inputs.branch_name }}
+      artifactory_dir: uai-pip-local/com/amd/quark/${{ inputs.branch_name }}
+      source_subdir: quark-local-copy
+      nested_checkout_repo: AMDNeuralOpt/Quark
+      nested_checkout_ref: ${{ inputs.branch_name }}
+      overwrite_wheel: ${{ inputs.overwrite_wheel }}
+      skip_tests: ${{ inputs.skip_tests }}
+    secrets: inherit

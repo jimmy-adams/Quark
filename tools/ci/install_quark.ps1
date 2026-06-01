@@ -184,12 +184,10 @@ function Set-Conda {
         }
     }
 
-    # Install PyTorch first to ensure correct accelerator variant is selected
-    # This must happen before other dependencies that may depend on PyTorch
     ${torchScript} = "${workspaceRootDir}\tools\ci\install_torch.ps1"
 
     Write-Host "Installing PyTorch ${TorchVersion} for ${AcceleratorVersion}..."
-    & "${torchScript}" -TorchVersion ${TorchVersion} -AcceleratorVersion ${AcceleratorVersion} -CondaEnvName ${CondaEnvName} -WorkspaceRootDir ""
+    & "${torchScript}" -TorchVersion ${TorchVersion} -AcceleratorVersion ${AcceleratorVersion}
     if (${LASTEXITCODE} -ne 0) {
         Write-Error "Failed to install PyTorch"
         exit 1

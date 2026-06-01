@@ -472,9 +472,10 @@ cmdclass = build_config_setup()
 install_requires = read_requirements()
 cwd = os_path_dirname(os_path_abspath(__file__))
 sha = get_git_hash()
+pkg_version = get_version(is_nightly, is_release)
 version_path = os_path_join(cwd, "quark", "version.py")
 with open(version_path, "w") as f:
-    f.write(f"__version__ = '{get_version(is_nightly, is_release)}'\n")
+    f.write(f"__version__ = '{pkg_version}'\n")
     f.write(f"git_version = '{sha}'\n")
 
 ext_modules = get_extensions()
@@ -495,7 +496,7 @@ logger.info("\n".join(summary_lines))
 
 setup(
     name=package_name,
-    version=get_version(is_nightly, is_release),
+    version=pkg_version,
     description="The deep learning model compression toolkit.",
     author="Advanced Micro Devices, Inc.",
     author_email="help@amd.com",

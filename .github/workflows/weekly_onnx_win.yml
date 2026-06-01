@@ -71,14 +71,10 @@ jobs:
     - name: Checkout quark
       uses: actions/checkout@v4
     - name: Set up conda
-      uses: actions-ext/conda-incubator-setup-miniconda@v2
-      env:
-        CONDA: C:\Users\z1aiebuild\anaconda3
-        CONDA_PKGS_DIRS: ${{ github.workspace }}
+      uses: ./.github/actions/setup_conda
       with:
-        activate-environment: quark_reg
-        python-version: 3.12
-        auto-activate-base: False
+        env-name: quark_reg
+        python-version: "3.12"
     - name: Install requirements
       run: |
         echo ${env:PATH}
@@ -144,11 +140,6 @@ jobs:
       with:
         name: logs_regression_test
         path: ${{ github.workspace }}/logs_regression_test/*
-    - name: Remove conda env
-      if: always()
-      run: |
-        conda deactivate
-        conda env remove -y -n quark_reg --all
 
   consolidate-and-report:
     needs: run-regression

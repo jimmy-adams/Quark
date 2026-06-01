@@ -1,0 +1,386 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) Quark wheel build
+
+on:
+  workflow_call:
+    inputs:
+      accelerator_version:
+        required: true
+        type: string
+        description: "Accelerator variant (e.g. cpu, cuda-12.8.1, rocm-7.1). Drives docker image lookup, install_torch.ps1 wheel index, and the QUARK_NIGHTLY/QUARK_RELEASE env routing."
+      pytorch_version:
+        required: true
+        type: string
+        description: "PyTorch pin (e.g. 2.10.0). Must be supported by tools/ci/install_torch.{sh,ps1}."
+      python_version:
+        required: true
+        type: string
+        description: "Python interpreter version (e.g. 3.13). Drives docker image selection and the cp tag of the produced wheel."
+      onnxruntime_version:
+        required: true
+        type: string
+        description: "ONNX Runtime pin. Must match a value in the resolved accelerator row of docker_image_mapping.yaml."
+      transformers_version:
+        required: true
+        type: string
+        default: '5.2.0'
+        description: "Transformers pin installed into the conda env by install_quark.sh."
+      build_matrix:
+        required: true
+        type: string
+        description: "JSON for strategy.matrix.include. Each entry pairs os_version (the build target: ubuntu-22.04 / manylinux-2.28 -> docker image base via select_docker_image_for_ci.py; Windows -> native Windows build, no docker) with runner_labels (JSON-list string for fromJSON(runs-on) — matrix values must be scalars). os_version also drives step-level gates, artifact naming, and the job name."
+      source_subdir:
+        required: false
+        type: string
+        default: '.'
+        description: "Source tree subdir. Publish uses '.' (single checkout); upload uses 'quark-local-copy' (nested checkout of a release/customer branch)."
+      nested_checkout_repo:
+        required: false
+        type: string
+        default: ''
+        description: "When non-empty, an additional actions/checkout@v4 pulls this repo into source_subdir (upload's release/customer branch fetch)."
+      nested_checkout_ref:
+        required: false
+        type: string
+        default: ''
+        description: "Ref to check out into source_subdir when nested_checkout_repo is set."
+      build_flavor:
+        required: true
+        type: string
+        description: "'nightly' (always QUARK_NIGHTLY=TRUE) or 'release_or_customer' (Classify build flavor step picks release vs customer from the branch/ref)."
+      branch_name:
+        required: false
+        type: string
+        default: ''
+        description: "User branch name (upload only); read by the Classify build flavor step to pick release vs customer."
+      skip_tests:
+        required: false
+        type: string
+        default: 'false'
+        description: "When 'true', the post-build unit-test gate is skipped. Default 'false' runs tests so a regression blocks the chained publish job. Caller decides; no implicit branch-name suppression."
+      artifact_retention_days:
+        required: false
+        type: number
+        default: 7
+        description: "Retention for the uploaded wheel artifact. Short by default — publish runs as the next chained job."
+      narrow_to_ci_arches:
+        required: false
+        type: boolean
+        default: false
+        description: "When true, pin the wheel's CUDAExtension fan-out to the CI fleet arches via get_gpu_build_arch_policy (rocm: gfx90a;gfx942, cuda: 7.0; see .github/actions/get_gpu_build_arch_policy/action.yml). When false, torch's full multi-arch default applies (fat wheel, max coverage). No effect on cpu builds."
+      universal_wheel:
+        required: false
+        type: boolean
+        default: false
+        description: "When true, build the single accelerator-agnostic bare py3-none-any wheel (release-notes matrix row 3) instead of a platform wheel. packaging.sh builds it torch-less so it carries no torch ABI tag; the cell still installs torch for the smoke test. Linux-only (the universal wheel is built once on Linux)."
+
+jobs:
+  build:
+    name: ${{ matrix.os_version }} | build ${{ inputs.accelerator_version }} torch${{ inputs.pytorch_version }} py${{ inputs.python_version }} ort${{ inputs.onnxruntime_version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(inputs.build_matrix) }}
+    env:
+      ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
+      PYTORCH_VERSION: ${{ inputs.pytorch_version }}
+      PYTHON_VERSION: ${{ inputs.python_version }}
+      ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
+      TRANSFORMERS_VERSION: ${{ inputs.transformers_version }}
+      OS_VERSION: ${{ matrix.os_version }}
+      # Caller-controlled via skip_tests; cpu cells still skip gpu-required
+      # cases via the @skip_if_no_gpu pytest decorator, not workflow gating.
+      RUN_TESTS_ANY: ${{ inputs.skip_tests == 'false' }}
+    runs-on: ${{ fromJSON(matrix.runner_labels) }}
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.ref_name }}
+    - name: Check out branch into ${{ inputs.source_subdir }}
+      if: ${{ inputs.nested_checkout_repo != '' }}
+      uses: actions/checkout@v4
+      with:
+        github-server-url: https://gitenterprise.xilinx.com/
+        repository: ${{ inputs.nested_checkout_repo }}
+        path: ${{ inputs.source_subdir }}
+        ref: ${{ inputs.nested_checkout_ref }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
+    # Opt-in via narrow_to_ci_arches; when skipped, release/nightly wheels keep
+    # torch's full multi-arch default (fat wheel).
+    - name: Resolve GPU build architecture policy
+      if: ${{ inputs.narrow_to_ci_arches }}
+      id: gpu-arch
+      uses: ./.github/actions/get_gpu_build_arch_policy
+      with:
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+
+    - name: Set python (Linux)
+      if: matrix.os_version != 'Windows'
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+        check-latest: true
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML (Linux)
+      if: matrix.os_version != 'Windows'
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image (Linux)
+      if: matrix.os_version != 'Windows'
+      id: select-docker-image
+      shell: bash
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image (Linux)
+      if: matrix.os_version != 'Windows'
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES (Linux)
+      if: matrix.os_version != 'Windows'
+      id: select_gpus
+      uses: ./.github/actions/select_gpus
+      with:
+        required-gpus: 1
+    - name: Check JIT Fallback (Linux)
+      if: ${{ matrix.os_version != 'Windows' && (inputs.build_flavor == 'release_or_customer' || inputs.skip_tests == 'false') }}
+      id: jit-fallback
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
+    - name: Classify build flavor for branch ${{ inputs.branch_name }} (Linux)
+      if: ${{ matrix.os_version != 'Windows' && inputs.build_flavor == 'release_or_customer' }}
+      shell: bash
+      env:
+        BRANCH_NAME: ${{ inputs.branch_name }}
+        REF_TYPE: ${{ github.ref_type }}
+      run: |
+        if [[ "${REF_TYPE}" == "tag" || "${BRANCH_NAME}" == release/* ]]; then
+          echo "Building quark release package using ${REF_TYPE} ${BRANCH_NAME}"
+          build_type=release
+        elif [[ "${BRANCH_NAME}" == customer/* ]]; then
+          echo "Building quark package for customer drop using ${REF_TYPE} ${BRANCH_NAME}"
+          build_type=customer
+        else
+          echo "Quark CI only build and upload release branches or tags!" >&2
+          exit 1
+        fi
+        echo "build_type=${build_type}" >> "${GITHUB_ENV}"
+    # YAML folded scalar (``>-``) joins lines with spaces; keep each
+    # ``&&``-chained sub-command and its args on one source line, or a
+    # more-indented continuation inserts a literal newline that bash treats as
+    # a command terminator.
+    - name: Build wheel with docker (Linux)
+      if: matrix.os_version != 'Windows'
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: >-
+          bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
+          && source tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ACCELERATOR_VERSION }}
+          && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate
+          && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0 ${{ inputs.universal_wheel && 'universal' || '0' }}'
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
+          QUARK_NIGHTLY=${{ inputs.build_flavor == 'nightly' && 'TRUE' || 'false' }}
+          QUARK_RELEASE=${{ inputs.build_flavor == 'release_or_customer' && env.build_type == 'release' && 'TRUE' || 'false' }}
+          QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
+    - name: Save wheel filename (Linux)
+      if: matrix.os_version != 'Windows'
+      id: save_wheel_filename_linux
+      shell: python
+      env:
+        SOURCE_SUBDIR: ${{ inputs.source_subdir }}
+      run: |
+        import glob
+        import os
+        import sys
+
+        subdir = os.environ["SOURCE_SUBDIR"]
+        pattern = os.path.normpath(os.path.join(subdir, "output_whl", "*.whl"))
+        wheels = sorted(glob.glob(pattern))
+        if not wheels:
+            sys.exit(f"ERROR: no wheel produced under {os.path.dirname(pattern)}/")
+        wheel = wheels[0]
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"wheel_filename={wheel}\n")
+        # wheel_name (basename) feeds the Linux unit-test docker volume mount + smoke command.
+        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+            fh.write(f"wheel_name={os.path.basename(wheel)}\n")
+        print(f"wheel_filename={wheel}")
+    # Unit tests run before artifact upload so a failing test blocks the
+    # chained publish job.
+    - name: Run unit tests in docker (Linux)
+      if: ${{ matrix.os_version != 'Windows' && env.RUN_TESTS_ANY == 'true' }}
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: >-
+          bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
+          && source tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ACCELERATOR_VERSION }}
+          && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate
+          && bash tools/ci/run_wheel_smoke.sh /${{ env.wheel_name }} ${{ env.TRANSFORMERS_VERSION }}'
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+          ${{ github.workspace }}/${{ steps.save_wheel_filename_linux.outputs.wheel_filename }}:/${{ env.wheel_name }}
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          QUARK_TEST_WITH_SLOW=0
+          QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+
+    - name: Install conda (Windows)
+      id: setup-conda
+      if: matrix.os_version == 'Windows'
+      uses: ./.github/actions/setup_conda
+    - name: Set up conda env via install_quark.ps1 (Windows)
+      # Matrix-keyed env name so concurrent Windows builds with different inputs on one host don't share a single conda env.
+      if: matrix.os_version == 'Windows'
+      shell: pwsh
+      working-directory: ${{ inputs.source_subdir }}
+      env:
+        # Reuse the path setup_conda resolved so cleanup/build target the same
+        # conda install without re-hardcoding it.
+        CONDA_DIR: ${{ steps.setup-conda.outputs.conda-dir }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $acceleratorSanitized = "${env:ACCELERATOR_VERSION}" -replace '\.', '' -replace '-', ''
+        $pythonSanitized = "${env:PYTHON_VERSION}" -replace '\.', ''
+        $ortSanitized = "${env:ONNXRUNTIME_VERSION}" -replace '\.', ''
+        $torchSanitized = "${env:PYTORCH_VERSION}" -replace '\.', ''
+        $condaEnvName = "quark_publish_py${pythonSanitized}_ort${ortSanitized}_torch${torchSanitized}_${acceleratorSanitized}"
+        $envDir = "$env:CONDA_DIR\envs\$condaEnvName"
+        Write-Host "Conda env: $condaEnvName at $envDir"
+
+        & .\tools\ci\install_quark.ps1 set_conda $env:CONDA_DIR $env:PYTHON_VERSION $condaEnvName $env:ONNXRUNTIME_VERSION $env:PYTORCH_VERSION $env:ACCELERATOR_VERSION $env:TRANSFORMERS_VERSION
+        if ($LASTEXITCODE -ne 0) { throw "install_quark.ps1 set_conda failed" }
+
+        # set_conda activates only in its own shell scope; persist env paths via $GITHUB_PATH / $GITHUB_ENV so later steps resolve python.exe / pip.exe.
+        Add-Content -Path $env:GITHUB_PATH -Value $envDir
+        Add-Content -Path $env:GITHUB_PATH -Value "$envDir\Scripts"
+        Add-Content -Path $env:GITHUB_PATH -Value "$envDir\Library\bin"
+        "CONDA_DIR=$env:CONDA_DIR" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "CONDA_PREFIX=$envDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    - name: Classify build flavor for branch ${{ inputs.branch_name }} (Windows)
+      if: ${{ matrix.os_version == 'Windows' && inputs.build_flavor == 'release_or_customer' }}
+      shell: pwsh
+      env:
+        BRANCH_NAME: ${{ inputs.branch_name }}
+        REF_TYPE: ${{ github.ref_type }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        if ($env:REF_TYPE -eq "tag" -or $env:BRANCH_NAME -like "release/*") {
+          Write-Host "Building quark release package using $env:REF_TYPE $env:BRANCH_NAME"
+          $buildType = "release"
+        } elseif ($env:BRANCH_NAME -like "customer/*") {
+          Write-Host "Building quark package for customer drop using $env:REF_TYPE $env:BRANCH_NAME"
+          $buildType = "customer"
+        } else {
+          throw "Quark CI only build and upload release branches or tags!"
+        }
+        "build_type=$buildType" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    - name: Build wheel native (Windows)
+      # setup.py reads QUARK_* via string_to_bool, which rejects empty strings,
+      # so the inactive flavor must be 'false', not ''.
+      if: matrix.os_version == 'Windows'
+      shell: pwsh
+      working-directory: ${{ inputs.source_subdir }}
+      env:
+        QUARK_NIGHTLY: ${{ inputs.build_flavor == 'nightly' && 'TRUE' || 'false' }}
+        QUARK_RELEASE: ${{ inputs.build_flavor == 'release_or_customer' && env.build_type == 'release' && 'TRUE' || 'false' }}
+        QUARK_SPHINX_SKIP_BUILD_TUTORIALS: 1
+        QUARK_CI_VERBOSE: 0
+      run: |
+        $ErrorActionPreference = "Stop"
+        & .\tools\packaging.ps1 `
+            -WorkspaceRootDir "${{ github.workspace }}\${{ inputs.source_subdir }}" `
+            -PackageDir output_whl `
+            -SkipDocBuild "1" `
+            -BuildUniversal "${{ inputs.universal_wheel && '1' || '0' }}"
+        if ($LASTEXITCODE -ne 0) { throw "packaging.ps1 failed with exit code $LASTEXITCODE" }
+    - name: Save wheel filename (Windows)
+      if: matrix.os_version == 'Windows'
+      id: save_wheel_filename_windows
+      shell: python
+      env:
+        SOURCE_SUBDIR: ${{ inputs.source_subdir }}
+      run: |
+        import glob
+        import os
+        import sys
+
+        subdir = os.environ["SOURCE_SUBDIR"]
+        pattern = os.path.normpath(os.path.join(subdir, "output_whl", "*.whl"))
+        wheels = sorted(glob.glob(pattern))
+        if not wheels:
+            sys.exit(f"ERROR: no wheel produced under {os.path.dirname(pattern)}/")
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"wheel_filename={wheels[0]}\n")
+        print(f"wheel_filename={wheels[0]}")
+    # On torch >= 2.10 the wheel ships the AOT stable-ABI `_C` ext, so
+    # QUARK_BUILD_DISABLE_JIT_FALLBACK=1 makes a missing precompiled artifact a
+    # hard error instead of a silent JIT rebuild that would hide a packaging
+    # regression.
+    - name: Check JIT Fallback (Windows)
+      if: ${{ matrix.os_version == 'Windows' && env.RUN_TESTS_ANY == 'true' }}
+      id: jit-fallback-windows
+      uses: ./.github/actions/get_torch_disable_jit_fallback_policy
+      with:
+        torch-version: ${{ env.PYTORCH_VERSION }}
+    - name: Run unit tests native (Windows)
+      if: ${{ matrix.os_version == 'Windows' && env.RUN_TESTS_ANY == 'true' }}
+      shell: pwsh
+      working-directory: ${{ inputs.source_subdir }}
+      env:
+        QUARK_CI_VERBOSE: 0
+      run: |
+        $ErrorActionPreference = "Stop"
+        & .\tools\ci\run_wheel_smoke.ps1 `
+            -WheelPath "${{ steps.save_wheel_filename_windows.outputs.wheel_filename }}" `
+            -TransformersVersion "$env:TRANSFORMERS_VERSION"
+        if ($LASTEXITCODE -ne 0) { throw "run_wheel_smoke.ps1 failed with exit code $LASTEXITCODE" }
+
+    # Upload both output_whl/*.whl and the companion docs zip (source_subdir
+    # root, Linux only) so the publish_binaries job in _wheel_publish_common.yml
+    # resolves the zip via the wheel's parent.parent.
+    - name: Upload wheel artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: wheel-${{ matrix.os_version }}-${{ inputs.accelerator_version }}-py${{ inputs.python_version }}-torch${{ inputs.pytorch_version }}-ort${{ inputs.onnxruntime_version }}
+        path: |
+          ${{ inputs.source_subdir }}/output_whl/*.whl
+          ${{ inputs.source_subdir }}/*.zip
+        if-no-files-found: error
+        retention-days: ${{ inputs.artifact_retention_days }}

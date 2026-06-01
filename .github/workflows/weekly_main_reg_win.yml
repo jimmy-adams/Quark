@@ -44,14 +44,10 @@ jobs:
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
     - name: Set up conda
-      uses: actions-ext/conda-incubator-setup-miniconda@v2
-      env:
-        CONDA: C:\Users\z1aiebuild\anaconda3
-        CONDA_PKGS_DIRS: ${{ github.workspace }}
+      uses: ./.github/actions/setup_conda
       with:
-        activate-environment: quark_reg
-        python-version: 3.13
-        auto-activate-base: False
+        env-name: quark_reg
+        python-version: "3.13"
     - name: Install requirements
       id: install-reqs
       shell: powershell
@@ -136,11 +132,6 @@ jobs:
         pip install -r "${{ github.workspace }}\docs\requirements.txt"
         Copy-Item -Path "$env:LOG_DIR\*" -Destination "./sphinx_reg_result/" -Recurse -Force
         sphinx-build --show-traceback -M html sphinx_reg_result ./_docs_build/
-    - name: Remove conda env
-      shell: powershell
-      run: |
-        conda deactivate
-        conda env remove -y -n quark_reg
     - name: Check and upload regresion result
       id: check_and_upload_reg
       uses: ./.github/actions/check_and_upload
