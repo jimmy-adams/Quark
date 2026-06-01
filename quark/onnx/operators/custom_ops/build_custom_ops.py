@@ -19,13 +19,10 @@ with the torch-side ``hw_emulation`` loader via
 :func:`quark.common.torch_cpp_ext.load_or_jit_stable_abi`).
 """
 
-import base64
 import glob
-import hashlib
 import logging
 import os
 import platform
-import site
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -237,60 +234,6 @@ def handle_generated_files(build_dir: str, abs_lib_path: str, file_name: str, ex
                 logger.warning(f"Handling file error: {e}")
 
 
-def get_file_size_and_sha256(file_path: str) -> tuple[str, int]:
-    """
-    Compute the SHA256 hash and file size for a specified file.
-
-    :param file_path: The path to the file.
-    :return: A tuple containing the base64-url-safe-encoded SHA256 hash and
-        the file size in bytes.
-    """
-    size = os.path.getsize(file_path)  # pragma: no cover
-    with open(file_path, "rb") as f:  # pragma: no cover
-        digest = hashlib.sha256(f.read()).digest()
-    sha256_b64url = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("utf-8")
-    return sha256_b64url, size
-
-
-def modify_record(library_dir: str) -> None:
-    """
-    Add library files to the RECORD file if they are not already present.
-
-    :param library_dir: The directory where library files are stored.
-    This ensures that all relevant library files are properly tracked.
-    """
-
-    candidates: list[str] = []
-    for sitedir in site.getsitepackages():
-        candidates.extend(glob.glob(os.path.join(sitedir, "amd_quark*.dist-info")))
-    if not candidates:
-        # Editable/dev install: no wheel-tracked RECORD to update.
-        logger.debug("No amd_quark*.dist-info found; skipping RECORD update.")
-        return
-    dist_info_dir = candidates[0]
-
-    record_path = os.path.join(dist_info_dir, "RECORD")
-
-    with open(record_path, "r+") as record_file:
-        record_content = record_file.read()
-        library_files = [
-            "libcustom_ops.so",
-            "libcustom_ops_gpu.so",
-            "custom_ops.dll",
-            "custom_ops_gpu.dll",
-            "libcustom_ops_torch_legacy.so",
-            "libcustom_ops_torch_legacy_gpu.so",
-            "custom_ops_torch_legacy.dll",
-            "custom_ops_torch_legacy_gpu.dll",
-        ]
-
-        for library_file in library_files:
-            library_path = os.path.join(library_dir, library_file)
-            if os.path.exists(library_path) and library_path not in record_content:
-                file_sha256, file_size = get_file_size_and_sha256(library_path)
-                record_file.write(f"{library_path},sha256={file_sha256},{file_size}\n")
-
-
 def _load_or_compile(
     device: str,
     lib: str,
@@ -322,8 +265,6 @@ def _load_or_compile(
         gpu_compile_fn(file_name, build_directory, extra_cuda_cflags, extra_cflags)
 
     handle_generated_files(build_directory, abs_lib_path, file_name, ext_name)
-
-    modify_record(build_directory)
 
 
 def _jit_compile_stable_abi() -> bool:

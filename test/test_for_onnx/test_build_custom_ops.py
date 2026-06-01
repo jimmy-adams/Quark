@@ -80,7 +80,6 @@ class TestLoadOrCompile:
         mock_torch.ops.load_library.side_effect = OSError("bad")
         _invoke_load_or_compile("CPU")
 
-    @patch(f"{_B}.modify_record")
     @patch(f"{_B}.handle_generated_files")
     @patch(f"{_B}.compile_custom_op_cpu_legacy")
     @patch(f"{_B}.get_library_path", return_value="/fake/build/lib.so")
@@ -90,7 +89,6 @@ class TestLoadOrCompile:
         _invoke_load_or_compile("CPU")
         mock_compile.assert_called_once()
 
-    @patch(f"{_B}.modify_record")
     @patch(f"{_B}.handle_generated_files")
     @patch(f"{_B}.compile_custom_op_gpu_legacy")
     @patch(f"{_B}.get_library_path", return_value="/fake/build/lib_gpu.so")
@@ -341,14 +339,6 @@ class TestCompileTorchLegacy:
         assert kwargs["label"] == "torch-legacy custom ops"
         # Same CPU-only opt-in as the ORT legacy wrappers above.
         assert kwargs.get("import_error_is_success", False) is (not use_cuda)
-
-
-class TestModifyRecord:
-    @patch(f"{_B}.glob.glob", return_value=[])
-    @patch(f"{_B}.site.getsitepackages", return_value=["/fake/site-packages"])
-    def test_skips_when_no_dist_info(self, _sites, _glob):
-        # Editable installs have no ``amd_quark*.dist-info`` — must no-op, not raise.
-        _get("modify_record")("/fake/lib_dir")
 
 
 class TestGetLibraryPath:
