@@ -14,6 +14,7 @@ import pytest
 from quark.common.torch_cpp_build_specs import ORT_WINDOWS_DEFINE, TORCH_TARGET_VERSION_DEFINE
 from quark.common.torch_cpp_build_specs.onnx_ops import (
     onnx_ops_sources,
+    onnx_ort_cpu_sources,
     ort_include_paths,
     ort_lib_jit_sources,
     torch_legacy_jit_sources,
@@ -67,14 +68,14 @@ def _invoke_load_or_compile(device: str) -> None:
 
 class TestLoadOrCompile:
     @patch(f"{_B}.torch")
-    @patch(f"{_B}.get_library_path", return_value="/fake/lib.so")
+    @patch(f"{_B}._legacy_lib_path", return_value="/fake/lib.so")
     @patch(f"{_B}.os.path.exists", return_value=True)
     def test_existing_lib_success(self, _exists, _glp, mock_torch):
         mock_torch.ops.load_library = MagicMock()
         _invoke_load_or_compile("CPU")
 
     @patch(f"{_B}.torch")
-    @patch(f"{_B}.get_library_path", return_value="/fake/lib.so")
+    @patch(f"{_B}._legacy_lib_path", return_value="/fake/lib.so")
     @patch(f"{_B}.os.path.exists", return_value=True)
     def test_existing_lib_failure(self, _exists, _glp, mock_torch):
         mock_torch.ops.load_library.side_effect = OSError("bad")
@@ -82,7 +83,7 @@ class TestLoadOrCompile:
 
     @patch(f"{_B}.handle_generated_files")
     @patch(f"{_B}.compile_custom_op_cpu_legacy")
-    @patch(f"{_B}.get_library_path", return_value="/fake/build/lib.so")
+    @patch(f"{_B}._legacy_lib_path", return_value="/fake/build/lib.so")
     @patch(f"{_B}.os.path.exists", return_value=False)
     @patch(f"{_B}.os.makedirs")
     def test_cpu_jit(self, _mkdirs, _exists, _glp, mock_compile, *_):
@@ -91,7 +92,7 @@ class TestLoadOrCompile:
 
     @patch(f"{_B}.handle_generated_files")
     @patch(f"{_B}.compile_custom_op_gpu_legacy")
-    @patch(f"{_B}.get_library_path", return_value="/fake/build/lib_gpu.so")
+    @patch(f"{_B}._legacy_lib_path", return_value="/fake/build/lib_gpu.so")
     @patch(f"{_B}.os.path.exists", return_value=False)
     @patch(f"{_B}.os.makedirs")
     def test_gpu_jit(self, _mkdirs, _exists, _glp, mock_compile, *_):
@@ -291,7 +292,7 @@ class TestCompileLegacy:
     def test_legacy_sources_track_torch_op_flag(self, fn_name, use_cuda, torch_op):
         # ``-DTORCH_OP`` gates the pybind11 surface into the ORT lib on torch < 2.10.
         extra_cflags = ["-DTORCH_OP"] if torch_op else []
-        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
+        with patch(f"{_B}.jit_compile_nonabi_library") as mock_helper:
             _get(fn_name)("libcustom_ops", "/fake/build", [], extra_cflags)
         kwargs = mock_helper.call_args.kwargs
         assert set(kwargs["sources"]) == set(ort_lib_jit_sources(use_cuda=use_cuda, include_legacy_torch_ops=torch_op))
@@ -307,7 +308,7 @@ class TestCompileLegacy:
         # failure: torch.cpp_extension's HIP path hipifies every header found
         # in ``extra_include_paths``, so ORT headers must reach the compiler
         # via ``-I`` cflags only (see ``_ort_lib_cflags``).
-        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
+        with patch(f"{_B}.jit_compile_nonabi_library") as mock_helper:
             _get(fn_name)("libcustom_ops", "/fake/build", [], [])
         assert set(ort_include_paths()).isdisjoint(mock_helper.call_args.kwargs["include_paths"])
 
@@ -331,7 +332,7 @@ class TestCompileTorchLegacy:
     )
     def test_torch_legacy_sources_match_jit_spec(self, fn_name, use_cuda):
         # pybind11 + shared kernels only; no ORT glue in the test-only artifact.
-        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
+        with patch(f"{_B}.jit_compile_nonabi_library") as mock_helper:
             _get(fn_name)("libcustom_ops_torch_legacy", "/fake/build", [], [])
         kwargs = mock_helper.call_args.kwargs
         assert set(kwargs["sources"]) == set(torch_legacy_jit_sources(use_cuda=use_cuda))
@@ -361,9 +362,6 @@ class TestGetLibraryPath:
         mock_plat.system.return_value = "Linux"
         assert _get(fn_name)(device).endswith(expected_suffix)
 
-    # On torch >= 2.10 the stable-ABI ``_C`` (wheel install OR JIT cache) replaces
-    # the per-device libcustom_ops artifacts; the ``device`` arg is ignored
-    # because the ``.so`` handles CPU and GPU dispatch internally.
     @patch(f"{_B}.find_setuptools_extension", return_value=Path("/fake/site/_C.cpython.so"))
     @patch(f"{_B}.torch_supports_stable_abi", return_value=True)
     def test_modern_torch_prefers_wheel_setuptools_ext(self, _gate, mock_find):
@@ -376,7 +374,7 @@ class TestGetLibraryPath:
     @patch(f"{_B}.find_setuptools_extension", return_value=None)
     @patch(f"{_B}.torch_supports_stable_abi", return_value=True)
     def test_modern_torch_falls_back_to_jit_artifact(self, _gate, _find, _gbd, _ig):
-        assert _get("get_library_path")("CPU") == "/fake/cache/quark_custom_ops_stable_abi.so"
+        assert _get("get_library_path")("GPU") == "/fake/cache/quark_custom_ops_stable_abi.so"
 
     # Regression: when packaging breaks (no precompiled ``_C`` AND no JIT-cache
     # artifact), ``_get_stable_abi_custom_ops_path`` must raise so ORT
@@ -403,6 +401,43 @@ class TestGetLibraryPath:
         mock_plat.system.return_value = "Linux"
         TORCH_LEGACY = _get("TORCH_LEGACY_LIBRARY_NAME")
         assert _get("get_library_path")("CPU", lib=TORCH_LEGACY).endswith("libcustom_ops_torch_legacy.so")
+
+
+class TestCpuOrtCompanion:
+    @patch(f"{_B}.find_setuptools_extension", return_value=Path("/fake/site/_C_cpu.cpython.so"))
+    @patch(f"{_B}.torch")
+    @patch(f"{_B}.torch_supports_stable_abi", return_value=True)
+    def test_gpu_build_cpu_device_prefers_precompiled_companion(self, _gate, mock_torch, mock_find):
+        mock_torch.cuda.is_available.return_value = True
+        assert _get("get_library_path")("CPU") == "/fake/site/_C_cpu.cpython.so"
+        assert mock_find.call_args.kwargs["stem"] == "_C_cpu"
+
+    @patch(f"{_B}.modify_record")
+    @patch(f"{_B}.handle_generated_files")
+    @patch(f"{_B}.jit_compile_nonabi_library")
+    @patch(f"{_B}.os.makedirs")
+    @patch(f"{_B}.os.path.exists", return_value=False)
+    @patch(f"{_B}._legacy_lib_path", return_value="/fake/cache/libcustom_ops.so")
+    @patch(f"{_B}.find_setuptools_extension", return_value=None)
+    @patch(f"{_B}.raise_if_jit_fallback_disabled")
+    @patch(f"{_B}.torch")
+    @patch(f"{_B}.torch_supports_stable_abi", return_value=True)
+    def test_jit_fallback_does_not_recurse_and_matches_aot_sources(
+        self, _gate, mock_torch, _raise, _find, _llp, _exists, _mkdirs, mock_jit, *_
+    ):
+        mock_torch.cuda.is_available.return_value = True
+        assert _get("get_library_path")("CPU") == "/fake/cache/libcustom_ops.so"
+        assert set(mock_jit.call_args.kwargs["sources"]) == set(onnx_ort_cpu_sources())
+        assert mock_jit.call_args.kwargs["use_cuda"] is False
+
+    @patch(f"{_B}.find_setuptools_extension", return_value=None)
+    @patch(f"{_B}.raise_if_jit_fallback_disabled", side_effect=RuntimeError("jit disabled"))
+    @patch(f"{_B}.torch")
+    @patch(f"{_B}.torch_supports_stable_abi", return_value=True)
+    def test_jit_fallback_disabled_raises(self, _gate, mock_torch, _raise, _find):
+        mock_torch.cuda.is_available.return_value = True
+        with pytest.raises(RuntimeError, match="jit disabled"):
+            _get("get_library_path")("CPU")
 
 
 class TestResolveOps:

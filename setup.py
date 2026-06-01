@@ -229,11 +229,13 @@ def get_extensions():
     from quark.common.torch_cpp_build_specs import (
         HW_EMULATION_C_MODULE,
         ONNX_CUSTOM_OPS_C_MODULE,
+        ONNX_CUSTOM_OPS_CPU_C_MODULE,
         ORT_WINDOWS_DEFINE,
         TORCH_TARGET_VERSION_DEFINE,
     )
     from quark.common.torch_cpp_build_specs.onnx_ops import (
         onnx_ops_sources,
+        onnx_ort_cpu_sources,
         ort_include_paths,
         stable_abi_include_paths,
     )
@@ -283,7 +285,7 @@ def get_extensions():
     logger.info("\n".join(config_lines))
 
     # Shared per-artifact source builders prevent pre-compilation/JIT source drift.
-    return [
+    extensions = [
         make_setuptools_extension(
             name=HW_EMULATION_C_MODULE,
             sources=torch_ops_sources(use_cuda=use_cuda),
@@ -305,6 +307,25 @@ def get_extensions():
             debug=debug_mode,
         ),
     ]
+
+    # GPU builds bind ``_C``'s ORT custom ops to the GPU EP, leaving CPU
+    # inference sessions unable to bind them, so ship a torch-free CPU-EP
+    # companion. CPU wheels skip it: their ``_C`` is already CPU-EP.
+    if use_cuda:
+        extensions.append(
+            make_setuptools_extension(
+                name=ONNX_CUSTOM_OPS_CPU_C_MODULE,
+                sources=onnx_ort_cpu_sources(),
+                include_paths=stable_abi_include_paths(),
+                extra_isolated_includes=ort_include_paths(),
+                extra_defines=["-DQUARK_PYINIT_MODULE_NAME=_C_cpu"],
+                extra_windows_defines=[ORT_WINDOWS_DEFINE],
+                use_cuda=False,
+                debug=debug_mode,
+            )
+        )
+
+    return extensions
 
 
 def get_package_data():

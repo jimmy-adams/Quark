@@ -121,6 +121,22 @@ def onnx_ops_sources(*, use_cuda: bool) -> list[str]:
     return sources
 
 
+def onnx_ort_cpu_sources() -> list[str]:
+    """Sources for the torch-free CPU-EP ORT companion (``_C_cpu``).
+
+    Excludes ``torch_ops.cc`` -- its ``STABLE_TORCH_LIBRARY`` would
+    double-register the namespace against ``_C`` and crash when both load -- and
+    all ``.cu`` sources (CPU-EP ``-DNO_GPU`` build). ``pyinit_stub`` satisfies
+    the Windows ``/EXPORT:PyInit__C_cpu`` link.
+    """
+    return [
+        *ort_glue_sources(),
+        *ort_bfp_mx_wrappers_cpu(),
+        *shared_kernel_sources_cpu(),
+        pyinit_stub_source(),
+    ]
+
+
 def ort_lib_jit_sources(*, use_cuda: bool, include_legacy_torch_ops: bool = False) -> list[str]:
     """Legacy ORT lib JIT (``libcustom_ops{,_gpu}``); torch < 2.10 only.
 

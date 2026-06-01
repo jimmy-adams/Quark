@@ -26,6 +26,8 @@ HW_EMULATION_C_MODULE = "quark.torch.kernel.hw_emulation._C"
 ONNX_CUSTOM_OPS_C_MODULE = "quark.onnx.operators.custom_ops._C"
 ONNX_CUSTOM_OPS_JIT_BASENAME = "quark_custom_ops_stable_abi"
 
+ONNX_CUSTOM_OPS_CPU_C_MODULE = "quark.onnx.operators.custom_ops._C_cpu"
+
 # Windows ``dllimport`` for the ORT C-API; shared by every artifact that
 # links ORT headers (legacy ORT lib + ONNX ``_C``).
 ORT_WINDOWS_DEFINE = "-DORT_DLL_IMPORT"

@@ -38,6 +38,7 @@ from quark.common.torch_cpp_build_specs import (
 )
 from quark.common.torch_cpp_build_specs.onnx_ops import (
     onnx_ops_sources,
+    onnx_ort_cpu_sources,
     ort_include_paths,
     ort_lib_jit_sources,
     stable_abi_include_paths,
@@ -46,9 +47,10 @@ from quark.common.torch_cpp_build_specs.onnx_ops import (
 from quark.common.torch_cpp_ext import (
     find_setuptools_extension,
     get_platform_lib_suffix,
-    jit_compile_legacy_library,
+    jit_compile_nonabi_library,
     jit_compile_stable_abi_library,
     load_or_jit_stable_abi,
+    raise_if_jit_fallback_disabled,
 )
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.common.utils.torch_utils import torch_supports_stable_abi
@@ -68,7 +70,7 @@ def compile_custom_op_cpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the CPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
-    jit_compile_legacy_library(
+    jit_compile_nonabi_library(
         name=name,
         build_directory=build_directory,
         sources=ort_lib_jit_sources(use_cuda=False, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags),
@@ -85,7 +87,7 @@ def compile_custom_op_gpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the GPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
-    jit_compile_legacy_library(
+    jit_compile_nonabi_library(
         name=name,
         build_directory=build_directory,
         sources=ort_lib_jit_sources(use_cuda=True, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags),
@@ -102,7 +104,7 @@ def compile_custom_op_cpu_torch_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Build the CPU half of the test-only ``libcustom_ops_torch_legacy``: pybind11 + raw kernels, no ORT glue."""
-    jit_compile_legacy_library(
+    jit_compile_nonabi_library(
         name=name,
         build_directory=build_directory,
         sources=torch_legacy_jit_sources(use_cuda=False),
@@ -119,7 +121,7 @@ def compile_custom_op_gpu_torch_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Build the GPU half of the test-only ``libcustom_ops_torch_legacy``: CUDA kernels + pybind11, no ORT glue."""
-    jit_compile_legacy_library(
+    jit_compile_nonabi_library(
         name=name,
         build_directory=build_directory,
         sources=torch_legacy_jit_sources(use_cuda=True),
@@ -159,16 +161,23 @@ def get_platform_lib_name(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> A
 def get_library_path(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> str:
     """Path for ``session_options.register_custom_ops_library``.
 
-    torch >= 2.10 + default ``lib``: stable-ABI ``_C`` via
-    :func:`_get_stable_abi_custom_ops_path`; ``device`` ignored (internal dispatch).
+    torch >= 2.10 + default ``lib``: ``_C`` registers its ORT ops to the build's
+    accelerator EP, so on a GPU build ``_C`` can't bind in a CPU inference
+    session. ``device == "CPU"`` then resolves the CPU-EP companion (AOT
+    ``_C_cpu``, JIT ``libcustom_ops`` last-resort fallback); other cases use
+    ``_C`` (a CPU build's ``_C`` is already CPU-EP).
     torch < 2.10: legacy ``libcustom_ops{,_gpu}``; ``device`` / ``lib`` pick the variant.
     """
     if torch_supports_stable_abi() and lib == ORT_LIBRARY_NAME:
+        if torch.cuda.is_available() and device.lower() == "cpu":
+            return _get_cpu_ort_lib_path()
         return _get_stable_abi_custom_ops_path()
 
-    verbose_flag = False
-    lib_path = _get_build_directory(lib, verbose_flag)
+    return _legacy_lib_path(device, lib)
 
+
+def _legacy_lib_path(device: str, lib: str) -> str:
+    lib_path = _get_build_directory(lib, False)
     file_name, ext_name = get_platform_lib_name(device, lib=lib)
 
     abs_lib_path = os.path.join(lib_path, file_name + ext_name)
@@ -176,6 +185,23 @@ def get_library_path(device: str = "CPU", lib: str = ORT_LIBRARY_NAME) -> str:
         logger.warning(f"The custom ops library {abs_lib_path} does NOT exist.")
 
     return abs_lib_path
+
+
+def _get_cpu_ort_lib_path() -> str:
+    """CPU-EP ORT lib for torch >= 2.10 GPU builds.
+
+    Prefers the precompiled ``_C_cpu`` companion (shipped in wheels and built
+    in-place by editable installs); the JIT fallback covers a tree where
+    ``_C_cpu`` is absent, gated by ``QUARK_BUILD_DISABLE_JIT_FALLBACK`` so such a
+    build fails loudly instead of silently compiling at runtime.
+    """
+    precompiled = find_setuptools_extension(path, Path("quark", "onnx", "operators", "custom_ops"), stem="_C_cpu")
+    if precompiled is not None:
+        return str(precompiled)
+
+    raise_if_jit_fallback_disabled("ONNX custom_ops (CPU EP)")
+    _compile_cpu_ort_lib()
+    return _legacy_lib_path("CPU", ORT_LIBRARY_NAME)
 
 
 def _get_stable_abi_custom_ops_path() -> str:
@@ -243,7 +269,10 @@ def _load_or_compile(
     extra_cflags: list[str],
 ) -> None:
     """JIT-compile a custom ops library if missing, else load it from disk."""
-    abs_lib_path = get_library_path(device, lib=lib)
+    # Resolve the legacy path directly, not via ``get_library_path``: on torch
+    # >= 2.10 GPU builds ``device == "CPU"`` would route back through
+    # ``_get_cpu_ort_lib_path`` -> ``_compile_cpu_ort_lib`` -> here and recurse.
+    abs_lib_path = _legacy_lib_path(device, lib)
 
     if os.path.exists(abs_lib_path):
         logger.info(f"The {device} version of {lib} library already exists at {abs_lib_path}.")
@@ -346,6 +375,43 @@ def _compile_legacy_library() -> None:
             extra_cuda_cflags,
             extra_cflags,
         )
+
+
+def _compile_cpu_ort_companion(
+    name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
+) -> None:
+    jit_compile_nonabi_library(
+        name=name,
+        build_directory=build_directory,
+        sources=onnx_ort_cpu_sources(),
+        include_paths=stable_abi_include_paths(),
+        label="custom ops (CPU EP)",
+        use_cuda=False,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+        import_error_is_success=True,
+    )
+
+
+def _compile_cpu_ort_lib() -> None:
+    """JIT-build the torch-free CPU-EP ORT ``libcustom_ops.so`` (last-resort fallback).
+
+    Compiles the same sources as the AOT ``_C_cpu`` companion so the artifacts
+    can't drift. Legacy (not stable-ABI) JIT is deliberate: the ORT custom ops
+    are a pure ONNX Runtime C-API library, the source list omits ``torch_ops.cc``
+    so its ``STABLE_TORCH_LIBRARY`` can't double-register against ``_C``, and
+    ``jit_compile_stable_abi_library`` hardwires ``torch.cuda.is_available()`` and
+    so can't emit a CPU build on a GPU box.
+    """
+    extra_cuda_cflags, extra_cflags = _ort_lib_cflags()
+    _load_or_compile(
+        "CPU",
+        ORT_LIBRARY_NAME,
+        _compile_cpu_ort_companion,
+        _compile_cpu_ort_companion,
+        extra_cuda_cflags,
+        extra_cflags,
+    )
 
 
 def _compile_torch_legacy_library() -> None:

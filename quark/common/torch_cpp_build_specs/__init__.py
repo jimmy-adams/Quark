@@ -35,6 +35,7 @@ Lives in ``quark.common`` so ``setup.py`` can import without triggering
 from quark.common.torch_cpp_build_specs.constants import (
     HW_EMULATION_C_MODULE,
     ONNX_CUSTOM_OPS_C_MODULE,
+    ONNX_CUSTOM_OPS_CPU_C_MODULE,
     ONNX_CUSTOM_OPS_JIT_BASENAME,
     ORT_WINDOWS_DEFINE,
     TORCH_TARGET_VERSION_DEFINE,
@@ -43,6 +44,7 @@ from quark.common.torch_cpp_build_specs.constants import (
 __all__ = [
     "HW_EMULATION_C_MODULE",
     "ONNX_CUSTOM_OPS_C_MODULE",
+    "ONNX_CUSTOM_OPS_CPU_C_MODULE",
     "ONNX_CUSTOM_OPS_JIT_BASENAME",
     "ORT_WINDOWS_DEFINE",
     "TORCH_TARGET_VERSION_DEFINE",

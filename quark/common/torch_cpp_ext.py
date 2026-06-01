@@ -85,17 +85,18 @@ def get_platform_lib_prefix() -> str:
     return "" if platform.system().lower() == "windows" else "lib"
 
 
-def find_setuptools_extension(base_dir: Path, package_subpath: Path) -> Path | None:
-    """Locate a setuptools-built ``_C`` extension.
+def find_setuptools_extension(base_dir: Path, package_subpath: Path, *, stem: str = "_C") -> Path | None:
+    """Locate a setuptools-built extension by stem (default ``_C``).
 
     Probes ``base_dir`` first, then ``<site-packages>/<package_subpath>`` so a
-    source checkout shadowing an installed wheel still finds the wheel's ``_C``.
+    source checkout shadowing an installed wheel still finds the wheel's
+    extension.
     """
     ext_suffix = sysconfig.get_config_var("EXT_SUFFIX")
     if not ext_suffix:
         return None
 
-    c_lib_name = f"_C{ext_suffix}"
+    c_lib_name = f"{stem}{ext_suffix}"
     c_lib_path = base_dir / c_lib_name
     if c_lib_path.exists():
         return c_lib_path
@@ -197,7 +198,7 @@ def load_stable_abi_library(
     return False
 
 
-def jit_compile_legacy_library(
+def jit_compile_nonabi_library(
     *,
     name: str,
     build_directory: str | None,
@@ -209,22 +210,16 @@ def jit_compile_legacy_library(
     extra_cuda_cflags: list[str],
     import_error_is_success: bool = False,
 ) -> None:
-    """Shared legacy (pybind11) JIT build pipeline for the onnx custom-ops wrappers.
+    """Shared non-stable-ABI JIT build pipeline driving ``cpp_extension.load``.
 
     ``use_cuda=True`` appends ``-DUSE_CUDA`` to both cflags lists *only* off-HIP:
     on HIP, cpp_extension auto-defines ``USE_ROCM`` and legacy kernels gate
-    ``USE_CUDA`` separately, so adding it would mis-route the build. CPU
-    builds append ``-DNO_GPU`` instead. All appends are reverted on exit.
+    ``USE_CUDA`` separately, so adding it would mis-route the build. CPU builds
+    append ``-DNO_GPU`` instead. All appends are reverted on exit.
 
-    ``import_error_is_success=True`` flips ``ImportError`` into a success
-    log — ``-DNO_GPU`` pybind11 builds raise it when the ``.so`` has no
-    python init, which is the expected CPU-only outcome.
-
-    GPU compile failures (``use_cuda=True``) additionally emit a backend-aware
-    hint naming the env vars most likely to matter (CUDA vs HIP); see
-    :func:`_gpu_env_hint`. CPU failures don't get the hint because the
-    underlying exception is already self-explanatory and there's no
-    equivalent env-var checklist for the host C++ toolchain.
+    ``import_error_is_success=True`` flips ``ImportError`` into a success log --
+    ``-DNO_GPU`` pybind11 builds raise it when the ``.so`` has no python init,
+    which is the expected CPU-only outcome.
     """
     from torch.utils.cpp_extension import load
 

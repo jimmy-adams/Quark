@@ -194,9 +194,6 @@ def test_load_stable_abi_library_returns_false_when_all_sources_missing(
     assert seen == expected_gpu_flavours_queried
 
 
-# --- jit_compile_legacy_library ---
-
-
 _FAKE_LEGACY_KWARGS = dict(
     name="quark_test_legacy",
     build_directory="/fake/build",
@@ -367,7 +364,7 @@ def test_jit_legacy_flag_append_and_restore(
     extra_cflags: list[str] = []
     extra_cuda_cflags: list[str] = []
     snapshot = _snapshot_load_kwargs(jit_legacy_patches.load)
-    torch_cpp_ext.jit_compile_legacy_library(
+    torch_cpp_ext.jit_compile_nonabi_library(
         **_FAKE_LEGACY_KWARGS,
         use_cuda=use_cuda,
         extra_cflags=extra_cflags,
@@ -394,7 +391,7 @@ def test_jit_legacy_flag_append_and_restore(
 def test_jit_legacy_failures_never_propagate(jit_legacy_patches, import_error_is_success, exception):
     # Propagating would brick ``import quark.onnx`` on a host that can't build.
     jit_legacy_patches.load.side_effect = exception
-    torch_cpp_ext.jit_compile_legacy_library(
+    torch_cpp_ext.jit_compile_nonabi_library(
         **_FAKE_LEGACY_KWARGS,
         use_cuda=False,
         extra_cflags=[],
@@ -427,7 +424,7 @@ def test_jit_legacy_gpu_env_hint(
     jit_legacy_patches.torch.version.hip = hip
     jit_legacy_patches.load.side_effect = exception
     with patch(f"{C}.logger.warning") as mock_warn:
-        torch_cpp_ext.jit_compile_legacy_library(
+        torch_cpp_ext.jit_compile_nonabi_library(
             **_FAKE_LEGACY_KWARGS,
             use_cuda=use_cuda,
             extra_cflags=[],
@@ -452,7 +449,7 @@ def test_jit_legacy_forwards_load_kwargs(jit_legacy_patches):
     # Pins the contract the onnx wrappers depend on: sources / include_paths /
     # build_directory / name reach ``cpp_extension.load`` unchanged. Keeps the
     # "ORT headers stay out of extra_include_paths" regression transitive.
-    torch_cpp_ext.jit_compile_legacy_library(
+    torch_cpp_ext.jit_compile_nonabi_library(
         **_FAKE_LEGACY_KWARGS,
         use_cuda=False,
         extra_cflags=[],

@@ -111,3 +111,20 @@ def test_ort_lib_jit_include_legacy_torch_ops_toggle():
     with_torch_op = set(onnx_ops.ort_lib_jit_sources(use_cuda=False, include_legacy_torch_ops=True))
     assert legacy.isdisjoint(plain)
     assert legacy <= with_torch_op
+
+
+def test_onnx_ort_cpu_sources_composition():
+    sources = set(onnx_ops.onnx_ort_cpu_sources())
+    assert sources == _union(
+        [
+            onnx_ops.ort_glue_sources,
+            onnx_ops.ort_bfp_mx_wrappers_cpu,
+            onnx_ops.shared_kernel_sources_cpu,
+            onnx_ops.pyinit_stub_source,
+        ]
+    )
+    # torch_ops.cc and .cu sources must stay out: torch_ops.cc would
+    # double-register the STABLE_TORCH_LIBRARY namespace against _C, and the
+    # CPU-EP build is -DNO_GPU.
+    assert set(onnx_ops.torch_ops_source()).isdisjoint(sources)
+    assert not any(src.endswith(".cu") for src in sources)
