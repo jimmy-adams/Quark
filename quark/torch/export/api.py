@@ -66,13 +66,14 @@ if is_transformers_available():
     from transformers.modeling_utils import _get_tied_weight_keys
 if is_accelerate_available():
     from accelerate import dispatch_model
-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.hooks import add_hook_to_module
     from accelerate.utils import infer_auto_device_map
 if is_diffusers_available() or TYPE_CHECKING:
     from diffusers import ModelMixin
 if is_safetensors_available():
     from safetensors.torch import save_file
 
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
 from quark.torch.utils.llm.device_mapping import create_auto_adjusted_device_map
 from quark.torch.utils.llm.model_preparation import create_model_skeleton, get_device_max_memory
 
@@ -1107,16 +1108,7 @@ def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: s
             # for multi_device, hook can offer info.
             if hasattr(float_module, "_hf_hook"):
                 hook = float_module._hf_hook
-                quark_hook = AlignDevicesHook(
-                    execution_device=hook.execution_device,
-                    offload=hook.offload,
-                    io_same_device=hook.io_same_device,
-                    weights_map=hook.weights_map,
-                    offload_buffers=hook.offload_buffers,
-                    place_submodules=hook.place_submodules,
-                    skip_keys=hook.skip_keys,
-                    tied_params_map=hook.tied_params_map,
-                )
+                quark_hook = clone_align_devices_hook(hook)
                 add_hook_to_module(qparams_linear, quark_hook)
             setattr_recursive(model, op_name, qparams_linear)
             float_module.to("meta")

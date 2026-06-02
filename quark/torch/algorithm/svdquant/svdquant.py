@@ -8,11 +8,17 @@ from typing import TYPE_CHECKING, Any
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from quark.common.utils.import_utils import is_accelerate_available
 from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
+
+if is_accelerate_available():
+    from accelerate.hooks import add_hook_to_module
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QLayerConfig
@@ -265,6 +271,20 @@ class ErrorCorrectedModule(nn.Module):
         if self.smooth_factor is not None:
             x = (x / self.smooth_factor).to(original_dtype)
         x = x.contiguous()
+
+        if original_dtype == torch.float16:
+            # float16 matmul outputs can overflow (max 65504) when fan-in is
+            # large and activations have grown across transformer blocks.
+            # Compute in float32 and cast back.
+            layer_out = F.linear(
+                x.float(),
+                self.layer.weight.float(),
+                self.layer.bias.float() if self.layer.bias is not None else None,
+            )
+            corr_out = F.linear(x.float(), self.correction.l1.weight.float())
+            corr_out = F.linear(corr_out, self.correction.l2.weight.float())
+            return (layer_out + corr_out).to(original_dtype)
+
         return self.layer(x) + self.correction(x)
 
 
@@ -425,6 +445,12 @@ def _replace_module(model: nn.Module, name: str, new_module: nn.Module) -> None:
     parent = model
     for part in parts[:-1]:
         parent = getattr(parent, part)
+
+    old_module = getattr(parent, parts[-1])
+    if hasattr(old_module, "_hf_hook"):
+        quark_hook = clone_align_devices_hook(old_module._hf_hook)
+        add_hook_to_module(new_module, quark_hook)
+
     setattr(parent, parts[-1], new_module)
 
 
@@ -647,6 +673,12 @@ class SVDQuantProcessor(BaseAlgoProcessor):
         smooth_factors = self.smoother.compute_smooth_factors(
             self.model, config.exclude_patterns, per_layer_alpha=per_layer_alpha
         )
+
+        pre_smooth_dtypes: dict[str, torch.dtype] = {}
+        for name, module in self.model.named_modules():
+            if hasattr(module, "weight") and name in smooth_factors:
+                pre_smooth_dtypes[name] = module.weight.dtype
+
         applied = apply_smoothing(self.model, smooth_factors, keep_float32=True)
         logger.info(f"SVDQuant: applied {len(applied)} smooth factors")
 
@@ -662,10 +694,21 @@ class SVDQuantProcessor(BaseAlgoProcessor):
                 continue
 
             W = module.weight.data
-            orig_dtype = W.dtype if W.is_floating_point() and W.dtype != torch.float32 else torch.bfloat16
+            orig_dtype = pre_smooth_dtypes.get(name, W.dtype)
+            if orig_dtype == torch.float32:
+                orig_dtype = torch.bfloat16
             out_features, in_features = W.shape
 
             L1, L2, R = _svd_decompose(W, rank=config.svd_rank)
+
+            sf = applied.get(name, None)
+            if sf is not None:
+                # Absorb 1/s into weights so no runtime division is needed.
+                # nn.Linear computes x @ W^T, so layer(x/s) = x @ diag(1/s) @ R^T
+                # = x @ (R @ diag(1/s))^T.  Same logic for L1.
+                inv_s = (1.0 / sf.float()).to(R.device)
+                R = R * inv_s.unsqueeze(0)
+                L1 = L1 * inv_s.unsqueeze(0)
 
             module.weight = nn.Parameter(R.to(orig_dtype))
 
@@ -674,8 +717,7 @@ class SVDQuantProcessor(BaseAlgoProcessor):
             correction.l2.weight.data = L2.to(orig_dtype)
             correction = correction.to(dtype=orig_dtype, device=W.device)
 
-            sf = applied.get(name, None)
-            replacements[name] = ErrorCorrectedModule(correction, module, sf)
+            replacements[name] = ErrorCorrectedModule(correction, module, smooth_factor=None)
 
         logger.info(f"SVDQuant: replacing {len(replacements)} modules")
         for name, new_module in replacements.items():

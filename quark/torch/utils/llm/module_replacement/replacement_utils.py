@@ -16,10 +16,11 @@ from quark.common.utils.import_utils import (
 
 if is_accelerate_available():
     from accelerate import init_empty_weights
-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.hooks import add_hook_to_module
     from accelerate.utils import PrefixedDataset
 
 from quark.common.utils.log import ScreenLogger
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import (  # type: ignore[attr-defined]
@@ -140,16 +141,7 @@ def replace_llama4_experts_with_sequential(
                 dataset.all_keys.append(full_name)
                 dataset.state_dict[full_name] = layer_value[i]
 
-                quark_hook = AlignDevicesHook(
-                    execution_device=hook.execution_device,
-                    offload=hook.offload,
-                    io_same_device=hook.io_same_device,
-                    weights_map=prefixed_weights_map,
-                    offload_buffers=hook.offload_buffers,
-                    place_submodules=hook.place_submodules,
-                    skip_keys=hook.skip_keys,
-                    tied_params_map=hook.tied_params_map,
-                )
+                quark_hook = clone_align_devices_hook(hook, weights_map=prefixed_weights_map)  # pragma: no cover
                 if hasattr(mlp_expert, layer_name):
                     layer = getattr(mlp_expert, layer_name)
                     add_hook_to_module(layer, quark_hook)
@@ -881,16 +873,9 @@ def _qwen3vlmoe_sync_weights_to_linear(module: nn.Module) -> bool:
                         dataset.all_keys.append(full_name)
                         dataset.state_dict[full_name] = layer_value[index]
 
-                        quark_hook = AlignDevicesHook(
-                            execution_device=hook.execution_device,
-                            offload=hook.offload,
-                            io_same_device=hook.io_same_device,
-                            weights_map=prefixed_weights_map,
-                            offload_buffers=hook.offload_buffers,
-                            place_submodules=hook.place_submodules,
-                            skip_keys=hook.skip_keys,
-                            tied_params_map=hook.tied_params_map,
-                        )
+                        quark_hook = clone_align_devices_hook(
+                            hook, weights_map=prefixed_weights_map
+                        )  # pragma: no cover
                         linear_module = getattr(expert_module, layer_name)
                         add_hook_to_module(linear_module, quark_hook)
                         pass

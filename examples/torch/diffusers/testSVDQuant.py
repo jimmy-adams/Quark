@@ -526,12 +526,20 @@ def test_quantization_mode(
             "time": 0,
         }
 
-    # Conv2d layers in UNet need weight-only quantization (no activation quant).
+    # Conv2d layers in UNet: strip activation quant when present, and exclude
+    # from weight quantization when group_size is incompatible with kernel dims
+    # (e.g. int4_wo_64 with ch_axis=-1 vs 3×3 kernels where dim[-1]=3).
     layer_type_overrides: dict[type[nn.Module], QLayerConfig] = {}
-    if quant_layer_config.input_tensors is not None and model_type == "sdxl":
-        conv_weight_only = QLayerConfig(weight=quant_layer_config.weight)
-        layer_type_overrides[nn.Conv2d] = conv_weight_only
-        print("  Conv2d override: weight-only (no activation quantization)")
+    if model_type == "sdxl":
+        weight_spec = quant_layer_config.weight
+        group_size = getattr(weight_spec, "group_size", None)
+        if group_size is not None and group_size > 3:
+            layer_type_overrides[nn.Conv2d] = QLayerConfig(weight=None)
+            print(f"  Conv2d override: excluded (group_size={group_size} incompatible with 3×3 kernels)")
+        elif quant_layer_config.input_tensors is not None:
+            conv_weight_only = QLayerConfig(weight=quant_layer_config.weight)
+            layer_type_overrides[nn.Conv2d] = conv_weight_only
+            print("  Conv2d override: weight-only (no activation quantization)")
 
     layer_name_overrides: dict[str, QLayerConfig] = {}
     w4a16_patterns = QUANT_W4A16_OVERRIDE_PATTERNS.get(model_type, [])

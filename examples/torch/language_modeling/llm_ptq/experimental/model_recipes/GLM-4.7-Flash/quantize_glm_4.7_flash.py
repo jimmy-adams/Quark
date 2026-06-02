@@ -21,6 +21,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.contrib.llm_eval import ppl_eval
 from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
 from quark.torch.quantization.config.config import AWQConfig
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
 from quark.torch.utils.llm import (
     get_calib_dataloader,
     get_model,
@@ -30,12 +31,11 @@ from quark.torch.utils.llm import (
 
 try:
     # Needed only when the model is loaded with accelerate offload (meta tensors).
-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module  # type: ignore
+    from accelerate.hooks import add_hook_to_module  # type: ignore
     from accelerate.utils import PrefixedDataset  # type: ignore
 
     _ACCELERATE_AVAILABLE = True
 except Exception:
-    AlignDevicesHook = None  # type: ignore[assignment]
     add_hook_to_module = None  # type: ignore[assignment]
     PrefixedDataset = None  # type: ignore[assignment]
     _ACCELERATE_AVAILABLE = False
@@ -272,16 +272,7 @@ def _glm4moelite_sync_weights_to_linear(module: Any) -> bool:
                     dataset.all_keys.append(full_name)
                     dataset.state_dict[full_name] = layer_value[idx]
 
-                    quark_hook = AlignDevicesHook(
-                        execution_device=hook.execution_device,
-                        offload=hook.offload,
-                        io_same_device=hook.io_same_device,
-                        weights_map=prefixed_weights_map,
-                        offload_buffers=hook.offload_buffers,
-                        place_submodules=hook.place_submodules,
-                        skip_keys=hook.skip_keys,
-                        tied_params_map=hook.tied_params_map,
-                    )
+                    quark_hook = clone_align_devices_hook(hook, weights_map=prefixed_weights_map)
                     linear_module = getattr(expert_module, layer_name)
                     add_hook_to_module(linear_module, quark_hook)
             else:

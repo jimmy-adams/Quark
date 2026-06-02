@@ -315,3 +315,130 @@ def test_apply_diffusion_data():
     dl = DataLoader([sample], batch_size=None)
     SVDQuantProcessor(model, _SVDQuantConfig(svd_rank=2), calib_data=dl).apply()
     assert isinstance(model.fc, ErrorCorrectedModule)
+
+
+# ---------------------------------------------------------------------------
+# E2E regression tests for the fp16 SVDQuant black-image bug
+# ---------------------------------------------------------------------------
+
+
+class _DeepTransformerBlock(nn.Module):
+    """Single transformer-like block: two linear layers with residual."""
+
+    def __init__(self, d: int):
+        super().__init__()
+        self.fc1 = nn.Linear(d, d, bias=False)
+        self.fc2 = nn.Linear(d, d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.fc2(torch.relu(self.fc1(x)))
+
+
+class _DeepModel(nn.Module):
+    """A deep sequential model that mimics SD3's 24-block transformer."""
+
+    def __init__(self, d: int = 256, n_blocks: int = 24):
+        super().__init__()
+        self.blocks = nn.ModuleList([_DeepTransformerBlock(d) for _ in range(n_blocks)])
+        self.head = nn.Linear(d, d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        for block in self.blocks:
+            x = block(x)
+        return self.head(x)
+
+
+def _make_deep_dataloader(
+    n_samples: int = 8,
+    d: int = 256,
+    batch_size: int = 4,
+    device: str | torch.device = "cpu",
+    dtype: torch.dtype = torch.float32,
+) -> DataLoader[torch.Tensor]:
+    data = torch.randn(n_samples, d, device=device, dtype=dtype)
+    return DataLoader(TensorDataset(data), batch_size=batch_size)
+
+
+@skip_if_no_gpu
+def test_smooth_factor_absorbed_after_apply():
+    """After SVDQuant with smooth_alpha > 0, smooth_factor must be None
+    (absorbed into weights), not a runtime buffer."""
+    model = TinyModel().to(torch_device).half()
+    data = torch.randn(4, 16, device=torch_device, dtype=torch.float16)
+    dl = DataLoader(TensorDataset(data), batch_size=2)
+    cfg = _SVDQuantConfig(smooth_alpha=0.5, search_alpha=False)
+    SVDQuantProcessor(model, cfg, calib_data=dl).apply()
+
+    for name, module in model.named_modules():
+        if isinstance(module, ErrorCorrectedModule):
+            assert module.smooth_factor is None, (
+                f"ErrorCorrectedModule '{name}' should have smooth_factor=None (absorbed into weights), but it is set."
+            )
+
+
+@skip_if_no_gpu
+def test_fp16_svdquant_no_nan_or_zero():
+    """Regression test: SVDQuant with smooth_alpha > 0 on a deep fp16 model
+    must not produce NaN or all-zero outputs (the black-image bug)."""
+    d = 256
+    model = _DeepModel(d=d, n_blocks=24).to(torch_device).half()
+
+    dl = _make_deep_dataloader(d=d, device=torch_device, dtype=torch.float16)
+    cfg = _SVDQuantConfig(smooth_alpha=0.5, search_alpha=False, svd_rank=4, min_layer_size=1)
+    SVDQuantProcessor(model, cfg, calib_data=dl).apply()
+
+    x = torch.randn(4, d, device=torch_device, dtype=torch.float16)
+    with torch.no_grad():
+        out = model(x)
+
+    assert not torch.isnan(out).any(), "SVDQuant output contains NaN"
+    assert not torch.isinf(out).any(), "SVDQuant output contains Inf"
+    assert out.abs().mean() > 1e-6, "SVDQuant output is all-zero (black-image bug)"
+
+
+@skip_if_no_gpu
+def test_fp16_ecm_forward_no_overflow():
+    """Directly test ErrorCorrectedModule with large fan-in and large
+    activations that would overflow in fp16 without the fp32 compute path."""
+    fan_in = 6144
+    fan_out = 1024
+    layer = nn.Linear(fan_in, fan_out, bias=False).to(torch_device).half()
+    correction = LowRankCorrectionModule(fan_in, fan_out, rank=4).to(torch_device).half()
+    ecm = ErrorCorrectedModule(correction, layer, smooth_factor=None)
+
+    x = torch.full((2, fan_in), 350.0, device=torch_device, dtype=torch.float16)
+    with torch.no_grad():
+        out = ecm(x)
+
+    assert not torch.isnan(out).any(), "ECM forward produced NaN with large fp16 activations"
+    assert not torch.isinf(out).any(), "ECM forward produced Inf with large fp16 activations"
+
+
+# ---------------------------------------------------------------------------
+# _hf_hook preservation in _replace_module (accelerate device_map support)
+# ---------------------------------------------------------------------------
+
+
+def test_replace_module_preserves_hf_hook():
+    """When the old module has an accelerate _hf_hook, _replace_module must
+    transfer it to the new module so device-placement survives the swap."""
+    pytest.importorskip("accelerate")
+    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+
+    class _Container(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fc = nn.Linear(4, 4, bias=False)
+
+    model = _Container()
+    original_hook = AlignDevicesHook(execution_device="cpu", offload=False, io_same_device=True)
+    add_hook_to_module(model.fc, original_hook)
+    assert hasattr(model.fc, "_hf_hook")
+
+    new_linear = nn.Linear(4, 4, bias=False)
+    _replace_module(model, "fc", new_linear)
+
+    assert model.fc is new_linear
+    assert hasattr(model.fc, "_hf_hook"), "_hf_hook was dropped during _replace_module"
+    assert model.fc._hf_hook.execution_device == original_hook.execution_device
+    assert model.fc._hf_hook.io_same_device == original_hook.io_same_device

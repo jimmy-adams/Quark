@@ -19,13 +19,16 @@ from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.config.type import QSchemeType
 
 if TYPE_CHECKING:
+    from accelerate.hooks import AlignDevicesHook
+
     from quark.torch.quantization.inverse_quantizer import InverseWeightQuantizer
 
 from .mixin import QuantMixin
 
 if is_accelerate_available():
-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.hooks import add_hook_to_module
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
 
 logger = ScreenLogger(__name__)
 
@@ -163,16 +166,7 @@ class QuantLinear(nn.Linear, QuantMixin):
             # So get the buffer to the right device in the first place.
             hook = float_module._hf_hook
             # Default of hook.offload_buffers is False, we can't actually offload scale and zero, which would cause their values to be lost, unless you write them in weight_map.
-            quark_hook = AlignDevicesHook(
-                execution_device=hook.execution_device,
-                offload=hook.offload,
-                io_same_device=hook.io_same_device,
-                weights_map=hook.weights_map,
-                offload_buffers=hook.offload_buffers,
-                place_submodules=hook.place_submodules,
-                skip_keys=hook.skip_keys,
-                tied_params_map=hook.tied_params_map,
-            )
+            quark_hook = clone_align_devices_hook(hook)
             if buffer_device == torch.device("meta"):
                 buffer_device = float_module._hf_hook.execution_device
 
@@ -259,16 +253,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         # Handle accelerate offloading
         if hasattr(prequant_module, "_hf_hook"):
             hook = prequant_module._hf_hook
-            quark_hook = AlignDevicesHook(
-                execution_device=hook.execution_device,
-                offload=hook.offload,
-                io_same_device=hook.io_same_device,
-                weights_map=hook.weights_map,
-                offload_buffers=hook.offload_buffers,
-                place_submodules=hook.place_submodules,
-                skip_keys=hook.skip_keys,
-                tied_params_map=hook.tied_params_map,
-            )
+            quark_hook = clone_align_devices_hook(hook)  # pragma: no cover
             if buffer_device == torch.device("meta"):
                 buffer_device = hook.execution_device
 
