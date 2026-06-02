@@ -11,6 +11,7 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
 #### New Features
 
 - Support for Python 3.11 up to 3.13
+- Bumped the minimum required `numpy` to `>= 2.0` across the ONNX and PyTorch flows.
 
 #### Deprecations and breaking changes
 
@@ -73,15 +74,60 @@ Supported out-of-box model architectures:
 
 ### AMD Quark for ONNX
 
+#### New Features
+
+- Added additional quantize/dequantize node pairs at the mixed‑precision tensors to simulate node-wise quantization under QDQ mode.
+- Added support for excluding specific nodes' outputs from quantization via setting a new extra option `NodesToExcludeOutputQuantization`.
+- Refined the block axis of BFP and MX to make sure it's always on the reduction dimension in matrix multiplication operations.
+
 #### Enhancements
 
+Enhancements for calibration:
+
+- Added Selective Calibration Propagation (SCP) via the `CalibPassthroughOpTypes` extra option. Distribution-preserving operators (e.g., `Reshape`, `Transpose`, `Gather`) are skipped during calibration, reducing calibration time and memory.
+- Added `CalibOptimizeDisk` option for `LayerwisePercentile` calibration. When `True` (default), activation tensors are processed on-the-fly and never written to disk or held in memory, eliminating disk usage at the cost of slightly increased runtime.
+- Reduced the peak memory of `MinMax` and `NonOverflow` calibration methods by disabling CPU memory arena (only available for the CPU Executive Provider).
+- Reduced the peak memory of `Percentile`, `Entropy` and `Distribution` calibration methods by removing references of outputs in session run.
+- Reduced the peak memory of `LayerwisePercentile` calibration method by processing activation tensors in chunks rather than accumulating them in full.
+- Reduced the disk usage of `MinMSE` calibration method (`All` mode) by replacing raw data accumulation with a fixed-size per-tensor histogram built online as each inference batch arrives.
+
+Enhancements for fast fine-tuning:
+
+- Skipped layers with dynamic weights from fine-tuning because there is no object for tuning.
+- Added support for inferring kernel size from weights if no attribute `kernel_shape` exists in the `Conv` nodes for fine-tuning.
+
+Other important enhancements:
+
+- Added support for ONNX Runtime 1.23.2, 1.24.2, and 1.25.1.
+- Added support for converting float16 subgraphs to float32 with Cast nodes at the subgraph boundaries to make sure the converted model is runnable.
+- Enabled the `ForceQuantizeNoInputCheck` option by default in built-in configurations to ensure op types like `Resize`, `Transpose` can be quantized even though their inputs are not quantized.
+- Extended `SaveAndRestore` to cover FastFinetune checkpointing. Calibration ranges, the intermediate quantized model, and selected layer indices are persisted to a `.json` file and automatically reloaded on resume, avoiding redundant calibration passes.
 - Added `FillAllValueInfo` option to post-processing. When set to `True`, missing `graph.value_info` entries are populated for all intermediate tensors (activations, weights, biases) using one ORT inference pass, which is required by many downstream compilers to infer tensor shapes. The default is `False`.
-- Added support for ONNX Runtime 1.23.2, 1.24.2, and 1.25.1
+- Improved the parameter summary printed by `ModelQuantizer` on the `QConfig` path: it now shows the effective options actually used for quantization (grouped by category) and flags any user-set options that do not apply to the selected quantizer, making it easier to spot incorrect settings.
+- Extended Cross-Layer Equalization (CLE) to support 5D `Conv` (`Conv3d`) weights.
+
+#### Bug fixes
+
+- Fixed a `TensorQuantOverrides` validation error that could prevent quantization (for example on the YOLO12 head) when pre-processing folded or fused away tensors referenced by the overrides.
+- Fixed several Cross-Layer Equalization (CLE) edge cases on graphs with missing weight initializers or non-standard `Clip`/`Relu` patterns.
+
+#### Agent Skills
+
+Introduced a Claude Code skill suite for the ONNX-to-ONNX flow, auto-discovered from `.claude/skills/` and routed by file type (`.onnx` inputs → ONNX skills, never silently mixed with the Torch flow):
+
+- `quark-onnx-install` — installs and verifies the correct `onnxruntime` / `onnxruntime-gpu` / ROCm build and matching `onnx` package for the user's accelerator before any quantization step.
+- `quark-onnx-model-intake` — inspects a `.onnx` model (opset / IR version, I/O shapes and dtypes, op-type histogram, quantizable-op count, >2 GB external-data check) and assesses compatibility with CPU / CUDA / ROCm / AMD NPU CNN / AMD NPU Transformer targets.
+- `quark-onnx-cnn-ptq` — end-to-end ONNX PTQ workflow for `.onnx` inputs (with optional sibling `.onnx_data`): intake, quantization planning, calibration-script generation, manifest, and confirmed execution for schemes such as XINT8, A8W8, BFP16, MXFP*, and weights-only INT4 for ONNX LLMs.
+- `quark-onnx-autosearch-pro` — drives `quark.onnx.AutoSearchPro` (Optuna-based hyperparameter search) to find the best activation / weight spec, calibration method, CLE, AdaRound / AdaQuant, and FastFinetune params, including built-in `ADVANCED_SEARCH`, `XINT8_SEARCH`, `A8W8_SEARCH`, and `A16W8_SEARCH` presets.
+- `quark-onnx-debug` — diagnoses failed installation, calibration, quantization, custom-op compilation, or export attempts, including ORT execution-provider mismatches, silent CPU fallback, calibration OOM, `BFPQuantizeDequantize` / `MXQuantizeDequantize` / `Extended*` custom-op load failures, >2 GB external-data issues, and AdaRound / GPTQ ONNX / QuaRot divergence.
+- `quark-onnx-result-validator` — post-quantization inspection of `model.onnx` (and `model.onnx_data`) via four lightweight checks: auxiliary file copy alignment, expected non-quantized initializer MD5 byte-identity (inline `raw_data` and external-data byte ranges), model metadata equality after stripping quantization-only opset entries and Quark domains, and fuzzy node-pattern / op-type / dtype summaries with QDQ and `com.amd.quark` custom-op presence checks.
 
 #### Deprecations and breaking changes
 
 - Support for Python 3.10 is deprecated and was removed.
-- Support for ONNX Runtime 1.20.1, 1.21.1 and 1.22.2 are deprecated and no longer tested
+- Support for ONNX Runtime 1.20.1, 1.21.1 and 1.22.2 are deprecated and no longer tested.
+- The `Percentile` mode of `MinMSE` calibration method is deprecated.
+- The `LogSeverityLevel` extra option is removed. Use the `QUARK_LOG_LEVEL` environment variable instead.
 
 ## Release 0.11.1
 
