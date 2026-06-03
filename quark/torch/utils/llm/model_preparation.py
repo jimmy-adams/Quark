@@ -225,7 +225,7 @@ def get_tokenizer(
 
 # TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
 def _legacy_prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
-    if model.config.model_type in ["qwen3_5", "glm4_moe_lite"]:
+    if model.config.model_type in ["qwen3_5"]:
         raise ValueError(
             f"The model architecture model.config.model_type={model.config.model_type} is not yet supported in Quark."
         )
@@ -282,7 +282,7 @@ def _prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
         return
     model_type = config.model_type
 
-    if model_type in ["qwen3_5", "glm4_moe_lite"]:
+    if model_type in ["qwen3_5"]:
         raise ValueError(
             f"The quantization of MoE layer for model architecture {model_type} is not yet supported in Quark."
         )

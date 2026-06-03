@@ -843,6 +843,7 @@ def test_builtin_templates_exist():
         "gemma3",
         "gemma3_text",
         "glm4_moe",
+        "glm4_moe_lite",
         "glm_moe_dsa",
         "gptj",
         "gpt_oss",
@@ -880,7 +881,7 @@ def test_builtin_templates_exist():
 
 def test_builtin_templates_create_valid_configs():
     """Test that built-in templates can create valid configurations"""
-    test_models = ["llama", "opt", "qwen", "mllama", "gemma2"]
+    test_models = ["llama", "opt", "qwen", "mllama", "gemma2", "glm4_moe_lite"]
 
     for model_type in test_models:
         template = LLMTemplate.get(model_type)
