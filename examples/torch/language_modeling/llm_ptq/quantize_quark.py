@@ -45,9 +45,6 @@ from quark.torch.utils.llm import (
 
 logger = ScreenLogger(__name__)
 
-# set env variable for profiling
-os.environ["QUARK_PROFILING"] = "1"
-
 # set CUDA_VISIBLE_DEVICES for profiling
 if "CUDA_VISIBLE_DEVICES" not in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
