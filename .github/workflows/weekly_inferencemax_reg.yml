@@ -559,7 +559,11 @@ jobs:
               eval_ppl: true
               eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_reinstall_from_source: "false"
-              eval_lm_eval_install: "false"
+              # The nightly_main vLLM image does not ship lm-eval, so install it
+              # here (unlike GLM-5 whose image already has it). Pin to the same
+              # 0.4.11 used by the other GLM/Kimi entries.
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
               # GLM-5.1 needs the newer nightly_main snapshot (deepseek_v2
               # sparse-attention indexer + AITER MoE landed in vLLM 0.21.x).
               # The shared rocm/pytorch-private:vllm_glm5_0225 image used by
@@ -581,7 +585,13 @@ jobs:
               # JIT artifacts load correctly without a rebuild.
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
               eval_trust_remote_code: true
-              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
+              # --moe-backend emulation: route MoE expert compute through the
+              # ROCm-fork emulation backend (dequant-emulated MXFP4 MoE instead
+              # of a fused kernel) so the mxfp4 quant accuracy is evaluated on
+              # the live GPU. moe_backend is a vLLM EngineArgs field exposed as
+              # the --moe-backend CLI flag; "emulation" is an AMD/ROCm-fork
+              # backend value (not in upstream vLLM's option set).
+              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096 --moe-backend emulation"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Qwen3.5-35B-A3B-FP8
               model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
