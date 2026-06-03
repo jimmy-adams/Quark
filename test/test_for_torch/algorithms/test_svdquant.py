@@ -193,13 +193,6 @@ def test_should_quantize():
     assert proc._should_quantize("bad", layer_1d) is False
 
 
-def test_is_wrapped_diffusion_data():
-    assert SVDQuantProcessor._is_wrapped_diffusion_data(((torch.randn(2, 3), {"k": "v"}),)) is True
-    assert SVDQuantProcessor._is_wrapped_diffusion_data({"a": 1}) is False
-    assert SVDQuantProcessor._is_wrapped_diffusion_data(torch.randn(2)) is False
-    assert SVDQuantProcessor._is_wrapped_diffusion_data((1, 2)) is False
-
-
 # ---------------------------------------------------------------------------
 # GPU-required integration tests
 # ---------------------------------------------------------------------------

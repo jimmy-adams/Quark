@@ -42,8 +42,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 from PIL import Image
-from torch.utils.data import DataLoader, Dataset
-from tqdm import tqdm
+from torch.utils.data import DataLoader
+from tqdm import tqdm  # noqa: F401  # Kept for legacy progress bars in caller scripts.
 
 # Add Quark root to path (go up 3 levels from examples/torch/diffusers/)
 QUARK_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -62,6 +62,7 @@ from quark.torch.quantization.config.config import (  # noqa: E402
     QLayerConfig,
     SVDQuantConfig,
 )
+from quark.torch.utils.diffusers import get_calib_dataloader  # noqa: E402
 
 DEFAULT_NEGATIVE_PROMPT = "normal quality, low quality, worst quality, low res, blurry, nsfw, nude."
 
@@ -174,108 +175,6 @@ def load_coco2014_prompts(
     return prompts
 
 
-class UnetInputCapture:
-    """
-    Captures inputs to a module during forward passes for calibration.
-
-    This class registers a forward pre-hook on a module to intercept and store
-    its input arguments and keyword arguments. Tensors are automatically moved
-    to CPU for storage. The captured data can later be used for calibration
-    during quantization.
-
-    Attributes:
-        captured (list[dict]): List of captured input dictionaries, each containing
-            'args' and 'kwargs' keys with the respective input data.
-    """
-
-    def __init__(self):
-        self.captured: list[dict] = []
-        self._hook = None
-
-    def register(self, module: nn.Module):
-        self._hook = module.register_forward_pre_hook(self._capture, with_kwargs=True)
-
-    def remove(self):
-        if self._hook is not None:
-            self._hook.remove()
-            self._hook = None
-
-    def _capture(self, module, args, kwargs):
-        entry = {"args": tuple(a.detach().cpu() if torch.is_tensor(a) else a for a in args)}
-        kw = {}
-        for k, v in kwargs.items():
-            if torch.is_tensor(v):
-                kw[k] = v.detach().cpu()
-            elif isinstance(v, dict):
-                kw[k] = {k2: v2.detach().cpu() if torch.is_tensor(v2) else v2 for k2, v2 in v.items()}
-            else:
-                kw[k] = v
-        entry["kwargs"] = kw
-        self.captured.append(entry)
-        return None
-
-
-class CapturedDataset(Dataset):
-    """
-    A PyTorch Dataset that wraps captured calibration data for quantization.
-
-    This dataset stores model input data (args and kwargs) captured during calibration
-    and handles moving tensors to the appropriate device when accessed.
-
-    Args:
-        captured: List of dictionaries containing captured args and kwargs from model calls.
-        device: The target device to move tensors to when data is accessed.
-    """
-
-    def __init__(self, captured: list[dict], device: torch.device):
-        self.captured = captured
-        self.device = device
-
-    def __len__(self):
-        return len(self.captured)
-
-    def __getitem__(self, idx):
-        entry = self.captured[idx]
-        args = tuple(a.to(self.device) if torch.is_tensor(a) else a for a in entry["args"])
-        kwargs = {}
-        for k, v in entry["kwargs"].items():
-            if torch.is_tensor(v):
-                kwargs[k] = v.to(self.device)
-            elif isinstance(v, dict):
-                kwargs[k] = {k2: v2.to(self.device) if torch.is_tensor(v2) else v2 for k2, v2 in v.items()}
-            else:
-                kwargs[k] = v
-        return ((args, kwargs),)
-
-
-class WrappingModel(nn.Module):
-    """
-    Wrapper module that adapts a model to work with captured calibration data.
-
-    This class wraps an nn.Module and provides a forward method that unpacks
-    calibration data tuples (args, kwargs) before passing them to the inner model.
-    It also delegates attribute access to the wrapped model for seamless integration.
-
-    Args:
-        model (nn.Module): The model to be wrapped.
-    """
-
-    def __init__(self, model: nn.Module):
-        super().__init__()
-        self.inner_model = model
-
-    def forward(self, data):
-        args, kwargs = data[0]
-        return self.inner_model(*args, **kwargs)
-
-    def __getattr__(self, name):
-        if name in self.__dict__:
-            return self.__dict__[name]
-        if name in self._modules:
-            return self._modules[name]
-        return getattr(self.inner_model, name)
-
-
 def load_pipeline(model_id: str, device: str = "cuda"):
     from diffusers import DiffusionPipeline, FluxPipeline, StableDiffusion3Pipeline
 
@@ -379,60 +278,56 @@ def collect_calibration_data(
     n_steps: int = 20,
     device: str = "cuda",
     max_captures: int = 200,
-) -> CapturedDataset:
+) -> DataLoader:
+    """Collect calibration data via Quark's diffusers utility.
+
+    Returns a DataLoader yielding ``dict[str, Any]`` batches keyed by the
+    target submodule's forward parameter names, matching the contract
+    consumed by ``ModelQuantizer.quantize_model`` via ``model(**data)``.
+    """
     target = get_quantize_target(pipe, model_type, module_name)
 
-    capturer = UnetInputCapture()
-    capturer.register(target)
+    pipe_kwargs: dict[str, object] = {"negative_prompt": [DEFAULT_NEGATIVE_PROMPT], "guidance_scale": 8.0}
+    if model_type == "flux":
+        # Flux pipelines do not accept negative_prompt/guidance_scale the same way.
+        pipe_kwargs = dict(FLUX_GENERATION_ARGS)
 
     print(f"Calibration running for {len(prompts)} prompts")
-    for prompt in tqdm(prompts, desc="Collecting calibration data"):
-        try:
-            generate_image(pipe, prompt, model_type, n_steps=n_steps, seed=42, device=device)
-        except Exception as e:
-            print(f"Error generating image for prompt {prompt}: {e}")
-            continue
+    dataloader = get_calib_dataloader(
+        pipe,
+        target,
+        prompts=prompts,
+        n_steps=n_steps,
+        seed=42,
+        device=device,
+        **pipe_kwargs,
+    )
 
-    capturer.remove()
+    # Cap the captured samples so very long calibration sets don't blow up memory.
+    if max_captures is not None and len(dataloader.dataset.captured) > max_captures:
+        dataloader.dataset.captured = dataloader.dataset.captured[:max_captures]
+        print(f"Capped to {max_captures} samples")
+    print(f"Captured {len(dataloader.dataset.captured)} samples")
 
-    captured = capturer.captured[:max_captures]
-    print(f"Captured {len(captured)} samples")
-
-    return CapturedDataset(captured, torch.device(device))
-
-
-def custom_collate_fn(batch):
-    """Pass-through collate for batch_size=1."""
-    if len(batch) == 1:
-        return batch[0]
-    else:
-        raise ValueError(f"Batch size must be 1, got {len(batch)}")
+    return dataloader
 
 
 def quantize_model_with_svdquant(
     pipe,
     module_name: str,
     model_type: str,
-    calib_dataset: CapturedDataset,
+    dataloader: DataLoader,
     quant_config: QConfig,
     svd_config: SVDQuantConfig,
     device: str = "cuda",
 ) -> nn.Module:
-    """Apply SVDQuant and then regular quantization."""
+    """Apply SVDQuant and then regular quantization, in place on the pipeline."""
 
     target = get_quantize_target(pipe, model_type, module_name)
-    wrapped_model = WrappingModel(target)
-
-    dataloader = DataLoader(
-        calib_dataset,
-        batch_size=1,
-        shuffle=False,
-        collate_fn=custom_collate_fn,
-    )
 
     print(f"Applying SVDQuant to {module_name}...")
     processor = SVDQuantProcessor(
-        model=wrapped_model,
+        model=target,
         quant_algo_config=svd_config,
         calib_data=dataloader,
     )
@@ -440,9 +335,9 @@ def quantize_model_with_svdquant(
 
     print(f"Quantizing {module_name}...")
     quantizer = ModelQuantizer(quant_config)
-    quantized_model = quantizer.quantize_model(wrapped_model, dataloader)
+    quantized_model = quantizer.quantize_model(target, dataloader)
 
-    return quantized_model.inner_model
+    return quantized_model
 
 
 DEFAULT_TEST_PROMPT = "A serene mountain lake at sunset with snow-capped peaks reflecting in the water"
@@ -567,7 +462,7 @@ def test_quantization_mode(
             pipe=test_pipe,
             module_name=module_name,
             model_type=model_type,
-            calib_dataset=calib_dataset,
+            dataloader=calib_dataset,
             quant_config=quant_config,
             svd_config=svd_config,
             device=device,

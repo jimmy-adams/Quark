@@ -491,17 +491,6 @@ class SVDQuantProcessor(BaseAlgoProcessor):
             return False
         return True
 
-    @staticmethod
-    def _is_wrapped_diffusion_data(data: Any) -> bool:
-        """Detect the ``((args, kwargs),)`` diffusion calibration format."""
-        return (
-            isinstance(data, tuple | list)
-            and len(data) == 1
-            and isinstance(data[0], tuple | list)
-            and len(data[0]) == 2
-            and isinstance(data[0][1], dict)
-        )
-
     def _calibrate(self) -> None:
         """Collect activation statistics and optionally Hessian matrices for calibration.
 
@@ -544,8 +533,6 @@ class SVDQuantProcessor(BaseAlgoProcessor):
             for data in self.data_loader:
                 if isinstance(data, dict):
                     self.model(**data)
-                elif self._is_wrapped_diffusion_data(data):
-                    self.model(data)
                 elif isinstance(data, tuple | list):
                     self.model(*data)
                 else:
