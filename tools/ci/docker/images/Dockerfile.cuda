@@ -29,6 +29,7 @@ RUN chmod +x /etc/profile.d/welcome.sh && \
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
 COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
+COPY ../../utils.sh /tmp/utils.sh
 RUN CUDA_PACKAGE_VERSION=$(echo ${CUDA_VERSION} | cut -d. -f1)-$(echo ${CUDA_VERSION} | cut -d. -f2) && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
