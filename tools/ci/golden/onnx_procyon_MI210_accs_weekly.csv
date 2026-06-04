@@ -1,0 +1,10 @@
+,blip_image_encoder,blip_text_decoder,convnext,detr_resnet50,esrgan,sam2_image_encoder,sam2_image_decoder
+memory_gb,5.46,10.27,7.47,6.46,192.3,62.69,8.78
+peak_disk_gb,2.34,1.8,0.27,1.75,877.38,0.45,18
+top1,,,76.86035,,,,
+map,,,,0.23882,,,
+psnr,,,,,76.44531,,
+ssim,,,,,0.81204,,
+iou,,,,,,0.80481,0.80481
+bleu4,0.31136,0.31136,,,,,
+cider,0.98564,0.98564,,,,,

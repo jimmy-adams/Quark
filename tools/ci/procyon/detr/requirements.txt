@@ -1,0 +1,9 @@
+dotsi
+fiftyone
+numpy
+onnx
+onnxruntime~=1.23.2
+onnxsim
+opencv-python
+torch
+tqdm

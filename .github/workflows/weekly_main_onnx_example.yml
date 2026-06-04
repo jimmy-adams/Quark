@@ -68,6 +68,26 @@ jobs:
               notebook_path: "accuracy_improvement/gptq"
             - notebook_name: onnx_smooth_quant_tutorial
               notebook_path: "accuracy_improvement/smooth_quant"
+            - notebook_name: onnx_ryzen_ai_procyon_detr
+              notebook_path: "tools/ci/procyon/detr"
+              script_kind: procyon
+              procyon_model: detr
+            - notebook_name: onnx_ryzen_ai_procyon_convnext
+              notebook_path: "tools/ci/procyon/convnext"
+              script_kind: procyon
+              procyon_model: convnext
+            - notebook_name: onnx_ryzen_ai_procyon_esrgan
+              notebook_path: "tools/ci/procyon/esrgan"
+              script_kind: procyon
+              procyon_model: esrgan
+            - notebook_name: onnx_ryzen_ai_procyon_sam2
+              notebook_path: "tools/ci/procyon/sam2"
+              script_kind: procyon
+              procyon_model: sam2
+            - notebook_name: onnx_ryzen_ai_procyon_blip
+              notebook_path: "tools/ci/procyon/blip"
+              script_kind: procyon
+              procyon_model: blip
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           {
@@ -113,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
-    timeout-minutes: 2880
+    timeout-minutes: 5760
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4
@@ -167,6 +187,7 @@ jobs:
       with:
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
     - name: Run Vision Regression Test
+      if: matrix.script_kind != 'procyon'
       uses: ./.github/actions/docker_run_with_gpu
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
@@ -186,6 +207,30 @@ jobs:
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
+          GITHUB_ACTIONS=True
+          QUARK_CI_VERBOSE=0
+          ${{ steps.jit-fallback.outputs.env-assignment }}
+          ${{ steps.gpu-arch.outputs.env-assignment }}
+    - name: Run Procyon Regression Test
+      if: matrix.script_kind == 'procyon'
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash ${{github.workspace}}/tools/ci/run_procyon_regression_test.sh '${{ matrix.notebook_name }}' '${{ matrix.notebook_path }}' '${{ matrix.procyon_model }}' '${{github.workspace}}' '${{ env.PYTHON_VERSION }}' '${{ env.ONNXRUNTIME_VERSION }}' '${{ env.PYTORCH_VERSION }}' '${{ env.ACCELERATOR_VERSION }}' '${{ env.TRANSFORMERS_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+          ${{ github.workspace }}:${{ github.workspace }}
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          FREQUENCY=${{ env.FREQUENCY }}
           GITHUB_ACTIONS=True
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
@@ -319,6 +364,7 @@ jobs:
         html_body: file://${{ github.workspace }}/index.html
         attachments: |
           ${{ github.workspace }}/logs_regression_test/onnx_weekly.json
+          ${{ github.workspace }}/logs_regression_test/onnx_procyon_weekly.json
         secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
 
     - name: Deploy testreports

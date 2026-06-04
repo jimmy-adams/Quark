@@ -1,0 +1,6 @@
+numpy
+onnx
+onnxruntime~=1.23.2
+opencv-python
+scipy
+tqdm

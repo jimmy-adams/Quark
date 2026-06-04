@@ -25,6 +25,55 @@ weekly_config_list = [
 llm_config_list = ["gptq", "smooth_quant"]
 llm_model_list = ["opt-125m"]
 
+# Procyon weekly regression — vendored under tools/ci/procyon/.
+# A "model" is a CI matrix entry; a "stage" is one quantize_*.py invocation.
+# blip and sam2 each have an encoder + decoder stage but a single end-to-end
+# accuracy metric that is duplicated across both columns of the golden CSV.
+procyon_model_list = ["detr", "convnext", "esrgan", "sam2", "blip"]
+
+procyon_model_to_stages = {
+    "detr": ["detr_resnet50"],
+    "convnext": ["convnext"],
+    "esrgan": ["esrgan"],
+    "sam2": ["sam2_image_encoder", "sam2_image_decoder"],
+    "blip": ["blip_image_encoder", "blip_text_decoder"],
+}
+
+procyon_model_to_accuracy_metrics = {
+    "detr": ["map"],
+    "convnext": ["top1"],
+    "esrgan": ["psnr", "ssim"],
+    "sam2": ["iou"],
+    "blip": ["bleu4", "cider"],
+}
+
+# Per-metric relative tolerance (fraction of golden value).  Resource caps
+# wobble more than accuracy so they get a wider band.
+PROCYON_TOLERANCES = {
+    "memory_gb": 0.10,
+    "peak_disk_gb": 0.10,
+    "top1": 0.005,
+    "map": 0.005,
+    "psnr": 0.005,
+    "ssim": 0.005,
+    "iou": 0.005,
+    "bleu4": 0.005,
+    "cider": 0.005,
+}
+
+# Regexes for the accuracy lines that run_*.py prints, plus the
+# PROCYON_METRIC marker the procyon CI driver emits per quantization stage.
+PROCYON_RESOURCE_RE = re.compile(r"PROCYON_METRIC\s+(\S+)\s+(memory_gb|peak_disk_gb)\s+([\d.]+)")
+PROCYON_ACCURACY_RES = {
+    "map": re.compile(r"Mean Average Precision \(mAP\):\s+([\d.]+)"),
+    "iou": re.compile(r"Mean IoU:\s+([\d.]+)"),
+    "psnr": re.compile(r"Average PSNR:\s+([\d.]+)"),
+    "ssim": re.compile(r"Average SSIM:\s+([\d.]+)"),
+    "top1": re.compile(r"Top-1 Accuracy:\s+([\d.]+)"),
+    "bleu4": re.compile(r"Bleu_4:\s+([\d.]+)"),
+    "cider": re.compile(r"CIDEr:\s+([\d.]+)"),
+}
+
 timm_model_list = [
     "resnet101d.gluon_in1k",
     "vgg19.tv_in1k",
@@ -227,17 +276,32 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
         llm_total_case = len(llm_options["llm_model_list"]) * len(llm_options["llm_config_list"])
 
     cnn_total_case = len(cnn_options["cnn_config_list"])
+    procyon_present = "procyon_err_count" in cnn_options
+    procyon_total_case = len(procyon_model_list) if procyon_present else 0
+    procyon_err_count = cnn_options.get("procyon_err_count", 0)
+    procyon_diff_count = cnn_options.get("procyon_diff_count", 0)
 
     if weekly:
+        paths = ["tutorials/onnx", "tutorials/onnx"]
+        case_types = ["LLM Models", "CNN Models"]
+        totals = [llm_total_case, cnn_total_case]
+        passed = [
+            llm_total_case - llm_options["llm_err_count"],
+            cnn_total_case - cnn_options["cnn_err_count"],
+        ]
+        failed = [llm_options["llm_err_count"], cnn_options["cnn_err_count"]]
+        if procyon_present:
+            paths.append("tools/ci/procyon")
+            case_types.append("Procyon Models")
+            totals.append(procyon_total_case)
+            passed.append(procyon_total_case - procyon_err_count)
+            failed.append(procyon_err_count)
         case_num_data = {
-            "Example Path": ["tutorials/onnx", "tutorials/onnx"],
-            "Case Type": ["LLM Models", "CNN Models"],
-            "Total Case": [llm_total_case, cnn_total_case],
-            "Passed Case": [
-                llm_total_case - llm_options["llm_err_count"],
-                cnn_total_case - cnn_options["cnn_err_count"],
-            ],
-            "Failed Case": [llm_options["llm_err_count"], cnn_options["cnn_err_count"]],
+            "Example Path": paths,
+            "Case Type": case_types,
+            "Total Case": totals,
+            "Passed Case": passed,
+            "Failed Case": failed,
         }
     else:
         case_num_data = {
@@ -251,21 +315,231 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ""
     markdown_str += case_num_df.to_markdown(index=False) + "\n\n"
-    if cnn_options["cnn_err_count"] != 0:
+    any_err = (
+        cnn_options["cnn_err_count"] != 0 or (weekly and llm_options["llm_err_count"] != 0) or procyon_err_count != 0
+    )
+    if any_err:
         markdown_str += "The failed cases are:\n"
         if weekly and llm_options["llm_err_count"] != 0:
-            markdown_str += llm_err_df.to_markdown(index=False) + "\n"
+            markdown_str += llm_options["llm_err_df"].to_markdown(index=False) + "\n"
         if cnn_options["cnn_err_count"] != 0:
             markdown_str += cnn_options["cnn_err_df"].to_markdown(index=False) + "\n"
-    if cnn_options["cnn_diff_count"] != 0:
+        if procyon_err_count != 0:
+            markdown_str += cnn_options["procyon_err_df"].to_markdown(index=False) + "\n"
+    any_diff = (
+        cnn_options["cnn_diff_count"] != 0 or (weekly and llm_options["llm_diff_count"] != 0) or procyon_diff_count != 0
+    )
+    if any_diff:
         markdown_str += "These quant cases have different results compared with golden:\n"
         if weekly and llm_options["llm_diff_count"] != 0:
-            markdown_str += llm_diff_df.to_markdown(index=False) + "\n"
+            markdown_str += llm_options["llm_diff_df"].to_markdown(index=False) + "\n"
         if cnn_options["cnn_diff_count"] != 0:
             markdown_str += cnn_options["cnn_diff_df"].to_markdown(index=False) + "\n"
+        if procyon_diff_count != 0:
+            markdown_str += cnn_options["procyon_diff_df"].to_markdown(index=False) + "\n"
     with open(overview_csv, "w", encoding="utf-8") as file:
         file.write(markdown_str)
     print(f"Success to get_overview_result, overview result file is: {overview_csv}")
+
+
+def parse_procyon_log(log_path):
+    """Parse a procyon log and return (resources, accuracies).
+
+    resources: {stage: {"memory_gb": float, "peak_disk_gb": float}}
+    accuracies: {metric: float}  (last occurrence wins, since run_*.py
+                                  prints once per run)
+    """
+    resources = {}
+    accuracies = {}
+    with open(log_path) as f:
+        for line in f:
+            m = PROCYON_RESOURCE_RE.search(line)
+            if m:
+                stage, metric, raw = m.group(1), m.group(2), m.group(3)
+                resources.setdefault(stage, {})[metric] = float(raw)
+                continue
+            for metric, regex in PROCYON_ACCURACY_RES.items():
+                m2 = regex.search(line)
+                if m2:
+                    accuracies[metric] = float(m2.group(1))
+    return resources, accuracies
+
+
+def _within_tolerance(metric, golden, current):
+    if golden in (None, ""):
+        return True  # no golden -> no comparison
+    try:
+        g = float(golden)
+        c = float(current)
+    except (TypeError, ValueError):
+        return False
+    if g == 0:
+        return abs(c) < 1e-9
+    tol = PROCYON_TOLERANCES.get(metric, 0.01)
+    return abs(c - g) / abs(g) <= tol
+
+
+def compare_procyon_results(log_dir, output_csv, model_list, golden_file, json_output_path):
+    """Compare per-stage procyon metrics against golden, emit dashboard JSON.
+
+    Returns (err_count, diff_count, err_df, diff_df).
+    """
+    err_df = pd.DataFrame(columns=["target", "config", "golden", "current", "diff"])
+    diff_df = pd.DataFrame(columns=["target", "config", "golden", "current", "diff"])
+    err_count = 0
+    diff_count = 0
+
+    if os.path.isfile(golden_file):
+        golden_df = pd.read_csv(golden_file, index_col=0)
+    else:
+        print(f"WARNING: procyon golden file not found: {golden_file}")
+        golden_df = pd.DataFrame()
+
+    # CSV columns are stages, rows are metrics. Build a current-values frame
+    # of the same shape so the markdown dump aligns with the golden file.
+    all_stages = [s for m in model_list for s in procyon_model_to_stages[m]]
+    metric_rows = ["memory_gb", "peak_disk_gb", "top1", "map", "psnr", "ssim", "iou", "bleu4", "cider"]
+    current_df = pd.DataFrame(index=metric_rows, columns=all_stages)
+
+    dashboard_data = []
+
+    for model in model_list:
+        log_files = glob.glob(f"{log_dir}/*procyon_{model}*.log")
+        if len(log_files) != 1:
+            print(f"Did not find a unique procyon log for {model}: {log_files}")
+            err_count += 1
+            for stage in procyon_model_to_stages[model]:
+                err_df.loc[len(err_df)] = {
+                    "target": "log",
+                    "config": stage,
+                    "golden": "-",
+                    "current": "MISSING",
+                    "diff": "ERROR",
+                }
+            continue
+
+        log_path = log_files[0]
+        resources, accuracies = parse_procyon_log(log_path)
+        acc_metrics = procyon_model_to_accuracy_metrics[model]
+
+        for stage in procyon_model_to_stages[model]:
+            stage_resources = resources.get(stage, {})
+            metrics_for_dashboard = []
+
+            # Resource caps (per stage, parsed from PROCYON_METRIC markers).
+            for rmetric in ("memory_gb", "peak_disk_gb"):
+                current = stage_resources.get(rmetric)
+                metrics_for_dashboard.append(
+                    {
+                        "name": rmetric,
+                        "value": current,
+                        "metadata": "" if current is not None else "FAILED - no marker",
+                    }
+                )
+                if current is None:
+                    err_count += 1
+                    err_df.loc[len(err_df)] = {
+                        "target": rmetric,
+                        "config": stage,
+                        "golden": _golden_or_dash(golden_df, rmetric, stage),
+                        "current": "ERROR",
+                        "diff": "ERROR",
+                    }
+                    continue
+                current_df.at[rmetric, stage] = f"{current:.5f}"
+                if golden_df.empty:
+                    continue
+                golden = _golden_or_dash(golden_df, rmetric, stage)
+                if golden == "-" or pd.isna(golden_df.at[rmetric, stage]):
+                    continue
+                if not _within_tolerance(rmetric, golden, current):
+                    diff_count += 1
+                    diff_df.loc[len(diff_df)] = {
+                        "target": rmetric,
+                        "config": stage,
+                        "golden": f"{float(golden):.5f}",
+                        "current": f"{current:.5f}",
+                        "diff": f"{(current - float(golden)) / float(golden) * 100:+.2f}%",
+                    }
+
+            # Accuracy metrics (per pipeline; duplicated across encoder/
+            # decoder columns of the same model in the golden CSV).
+            for ametric in acc_metrics:
+                current = accuracies.get(ametric)
+                metrics_for_dashboard.append(
+                    {
+                        "name": ametric,
+                        "value": current,
+                        "metadata": "" if current is not None else "FAILED - regex did not match",
+                    }
+                )
+                if current is None:
+                    err_count += 1
+                    err_df.loc[len(err_df)] = {
+                        "target": ametric,
+                        "config": stage,
+                        "golden": _golden_or_dash(golden_df, ametric, stage),
+                        "current": "ERROR",
+                        "diff": "ERROR",
+                    }
+                    continue
+                current_df.at[ametric, stage] = f"{current:.5f}"
+                if golden_df.empty:
+                    continue
+                golden = _golden_or_dash(golden_df, ametric, stage)
+                if golden == "-" or pd.isna(golden_df.at[ametric, stage]):
+                    continue
+                if not _within_tolerance(ametric, golden, current):
+                    diff_count += 1
+                    diff_df.loc[len(diff_df)] = {
+                        "target": ametric,
+                        "config": stage,
+                        "golden": f"{float(golden):.5f}",
+                        "current": f"{current:.5f}",
+                        "diff": f"{(current - float(golden)) / float(golden) * 100:+.2f}%",
+                    }
+
+            dashboard_data.append(
+                {
+                    "experiment": {
+                        "name": f"procyon/{stage}",
+                        "model": stage,
+                        "settings": {
+                            "quantization_scheme": None,
+                            "quantization_algorithm": None,
+                            "calibration_dataset_name": "procyon_dataset",
+                            "calibration_dataset_num_samples": None,
+                            "calibration_dataset_sequence_length": None,
+                            "calibration_dataset_batch_size": None,
+                            "model_export_format": "onnx",
+                        },
+                        "timestamp": None,
+                    },
+                    "metrics": metrics_for_dashboard,
+                    "metadata": {"matrix_model": model},
+                }
+            )
+
+    with open(output_csv, "w") as f:
+        f.write(current_df.to_markdown(index=True))
+    print(f"Success to compare_procyon_results, result file is: {output_csv}")
+
+    with open(json_output_path, "w", encoding="utf-8") as jf:
+        json.dump({"version": 1, "data": dashboard_data}, jf, indent=2)
+    print(f"Procyon dashboard JSON written to: {json_output_path}  ({len(dashboard_data)} entries)")
+
+    return err_count, diff_count, err_df, diff_df
+
+
+def _golden_or_dash(golden_df, metric, stage):
+    if golden_df.empty:
+        return "-"
+    if metric not in golden_df.index or stage not in golden_df.columns:
+        return "-"
+    val = golden_df.at[metric, stage]
+    if pd.isna(val):
+        return "-"
+    return val
 
 
 def upload_results_to_dashboard(log_dir):
@@ -314,6 +588,19 @@ if __name__ == "__main__":
         llm_opts["llm_diff_count"] = llm_diff_count
         llm_opts["llm_err_df"] = llm_err_df
         llm_opts["llm_diff_df"] = llm_diff_df
+
+        procyon_golden_file = os.path.join(golden_file, "onnx_procyon_MI210_accs_weekly.csv")
+        procyon_acc_csv = os.path.join(args.output_dir, "onnx_procyon_acc.md")
+        procyon_json = os.path.join(log_dir, "onnx_procyon_weekly.json")
+        procyon_err_count, procyon_diff_count, procyon_err_df, procyon_diff_df = compare_procyon_results(
+            log_dir, procyon_acc_csv, procyon_model_list, procyon_golden_file, procyon_json
+        )
+        # Roll procyon results into the cnn buckets so they surface in the
+        # existing overview without needing a second consolidator step.
+        cnn_opts["procyon_err_count"] = procyon_err_count
+        cnn_opts["procyon_diff_count"] = procyon_diff_count
+        cnn_opts["procyon_err_df"] = procyon_err_df
+        cnn_opts["procyon_diff_df"] = procyon_diff_df
     else:
         raise ValueError("Please specify correct frequency argument for CI tests.")
 
