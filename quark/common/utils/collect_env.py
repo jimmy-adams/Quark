@@ -31,6 +31,7 @@ logger = ScreenLogger(__name__)
 class HardwareInfoCollector:
     def __init__(self) -> None:
         self.accelerator_type: str | None = self._get_accelerator_type()
+        self.gpu_models: str | None = self._get_gpu_models()
         self.cpu_model: str | None = self._get_cpu_model()
         self.cuda_version: str | None = self._get_cuda_version()
         self.rocm_version: str | None = self._get_rocm_version()
@@ -105,6 +106,7 @@ class HardwareInfoCollector:
     def to_dict(self) -> dict[str, Any]:
         return {
             "accelerator_type": self.accelerator_type,
+            "gpu_models": self.gpu_models,
             "cpu_model": self.cpu_model,
             "cuda_version": self.cuda_version,
             "rocm_version": self.rocm_version,
@@ -114,6 +116,7 @@ class HardwareInfoCollector:
 class SoftwareInfoCollector:
     def __init__(self) -> None:
         self.os: str = self._get_os()
+        self.python_version: str = self._get_python_version()
         self.cuda_driver_version: str | None = self._get_cuda_driver_version()
 
     def _get_os(self) -> str:
@@ -135,9 +138,6 @@ class SoftwareInfoCollector:
 
     def _get_python_version(self) -> str:
         return f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-
-    def _get_version_safe(self, module: Any) -> str | None:
-        return getattr(module, "__version__", None)
 
     def _get_cuda_driver_version(self) -> str | None:
         if shutil.which("nvidia-smi"):
@@ -191,6 +191,7 @@ class SoftwareInfoCollector:
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "os": self.os,
+            "python": self.python_version,
             "cuda_driver_version": self.cuda_driver_version,
         }
 
