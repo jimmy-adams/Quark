@@ -1,13 +1,9 @@
 name: "Clean conda envs (Windows)"
 description: >-
-  Wipe every named env under a specific conda installation. End-of-job
-  cleanup for Windows workflows on the persistent self-hosted [Windows]
-  runner pool, scoped to a single ``conda-dir`` so it can't accidentally
-  delete a sibling runner's envs.
-
-# Require an explicit `conda-dir` (not PATH auto-detect): on a shared-host
-# runner pool, `Get-Command conda` can resolve a sibling agent's Miniforge3
-# and wipe the wrong runner's envs.
+  Wipe every env under a specific conda installation's ``envs`` directory.
+  End-of-job cleanup for Windows workflows on the persistent self-hosted
+  [Windows] runner pool, scoped to a single ``conda-dir`` so it can't
+  accidentally delete a sibling runner's envs.
 
 inputs:
   conda-dir:
@@ -24,44 +20,52 @@ runs:
         $ErrorActionPreference = "Continue"
 
         $condaDir = "${{ inputs.conda-dir }}"
-        if ([string]::IsNullOrEmpty($condaDir)) {
-            Write-Host "conda-dir input is empty; nothing to clean."
-            exit 0
-        }
-        $condaCmd = Join-Path $condaDir "condabin\conda.bat"
-        if (-not (Test-Path $condaCmd)) {
-            Write-Host "conda.bat not found at ${condaCmd}; nothing to clean."
-            exit 0
-        }
-        Write-Host "Cleaning envs under: $condaDir"
-
-        # Enumerate ``<conda-dir>\envs\*`` on the filesystem instead of parsing
-        # ``conda env list --json``: ConvertFrom-Json throws when conda reports
-        # two prefixes differing only in case, and under
-        # $ErrorActionPreference='Continue' that leaves $envList null so cleanup
-        # silently skips everything. The directory listing is also scoped to
-        # this conda-dir, so it can't touch a sibling runner's envs.
         $envsDir = Join-Path $condaDir "envs"
         if (-not (Test-Path $envsDir)) {
             Write-Host "No envs directory at ${envsDir}; nothing to clean."
             exit 0
         }
+
+        # Debug: the runner runs as NT AUTHORITY\NETWORK SERVICE (a non-admin
+        # account), so `takeown`/`icacls`/RunAs can't reset ownership or elevate.
+        # `conda env remove` is the only reliable cleanup here -- it works as the
+        # account that owns the env files. Log identity so a future runner-account
+        # change (e.g. to an admin) is visible if this assumption breaks.
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        Write-Host "Running as: $($identity.Name) | Elevated (admin token): $isAdmin"
+
+        $condaCmd = Join-Path $condaDir "condabin\conda.bat"
+        Write-Host "Cleaning envs under: $envsDir"
+
+        # Enumerate ``<conda-dir>\envs\*`` on the filesystem instead of parsing
+        # ``conda env list --json``: ConvertFrom-Json throws when conda reports
+        # two prefixes differing only in case, and under
+        # $ErrorActionPreference='Continue' that leaves $envList null so cleanup
+        # silently skips everything.
         $envDirs = Get-ChildItem -Path $envsDir -Directory -ErrorAction SilentlyContinue
         foreach ($envDir in $envDirs) {
             $envPath = $envDir.FullName
             Write-Host "Removing conda env: $envPath"
-            & $condaCmd env remove --prefix $envPath --yes 2>&1 | Out-Null
+            if (Test-Path $condaCmd) {
+                & $condaCmd env remove --prefix $envPath --yes 2>&1 | Out-Null
+            }
             if (Test-Path $envPath) {
                 Write-Host "  conda env remove did not fully clean; filesystem delete fallback"
                 Remove-Item -Recurse -Force $envPath -ErrorAction SilentlyContinue
             }
-            if (Test-Path $envPath) {
-                Write-Host "  WARNING: $envPath still exists after both removal attempts"
-            }
         }
-        Write-Host "Conda env cleanup complete."
 
-        # Force exit 0: a Windows-locked env makes `conda env remove` return 1,
-        # leaving a stale $LASTEXITCODE that GitHub's pwsh wrapper would surface
-        # as a step failure (genuinely unremovable envs are flagged above).
+        $leftovers = Get-ChildItem -Path $envsDir -Directory -ErrorAction SilentlyContinue
+        if ($leftovers) {
+            # Fail the step: leftover envs accumulate on the persistent runner
+            # and eventually exhaust disk. Most likely a file is still locked by
+            # a running process (deactivate the env / kill stragglers first).
+            $names = ($leftovers | ForEach-Object { $_.Name }) -join ", "
+            Write-Host "::error::Failed to delete envs under ${envsDir}: ${names} (files likely locked by a running process)."
+            exit 1
+        }
+
+        Write-Host "Conda env cleanup complete."
         exit 0
