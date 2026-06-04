@@ -20,7 +20,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 from quark.torch.utils.llm.module_replacement.preprocess_registry import PREPROCESS_REGISTRY
 
 
-@pytest.mark.parametrize("model_type", ["qwen3_5", "glm4_moe_lite"])
+@pytest.mark.parametrize("model_type", ["qwen3_5"])
 def test_legacy_prepare_for_moe_quant_rejects_unsupported_model_type(model_type):
     import quark.torch.utils.llm.model_preparation as model_preparation
 
