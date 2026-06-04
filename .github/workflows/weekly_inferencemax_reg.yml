@@ -538,7 +538,17 @@ jobs:
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0 GPU_ARCHS=gfx942"
               eval_vllm_clean_aiter_jit_cache: true
               eval_trust_remote_code: true
-              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096"
+              # --max-num-batched-tokens 2048: GLM-5 maps to deepseek_v2 whose
+              # Sparse-MLA prefill falls back to a reference path on ROCm that
+              # materializes a temp tensor scaling with the per-step batched
+              # token count. At the default budget (8192) a single mixed-prefill
+              # step (observed total_num_scheduled_tokens=8192 under
+              # num_concurrent=32) OOMs a TP worker; it dies mid-forward and the
+              # peers' shm dequeue raises RuntimeError("cancelled"), surfacing as
+              # an EngineCore fatal error plus a wall of 500s. Capping the
+              # per-step budget to 2048 shrinks that temp ~4x and keeps every
+              # step within HBM. Pure scheduling knob -- no effect on numerics.
+              eval_vllm_serve_args: "--block-size 1 --max-model-len 4096 --max-num-batched-tokens 2048"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-5.1
               model_path_suffix: zai-org/GLM-5.1
