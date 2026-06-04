@@ -1,6 +1,9 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
+# NOTE: nightly_main_reg.yml and onnx_main_reg.yml trigger off this name via
+# their `workflow_run.workflows` filter. If you rename this workflow, update
+# the name string in both of those workflows or the nightly regressions stop firing.
 name: Publish Quark wheel (nightly)
 
 run-name: >-
