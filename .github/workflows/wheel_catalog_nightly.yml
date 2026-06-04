@@ -27,6 +27,11 @@ on:
         type: string
         required: true
         default: '1.23.2'
+      transformers_version:
+        description: 'Transformers pin installed into the conda env by install_quark.sh, applied to every cell.'
+        type: string
+        required: true
+        default: '5.2.0'
       narrow_to_ci_arches:
         description: 'Narrow each wheel build to the CI fleet GPU arches. Leave off for torch full fan-out (max coverage). No effect on cpu builds.'
         type: boolean
@@ -51,5 +56,6 @@ jobs:
       # an explicit dispatch defers to the checkbox.
       skip_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests }}
       onnxruntime_version: ${{ inputs.onnxruntime_version || '1.23.2' }}
+      transformers_version: ${{ inputs.transformers_version || '5.2.0' }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches || false }}
     secrets: inherit

@@ -23,6 +23,11 @@ on:
         type: string
         required: false
         default: '1.23.2'
+      transformers_version:
+        description: 'Transformers pin installed into the conda env by install_quark.sh'
+        type: string
+        required: false
+        default: '5.2.0'
       os_version:
         description: 'Build target OS: "Windows" (native) or a Linux docker base (e.g. ubuntu-22.04; must match docker_image_mapping.yaml).'
         type: string
@@ -123,6 +128,7 @@ jobs:
       pytorch_version: ${{ inputs.pytorch_version }}
       python_version: ${{ inputs.python_version }}
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      transformers_version: ${{ inputs.transformers_version }}
       build_matrix: ${{ needs.select-runner-pool.outputs.build_matrix }}
       build_flavor: ${{ inputs.build_flavor }}
       branch_name: ${{ inputs.branch_name }}

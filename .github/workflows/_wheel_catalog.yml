@@ -53,6 +53,11 @@ on:
         type: string
         required: false
         default: '1.23.2'
+      transformers_version:
+        description: 'Transformers pin installed into the conda env by install_quark.sh, applied to every cell'
+        type: string
+        required: false
+        default: '5.2.0'
       narrow_to_ci_arches:
         description: 'Narrow each wheel build to the CI fleet GPU arches'
         type: boolean
@@ -88,6 +93,7 @@ jobs:
       pytorch_version: ${{ matrix.torch }}
       os_version: ${{ matrix.os_version }}
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      transformers_version: ${{ inputs.transformers_version }}
       overwrite_wheel: ${{ inputs.overwrite_wheel }}
       skip_tests: ${{ inputs.skip_tests }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
