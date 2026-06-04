@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import os
+import sys
 from pathlib import Path
 
 import torch
@@ -33,10 +34,27 @@ if QUARK_DEBUG_NAN:
 
 # Allows to disable `torch.compile` default usage throughout AMD Quark.
 # Currently, torch.compile is used by default for `ScaledFakeQuantize` QDQ.
-QUARK_DISABLE_COMPILE = os.environ.get("QUARK_DISABLE_COMPILE", "0") == "1"
+#
+# torch.compile's default Inductor backend requires Triton, which has no official
+# Windows support (https://github.com/triton-lang/triton/issues/1640). Without it,
+# the compiled `scaled_fake_quantize` raises `torch._inductor.exc.TritonMissing`
+# during quantization on Windows. We therefore disable torch.compile by default on
+# Windows, unless the user explicitly opts in/out via the environment variable.
+_QUARK_DISABLE_COMPILE_ENV = os.environ.get("QUARK_DISABLE_COMPILE")
 
-if QUARK_DISABLE_COMPILE:
-    logger.info("Disabling torch.compile usage in AMD Quark as QUARK_DISABLE_COMPILE=1.")
+if _QUARK_DISABLE_COMPILE_ENV is not None:
+    QUARK_DISABLE_COMPILE = _QUARK_DISABLE_COMPILE_ENV == "1"
+    if QUARK_DISABLE_COMPILE:
+        logger.info("Disabling torch.compile usage in AMD Quark as QUARK_DISABLE_COMPILE=1.")
+elif sys.platform == "win32":
+    QUARK_DISABLE_COMPILE = True
+    logger.info(
+        "Disabling torch.compile usage in AMD Quark by default on Windows, as torch.compile's "
+        "Inductor backend requires Triton which is not available on Windows. Set "
+        "`QUARK_DISABLE_COMPILE=0` to force-enable torch.compile."
+    )
+else:
+    QUARK_DISABLE_COMPILE = False
 
 # Enables tensor quantization buffer reuse in fake quantizers.
 # This can reduce allocation churn for frequently-updated qparam buffers.
