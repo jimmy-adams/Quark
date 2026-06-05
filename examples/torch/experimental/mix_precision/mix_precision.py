@@ -17,6 +17,7 @@ from quark.experimental.torch.llm.mix_precision import (
     build_vllm_engine_kwargs,
     display_results,
     evaluate_gsm8k_offline,
+    evaluate_ppl_offline,
     load_transformers_model,
 )
 from quark.experimental.torch.llm.mix_precision.utils import (
@@ -72,6 +73,31 @@ def run_search_vllm(args: argparse.Namespace, model_path: str, config: MixPrecis
     from vllm import LLM
 
     metric_name = config.eval_metrics[0] if config.eval_metrics else "gsm8k"
+
+    def _run_eval(llm_obj):
+        if metric_name == "ppl":
+            r = evaluate_ppl_offline(
+                llm_obj,
+                seq_len=args.ppl_seq_len,
+                max_chunks=args.ppl_max_chunks or None,
+            )
+            return float(r["ppl"])
+        r = evaluate_gsm8k_offline(
+            llm_obj,
+            num_questions=min(args.gsm8k_num_samples, 1319),
+            max_tokens=args.gsm8k_max_new_tokens,
+        )
+        return float(r["accuracy"])
+
+    # For ppl: lower is better → valid when value <= baseline * threshold
+    # For gsm8k: higher is better → valid when value >= baseline * (2 - threshold)
+    def _is_valid(value, baseline):
+        if baseline is None:
+            return True
+        if metric_name == "ppl":
+            return value <= baseline * args.eval_threshold
+        return value >= baseline * (2 - args.eval_threshold)
+
     quant_dataset = os.environ.get("QUANT_DATASET", "pileval")
     quant_calib_size = int(config.num_calib_samples)
     llm = None
@@ -89,9 +115,7 @@ def run_search_vllm(args: argparse.Namespace, model_path: str, config: MixPrecis
         baseline_metrics: dict = {}
         if not args.skip_baseline_eval:
             logging.info("Evaluating baseline (%s)...", metric_name)
-            num_questions = min(args.eval_num_samples, 1319)
-            result = evaluate_gsm8k_offline(llm, num_questions=num_questions, max_tokens=args.eval_max_new_tokens)
-            baseline_metric_value = float(result["accuracy"])
+            baseline_metric_value = _run_eval(llm)
             baseline_metrics = {metric_name: baseline_metric_value}
             logging.info("Baseline %s: %.4f", metric_name, baseline_metric_value)
         else:
@@ -124,14 +148,10 @@ def run_search_vllm(args: argparse.Namespace, model_path: str, config: MixPrecis
                 requantized = True
                 logging.info("  requantize result: %s", requant_result[0] if requant_result else None)
 
-                num_questions = min(args.eval_num_samples, 1319)
-                result = evaluate_gsm8k_offline(llm, num_questions=num_questions, max_tokens=args.eval_max_new_tokens)
-                metric_value = float(result["accuracy"])
+                metric_value = _run_eval(llm)
                 metrics = {metric_name: metric_value}
 
-                is_valid = baseline_metric_value is None or metric_value >= baseline_metric_value * (
-                    2 - args.eval_threshold
-                )
+                is_valid = _is_valid(metric_value, baseline_metric_value)
                 relative_change = {
                     metric_name: (
                         (metric_value - baseline_metric_value) / baseline_metric_value if baseline_metric_value else 0
@@ -220,16 +240,36 @@ def parse_args():
         help="Target hardware (mi300, mi200, ...).",
     )
     parser.add_argument(
-        "--eval_num_samples",
-        type=int,
-        default=1319,
-        help="Number of GSM8K questions to evaluate (max 1319).",
+        "--eval_metric",
+        type=str,
+        default="gsm8k",
+        choices=["gsm8k", "ppl"],
+        help="Eval metric: gsm8k accuracy (higher better) or wikitext-2 ppl (lower better).",
     )
     parser.add_argument(
-        "--eval_max_new_tokens",
+        "--ppl_seq_len",
+        type=int,
+        default=2048,
+        help="[ppl only] PPL chunk length (wikitext-2). Only used when --eval_metric ppl.",
+    )
+    parser.add_argument(
+        "--ppl_max_chunks",
+        type=int,
+        default=0,
+        help="[ppl only] Cap on number of PPL chunks (0 = full wikitext-2 test split). "
+        "Only used when --eval_metric ppl.",
+    )
+    parser.add_argument(
+        "--gsm8k_num_samples",
+        type=int,
+        default=1319,
+        help="[gsm8k only] Number of GSM8K questions to evaluate (max 1319). Only used when --eval_metric gsm8k.",
+    )
+    parser.add_argument(
+        "--gsm8k_max_new_tokens",
         type=int,
         default=256,
-        help="Max new tokens for GSM8K generation.",
+        help="[gsm8k only] Max new tokens for GSM8K generation. Only used when --eval_metric gsm8k.",
     )
     parser.add_argument(
         "--num_calib_samples",
@@ -336,9 +376,9 @@ def main():
     config = MixPrecisionConfig(
         granularity=granularity,
         hardware=hardware,
-        eval_metrics=["gsm8k"],
-        eval_num_samples=args.eval_num_samples,
-        eval_max_new_tokens=args.eval_max_new_tokens,
+        eval_metrics=[args.eval_metric],
+        eval_num_samples=args.gsm8k_num_samples,
+        eval_max_new_tokens=args.gsm8k_max_new_tokens,
         num_calib_samples=args.num_calib_samples,
         early_stop=args.early_stop,
         min_kv_scale=args.min_kv_scale,

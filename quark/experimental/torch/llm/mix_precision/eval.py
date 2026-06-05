@@ -4,10 +4,11 @@
 #
 """Evaluation utilities for mix precision with offline vLLM eval helpers."""
 
-__all__ = ["evaluate_gsm8k_offline"]
+__all__ = ["evaluate_gsm8k_offline", "evaluate_ppl_offline"]
 
 import ast
 import json
+import math
 import os
 import re
 import string
@@ -18,7 +19,19 @@ from typing import Any, cast
 import numpy as np
 import requests
 
+from quark.common.utils.import_utils import is_datasets_available, is_vllm_available
 from quark.common.utils.log import ScreenLogger
+
+if is_vllm_available():  # pragma: no cover
+    from vllm import SamplingParams
+
+    try:
+        from vllm.inputs import TokensPrompt
+    except ImportError:
+        TokensPrompt = None  # type: ignore[assignment,misc]
+
+if is_datasets_available():  # pragma: no cover
+    from datasets import load_dataset
 
 logger = ScreenLogger(__name__)
 
@@ -307,8 +320,6 @@ def evaluate_gsm8k_offline(
 
     Returns dict with accuracy, invalid_rate, latency, etc.
     """
-    from vllm import SamplingParams
-
     prompts, labels = _build_gsm8k_prompts(num_questions, num_shots)
 
     sampling_params = SamplingParams(
@@ -327,3 +338,111 @@ def evaluate_gsm8k_offline(
     output_tokens = [len(o.outputs[0].token_ids) for o in outputs]
 
     return _score_gsm8k(states, output_tokens, labels, num_shots, max_tokens, latency)
+
+
+def evaluate_ppl_offline(
+    llm: Any,
+    seq_len: int = 2048,
+    max_chunks: int | None = None,
+) -> dict[str, float | int]:
+    """Compute wikitext-2 perplexity with an offline vllm.LLM.
+
+    Uses prompt_logprobs=1 so vLLM returns the logprob of each token in the
+    prompt under the model's distribution. Matches the protocol of
+    quark.contrib.llm_eval.evaluation.ppl_eval: tokenize the joined wikitext
+    test split, split into non-overlapping chunks of ``seq_len`` tokens, run
+    each chunk through the model, sum NLL of prediction positions, and
+    exponentiate the mean.
+
+    Args:
+        llm: vllm.LLM instance.
+        seq_len: chunk length used as both prompt length and PPL window.
+        max_chunks: cap on number of chunks (None = all). Each chunk contains
+            ``seq_len`` tokens of context.
+
+    Returns:
+        dict with keys: ppl, nll_total, tokens_scored, num_chunks, latency.
+    """
+    tokenizer = llm.get_tokenizer()
+    logger.info("Loading wikitext-2 test split for PPL evaluation")
+    try:
+        testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
+    except Exception as e:
+        logger.warning(f"Loading 'Salesforce/wikitext' failed ({e}); falling back to legacy 'wikitext'")
+        testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    encodings = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
+    input_ids = encodings.input_ids[0].tolist()
+    total_tokens = len(input_ids)
+    num_chunks = total_tokens // seq_len
+    if num_chunks == 0:
+        raise RuntimeError(f"wikitext test only produced {total_tokens} tokens, less than seq_len={seq_len}")
+    if max_chunks is not None and max_chunks > 0:
+        num_chunks = min(num_chunks, max_chunks)
+
+    prompts_token_ids = [input_ids[i * seq_len : (i + 1) * seq_len] for i in range(num_chunks)]
+
+    sampling_params = SamplingParams(
+        temperature=0.0,
+        max_tokens=1,
+        prompt_logprobs=1,
+        detokenize=False,
+    )
+
+    logger.info(
+        f"Running offline PPL evaluation: {num_chunks} chunks x {seq_len} tokens "
+        f"(total scored ~= {num_chunks * (seq_len - 1)})"
+    )
+
+    tic = time.perf_counter()
+    if TokensPrompt is not None:
+        prompts_arg = [TokensPrompt(prompt_token_ids=ids) for ids in prompts_token_ids]
+    else:
+        prompts_arg = [{"prompt_token_ids": ids} for ids in prompts_token_ids]
+    outputs = llm.generate(
+        prompts_arg,
+        sampling_params=sampling_params,
+    )
+    latency = time.perf_counter() - tic
+
+    nll_total = 0.0
+    tokens_scored = 0
+    for chunk_ids, out in zip(prompts_token_ids, outputs, strict=False):
+        prompt_logprobs = out.prompt_logprobs
+        if prompt_logprobs is None:
+            raise RuntimeError(
+                "vLLM did not return prompt_logprobs; ensure SamplingParams(prompt_logprobs=1) "
+                "is supported by this vLLM version."
+            )
+        # prompt_logprobs[0] is None (no preceding context for first token).
+        for tok_id, lp_dict in zip(chunk_ids[1:], prompt_logprobs[1:], strict=False):
+            if lp_dict is None:
+                continue
+            entry = lp_dict.get(tok_id)
+            if entry is None:
+                # vLLM may return the top-1 token rather than the actual token;
+                # fall back to the only entry available.
+                if len(lp_dict) == 0:
+                    continue
+                entry = next(iter(lp_dict.values()))
+            logprob_val = entry.logprob if hasattr(entry, "logprob") else float(entry)
+            if logprob_val is None or math.isinf(logprob_val) or math.isnan(logprob_val):
+                continue
+            nll_total += -float(logprob_val)
+            tokens_scored += 1
+
+    if tokens_scored == 0:
+        raise RuntimeError("PPL eval scored 0 tokens; check vLLM prompt_logprobs output")
+
+    ppl = math.exp(nll_total / tokens_scored)
+    logger.info(
+        f"Wikitext-2 PPL (vLLM): {ppl:.4f} | chunks: {num_chunks} | "
+        f"scored tokens: {tokens_scored} | latency: {latency:.2f}s"
+    )
+
+    return {
+        "ppl": ppl,
+        "nll_total": nll_total,
+        "tokens_scored": tokens_scored,
+        "num_chunks": num_chunks,
+        "latency": latency,
+    }

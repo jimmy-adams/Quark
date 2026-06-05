@@ -7,6 +7,7 @@ vllm_inverse_quantizer, vllm_plugin)."""
 
 from __future__ import annotations
 
+import math
 import sys
 import types
 from types import SimpleNamespace
@@ -2839,3 +2840,73 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
         bad = SimpleNamespace(storage=SimpleNamespace(data="not_a_tensor"))
         with pytest.raises(ValueError, match="Expected torch.Tensor"):
             VLLMMxfp4MoEWeightInverseQuantizer._unwrap_triton_tensor(bad)
+
+
+# =============================================================================
+# evaluate_ppl_offline
+# =============================================================================
+from quark.experimental.torch.llm.mix_precision import eval as _ppl_eval_module  # noqa: E402
+
+
+def _make_fake_llm(input_ids, target_logprob=-2.0, with_logprobs=True):
+    """Fake vLLM whose ``generate`` returns deterministic prompt_logprobs."""
+
+    def tokenizer(text, return_tensors=None):
+        return SimpleNamespace(input_ids=torch.tensor([input_ids], dtype=torch.long))
+
+    def generate(prompts_arg, sampling_params=None):
+        assert sampling_params.kw["prompt_logprobs"] == 1
+        outs = []
+        for p in prompts_arg:
+            token_ids = p["prompt_token_ids"]
+            plp = (
+                None
+                if not with_logprobs
+                else ([None] + [{tid: SimpleNamespace(logprob=target_logprob)} for tid in token_ids[1:]])
+            )
+            outs.append(SimpleNamespace(prompt_logprobs=plp))
+        return outs
+
+    return SimpleNamespace(get_tokenizer=lambda: tokenizer, generate=generate)
+
+
+@pytest.fixture
+def patched_ppl_module(monkeypatch):
+    """Patch the symbols bound at the top of eval.py with lightweight fakes."""
+    monkeypatch.setattr(_ppl_eval_module, "load_dataset", lambda *a, **kw: {"text": ["hi x " * 50]}, raising=False)
+    monkeypatch.setattr(_ppl_eval_module, "SamplingParams", lambda **kw: SimpleNamespace(kw=kw), raising=False)
+    monkeypatch.setattr(
+        _ppl_eval_module,
+        "TokensPrompt",
+        lambda prompt_token_ids: {"prompt_token_ids": prompt_token_ids},
+        raising=False,
+    )
+    return _ppl_eval_module
+
+
+class TestEvaluatePplOffline:
+    """Verify the wikitext-2 PPL evaluator: tokenize, chunk, sum NLL, exp(mean)."""
+
+    def test_ppl_matches_exp_mean_nll(self, patched_ppl_module):
+        # 3 chunks * (seq_len - 1) = 9 scored positions, each at logprob = -2.
+        result = patched_ppl_module.evaluate_ppl_offline(
+            _make_fake_llm(list(range(1, 25)), target_logprob=-2.0),
+            seq_len=4,
+            max_chunks=3,
+        )
+        assert result["num_chunks"] == 3
+        assert result["tokens_scored"] == 9
+        assert math.isclose(result["nll_total"], 18.0)
+        assert math.isclose(result["ppl"], math.exp(2.0))
+
+    def test_ppl_raises_when_text_too_short(self, patched_ppl_module):
+        with pytest.raises(RuntimeError, match="less than seq_len"):
+            patched_ppl_module.evaluate_ppl_offline(_make_fake_llm([1, 2, 3]), seq_len=8)
+
+    def test_ppl_raises_when_vllm_returns_no_prompt_logprobs(self, patched_ppl_module):
+        with pytest.raises(RuntimeError, match="did not return prompt_logprobs"):
+            patched_ppl_module.evaluate_ppl_offline(
+                _make_fake_llm(list(range(1, 17)), with_logprobs=False),
+                seq_len=4,
+                max_chunks=2,
+            )

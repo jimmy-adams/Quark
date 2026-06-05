@@ -19,7 +19,7 @@ from .config import (
     SearchGranularity,
     SearchResult,
 )
-from .eval import evaluate_gsm8k_offline
+from .eval import evaluate_gsm8k_offline, evaluate_ppl_offline
 from .run_helpers import build_vllm_engine_kwargs, display_results, extend_vllm_server_cmd, load_transformers_model
 from .searcher import ConfigSearcher
 from .switcher import apply_quant_config
@@ -35,6 +35,7 @@ __all__ = [
     "SearchResult",
     "ConfigSearcher",
     "evaluate_gsm8k_offline",
+    "evaluate_ppl_offline",
     "load_transformers_model",
     "build_vllm_engine_kwargs",
     "extend_vllm_server_cmd",
