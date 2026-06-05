@@ -4,15 +4,24 @@
 #
 """Tests for shared global scale per parallel layers (Observer Sharing approach)."""
 
+import time
+
 import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
 from quark.torch import ModelQuantizer
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.template import LLMTemplate
-from quark.torch.quantization.model_transformation import _get_per_tensor_quantizers
+from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.model_transformation import (
+    _get_per_tensor_quantizers,
+    _has_glob_meta,
+    setup_config_per_layer,
+)
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.observer.observer import PlaceholderObserver
 from quark.torch.quantization.tensor_quantize import SequentialQuantize
 from quark.torch.utils.llm import preprocess_for_quantization
 
@@ -425,3 +434,40 @@ class TestNVFP4Default:
         template = LLMTemplate(model_type="llama")
         config = template.get_config(scheme="fp8", shared_scale_groups=[["q_proj", "k_proj"]])
         assert config.shared_scale_groups == [["q_proj", "k_proj"]]
+
+
+# ---------------------------------------------------------------------------
+# setup_config_per_layer exact-name fast path
+# ---------------------------------------------------------------------------
+
+
+def test_setup_config_per_layer_exact_name_fast_path():
+    """Exact-name excludes and layer_quant_config entries must short-circuit
+    the fnmatch loop, and large exact-name exclude lists must finish quickly."""
+    assert not _has_glob_meta("model.layers.0.mlp.gate_proj")
+    assert _has_glob_meta("model.layers.*.mlp.gate_proj")
+
+    tc = QTensorConfig(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+    layer_cfg = QLayerConfig(input_tensors=tc, weight=tc)
+    n = 2000
+    named = {f"model.layers.{i}.mlp.gate_proj": torch.nn.Linear(8, 8, bias=False) for i in range(n)}
+
+    # Exact-name exclude: must exclude every layer in well under a second.
+    cfg = QConfig(global_quant_config=layer_cfg, exclude=list(named.keys()))
+    out: dict = {}
+    t0 = time.perf_counter()
+    setup_config_per_layer(cfg, named, out)
+    assert out == {} and time.perf_counter() - t0 < 1.0
+
+    # Exact-name layer_quant_config: per-layer override wins; wildcard still works.
+    override = QLayerConfig(input_tensors=tc, weight=tc)
+    target = "model.layers.2.mlp.gate_proj"
+    cfg = QConfig(global_quant_config=layer_cfg, layer_quant_config={target: override})
+    out = {}
+    setup_config_per_layer(cfg, named, out)
+    assert out[target] is override and out["model.layers.0.mlp.gate_proj"] is layer_cfg
+
+    cfg = QConfig(global_quant_config=layer_cfg, layer_quant_config={"model.layers.*.mlp.gate_proj": override})
+    out = {}
+    setup_config_per_layer(cfg, named, out)
+    assert all(v is override for v in out.values())

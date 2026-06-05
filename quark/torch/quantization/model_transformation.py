@@ -29,6 +29,12 @@ from quark.torch.utils import setattr_recursive
 
 logger = ScreenLogger(__name__)
 
+
+def _has_glob_meta(pattern: str) -> bool:
+    """True if *pattern* contains an fnmatch wildcard."""
+    return any(ch in pattern for ch in ("*", "?", "["))
+
+
 LAYER_TO_QUANT_LAYER_MAP = {
     nn.Conv2d: QuantConv2d,
     nn.Linear: QuantLinear,
@@ -279,6 +285,13 @@ def setup_config_per_layer(
     """
     exclude_count = dict.fromkeys(config.exclude, 0)
     exclude_fullname = []
+    # Fast path: split exclude entries into an O(1) exact-match set and a
+    # wildcard list. When the exclude list holds tens of thousands of fully
+    # qualified module paths (e.g. fine-grained per-Linear mixed-precision
+    # search candidates), an unconditional fnmatch loop becomes O(N*M) and
+    # dominates setup time.
+    _exclude_exact = {p for p in config.exclude if not _has_glob_meta(p)}
+    _exclude_globs = [p for p in config.exclude if p not in _exclude_exact]
     for name, module in named_modules.items():
         strict = False
         if type(module) in [nn.Embedding, nn.EmbeddingBag]:
@@ -286,22 +299,33 @@ def setup_config_per_layer(
 
         if _is_quantizable_layer(module):
             excluded = False
-            for name_pattern in config.exclude:
-                if fnmatch.fnmatch(name, name_pattern):
-                    exclude_fullname.append(name)
-                    excluded = True
-                    exclude_count[name_pattern] += 1
-                    break
+            if name in _exclude_exact:
+                exclude_fullname.append(name)
+                excluded = True
+                exclude_count[name] += 1
+            if not excluded:
+                for name_pattern in _exclude_globs:
+                    if fnmatch.fnmatch(name, name_pattern):
+                        exclude_fullname.append(name)
+                        excluded = True
+                        exclude_count[name_pattern] += 1
+                        break
             if excluded:
                 continue
 
             # Determine the quantization config of the layer according to priority. Specifically, layer_quant_config>layer_type_quant_config>global_quant_config
             reset = False
-            for name_pattern, quant_config in config.layer_quant_config.items():
-                if fnmatch.fnmatch(name, name_pattern):
-                    module_configs[name] = quant_config
-                    reset = True
-                    break
+            # Fast path: exact-name hit short-circuits the fnmatch loop in O(1).
+            _exact_cfg = config.layer_quant_config.get(name)
+            if _exact_cfg is not None and not _has_glob_meta(name):
+                module_configs[name] = _exact_cfg
+                reset = True
+            if not reset:
+                for name_pattern, quant_config in config.layer_quant_config.items():
+                    if fnmatch.fnmatch(name, name_pattern):
+                        module_configs[name] = quant_config
+                        reset = True
+                        break
 
             if not reset:
                 for module_pattern, quant_config in config.layer_type_quant_config.items():
