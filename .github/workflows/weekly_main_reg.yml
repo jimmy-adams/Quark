@@ -8,6 +8,46 @@ on:
     # GitHub Actions cron uses UTC. 05:00 UTC Saturday = 13:00 China Standard Time Saturday.
     - cron: '0 5 * * 6'
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled weekly run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: an exact dev version (e.g. 0.12.dev20260601), empty=latest. For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.10.0.'
+        type: string
+        required: false
+        default: '2.10.0'
+      python_version:
+        description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        type: string
+        required: false
+        default: 'rocm-7.1'
 
 permissions:
   contents: write
@@ -17,13 +57,45 @@ permissions:
 jobs:
   timm_examples:
     uses: ./.github/workflows/weekly_timm_examples.yml
+    with:
+      quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+      quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
+      torch_version: ${{ inputs.torch_version }}
+      python_version: ${{ inputs.python_version }}
+      accelerator_version: ${{ inputs.accelerator_version }}
     secrets: inherit
   llm_ptq:
     uses: ./.github/workflows/weekly_llm_ptq.yml
+    with:
+      quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+      quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
+      torch_version: ${{ inputs.torch_version }}
+      python_version: ${{ inputs.python_version }}
+      accelerator_version: ${{ inputs.accelerator_version }}
     secrets: inherit
   llm_eval:
     uses: ./.github/workflows/weekly_llm_eval.yml
+    with:
+      quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+      quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
+      torch_version: ${{ inputs.torch_version }}
+      python_version: ${{ inputs.python_version }}
+      accelerator_version: ${{ inputs.accelerator_version }}
     secrets: inherit
   llm_qat:
     uses: ./.github/workflows/weekly_llm_qat.yml
+    with:
+      quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+      quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
+      torch_version: ${{ inputs.torch_version }}
+      python_version: ${{ inputs.python_version }}
+      accelerator_version: ${{ inputs.accelerator_version }}
     secrets: inherit

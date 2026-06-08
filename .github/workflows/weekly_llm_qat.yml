@@ -5,7 +5,76 @@ name: Weekly LLM QAT
 
 on:
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL (or local path) to install instead of building from source. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (empty=latest). For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.10.0.'
+        type: string
+        required: false
+        default: '2.10.0'
+      python_version:
+        description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        type: string
+        required: false
+        default: 'rocm-7.1'
   workflow_call:
+    inputs:
+      quark_wheel_url:
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        type: string
+        required: false
+        default: 'amd-quark-nightly'
+      quark_package_version:
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        type: string
+        required: false
+        default: ''
+      python_version:
+        type: string
+        required: false
+        default: ''
+      accelerator_version:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -13,11 +82,11 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: 3.13          # The latest version
+  PYTHON_VERSION: ${{ inputs.python_version || '3.13' }}
   ONNXRUNTIME_VERSION: 1.23.2   # The latest version
-  PYTORCH_VERSION: 2.10.0       # The latest version
+  PYTORCH_VERSION: ${{ inputs.torch_version || '2.10.0' }}
   TRANSFORMERS_VERSION: 5.2.0   # The latest version
-  ACCELERATOR_VERSION: rocm-7.1
+  ACCELERATOR_VERSION: ${{ inputs.accelerator_version || 'rocm-7.1' }}
   OS_VERSION: ubuntu-22.04
 
 jobs:
@@ -77,13 +146,17 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.Prepare-qat-matrix.outputs.matrix_yaml }}
-      python_version: 3.13         # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2  # The latest version
-      torch_version: 2.10.0        # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0  # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
       max_parallel: 2
+      quark_wheel_url: ${{ inputs.quark_wheel_url }}
+      quark_package: ${{ inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_package_version: ${{ inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
 
   analyze_qat_results:

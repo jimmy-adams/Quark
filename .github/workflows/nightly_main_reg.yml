@@ -13,6 +13,46 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The automatic main run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (e.g. 0.12.dev20260601), empty=latest. For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.10.0.'
+        type: string
+        required: false
+        default: '2.10.0'
+      python_version:
+        description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        type: string
+        required: false
+        default: 'rocm-7.1'
 
 permissions:
   contents: write
@@ -1084,12 +1124,19 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
-      python_version: 3.13           # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: 2.10.0          # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
+      # Automatic main run (workflow_run) always installs the freshly published
+      # nightly wheel; manual runs (workflow_dispatch, e.g. on a release branch)
+      # use the dispatch inputs (empty => build from source).
+      quark_package: ${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_wheel_url: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_wheel_url }}
+      quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
   Prepare-ptq-cli-matrix:
     needs:
@@ -1273,12 +1320,18 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
-      python_version: 3.13           # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: 2.10.0          # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
+      # Automatic main run always installs the freshly published nightly wheel;
+      # manual runs use the dispatch inputs (empty => build from source).
+      quark_package: ${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_wheel_url: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_wheel_url }}
+      quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
   Prepare-vision-matrix:
     needs:
@@ -1316,12 +1369,18 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-vision-matrix.outputs.vision_matrix_yaml }}
-      python_version: 3.13           # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: 2.10.0          # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
+      # Automatic main run always installs the freshly published nightly wheel;
+      # manual runs use the dispatch inputs (empty => build from source).
+      quark_package: ${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_wheel_url: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_wheel_url }}
+      quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
   Prepare-diffusers-matrix:
     needs:
@@ -1377,12 +1436,18 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-diffusers-matrix.outputs.diffusers_matrix_yaml }}
-      python_version: 3.13           # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: 2.10.0          # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
+      # Automatic main run always installs the freshly published nightly wheel;
+      # manual runs use the dispatch inputs (empty => build from source).
+      quark_package: ${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_wheel_url: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_wheel_url }}
+      quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
   # This job runs after all matrix jobs are complete.
   # It consolidates logs, generates reports, and sends notifications.

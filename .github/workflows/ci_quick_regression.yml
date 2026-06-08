@@ -10,6 +10,22 @@ on:
       - main
       - release/**
   workflow_dispatch:
+    inputs:
+      torch_version:
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and (if a prebuilt wheel is used) the native wheel variant. Default 2.10.0.'
+        type: string
+        required: false
+        default: '2.10.0'
+      python_version:
+        description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        type: string
+        required: false
+        default: 'rocm-7.1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
@@ -342,10 +358,16 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
-      python_version: 3.13          # The latest version
+      python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2   # The latest version
-      torch_version: 2.10.0         # The latest version
+      torch_version: ${{ inputs.torch_version || '2.10.0' }}
       transformers_version: 5.2.0   # The latest version
-      accelerator_version: rocm-7.1
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
       os_version: ubuntu-22.04
+      # PR small-regression always builds Quark from the current source.
+      # Force-empty the install-source inputs so this never pulls a prebuilt
+      # wheel/package even if the reusable workflow defaults change.
+      quark_wheel_url: ''
+      quark_package: ''
+      quark_package_version: ''
     secrets: inherit

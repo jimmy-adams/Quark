@@ -11,12 +11,20 @@ name: 'Get torch disable-JIT-fallback policy'
 # We only enable the guard for torch >= 2.10 because that is the version
 # line where the stable-ABI path is the expected default; older torch still
 # legitimately relies on JIT and would fail this guard spuriously.
+# Exception: when testing the universal (py3-none-any) wheel, set `universal:
+# true`. That wheel ships no precompiled `_C` and JIT-compiles on import by
+# design, so the guard would make it impossible to load — the input forces the
+# guard OFF regardless of torch version.
 description: 'Resolves whether QUARK_BUILD_DISABLE_JIT_FALLBACK should be set, based on the PyTorch version. The flag promotes "missing pre-compiled artifact" into a hard error (no silent JIT fallback) on torch >= 2.10, where the stable-ABI `_C` extension is the canonical pre-compiled path.'
 
 inputs:
   torch-version:
     description: 'PyTorch version string (e.g., 2.10.0)'
     required: true
+  universal:
+    description: 'When "true", force the guard OFF (empty output) regardless of torch version. The universal (py3-none-any) wheel ships no precompiled _C and MUST JIT-compile kernels on import, so the guard would make it impossible to load. Default "false" (native/source path keeps the torch>=2.10 guard).'
+    required: false
+    default: 'false'
 
 outputs:
   env-assignment:
@@ -34,7 +42,12 @@ runs:
       run: |
         torch_major=$(echo "${{ inputs.torch-version }}" | cut -d. -f1)
         torch_minor=$(echo "${{ inputs.torch-version }}" | cut -d. -f2)
-        if [[ ${torch_major} -gt 2 || ( ${torch_major} -eq 2 && ${torch_minor} -ge 10 ) ]]; then
+        universal=$(echo "${{ inputs.universal }}" | tr '[:upper:]' '[:lower:]')
+        if [[ "${universal}" == "true" || "${universal}" == "1" || "${universal}" == "yes" ]]; then
+          # Universal (py3-none-any) wheels ship no precompiled _C and MUST
+          # JIT-compile kernels on import; the guard would make them unloadable.
+          assignment=""
+        elif [[ ${torch_major} -gt 2 || ( ${torch_major} -eq 2 && ${torch_minor} -ge 10 ) ]]; then
           assignment="QUARK_BUILD_DISABLE_JIT_FALLBACK=1"
         else
           assignment=""
@@ -55,7 +68,11 @@ runs:
         $parts = '${{ inputs.torch-version }}' -split '\.'
         $torchMajor = [int]$parts[0]
         $torchMinor = [int]$parts[1]
-        if ($torchMajor -gt 2 -or ($torchMajor -eq 2 -and $torchMinor -ge 10)) {
+        $universal = '${{ inputs.universal }}'.ToLower()
+        if ($universal -eq 'true' -or $universal -eq '1' -or $universal -eq 'yes') {
+          # Universal (py3-none-any) wheels ship no precompiled _C and MUST JIT on import.
+          $assignment = ''
+        } elseif ($torchMajor -gt 2 -or ($torchMajor -eq 2 -and $torchMinor -ge 10)) {
           $assignment = 'QUARK_BUILD_DISABLE_JIT_FALLBACK=1'
         } else {
           $assignment = ''

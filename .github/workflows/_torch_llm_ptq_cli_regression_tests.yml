@@ -44,6 +44,38 @@ on:
         type: string
         default: "ubuntu-22.04"
         description: OS version for the test environment
+      quark_wheel_url:
+        required: false
+        type: string
+        default: ""
+        description: >-
+          Direct wheel URL (or local path) to install instead of building from
+          source, e.g. a pinned release wheel
+          https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl.
+          Highest priority: when set, quark_package / quark_package_version are ignored.
+      quark_package:
+        required: false
+        type: string
+        default: ""
+        description: >-
+          Artifactory package to install instead of building from source
+          (e.g. amd-quark-nightly). Ignored when quark_wheel_url is set.
+          Empty (and no quark_wheel_url) builds from source.
+      quark_package_version:
+        required: false
+        type: string
+        default: ""
+        description: >-
+          Optional exact nightly version (e.g. 0.12.dev20260601) for quark_package.
+          Empty installs the latest nightly. Ignored when quark_wheel_url is set.
+      quark_wheel_universal:
+        required: false
+        type: string
+        default: "true"
+        description: >-
+          true (default) installs the universal py3-none-any wheel; false installs
+          the native wheel matching this runner's accelerator/torch/python.
+          Only used on the artifactory path (quark_package).
 
 permissions:
   contents: read
@@ -121,6 +153,7 @@ jobs:
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ inputs.torch_version }}
+        universal: ${{ inputs.quark_wheel_universal }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy
@@ -144,6 +177,10 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           GITHUB_ACTIONS=True
+          QUARK_ARTIFACTORY_PACKAGE=${{ inputs.quark_package }}
+          QUARK_ARTIFACTORY_VERSION=${{ inputs.quark_package_version }}
+          QUARK_WHEEL_PATH_OR_URL=${{ inputs.quark_wheel_url }}
+          QUARK_WHEEL_UNIVERSAL=${{ inputs.quark_wheel_universal }}
           QUARK_EVAL_SAVE_TO_JSON_PATH=${{ github.workspace }}/logs_regression_test/experiment_report_cli_${{ matrix.model_name }}_${{ matrix.cfg_name }}.json
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}

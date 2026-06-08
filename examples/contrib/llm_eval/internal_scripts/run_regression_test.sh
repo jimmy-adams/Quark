@@ -16,7 +16,20 @@ conda_env_name="quark-env"
 
 set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} ${TRANSFORMERS_VERSION} "activate"
 cd $WORKSPACE_ROOT_DIR
-pip install .
+if [[ -n "${QUARK_WHEEL_PATH_OR_URL:-}" ]]; then
+    echo "Installing Quark from wheel path/url..."
+    if ! is_path "${QUARK_WHEEL_PATH_OR_URL}" && ! is_url "${QUARK_WHEEL_PATH_OR_URL}"; then
+        echo "${QUARK_WHEEL_PATH_OR_URL} is not a valid quark file path or url."
+        exit 1
+    fi
+    install_quark_from_wheel_file "${QUARK_WHEEL_PATH_OR_URL}"
+elif [[ -n "${QUARK_ARTIFACTORY_PACKAGE:-}" ]]; then
+    echo "Installing Quark from artifactory (${QUARK_ARTIFACTORY_PACKAGE} ${QUARK_ARTIFACTORY_VERSION:-latest})..."
+    install_quark_from_artifactory "${QUARK_ARTIFACTORY_PACKAGE}" "${QUARK_ARTIFACTORY_VERSION:-}"
+else
+    echo "Installing Quark from source..."
+    pip install .
+fi
 
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
     cd ${WORKSPACE_ROOT_DIR}/examples/contrib/llm_eval/

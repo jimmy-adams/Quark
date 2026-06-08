@@ -16,7 +16,7 @@ ONNXRUNTIME_VERSION="$4"
 PYTORCH_VERSION="$5"
 ACCELERATOR_VERSION="$6"
 TRANSFORMERS_VERSION="$7"
-PATH_OR_URL_TO_QUARK_WHEEL=${8:-""}
+PATH_OR_URL_TO_QUARK_WHEEL=${8:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
 
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
@@ -44,17 +44,7 @@ else
 fi
 
 set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} ${TRANSFORMERS_VERSION} "activate"
-if [[ -n "${PATH_OR_URL_TO_QUARK_WHEEL}" ]]; then
-    echo "Installing Quark from local wheel without code-coverage analysis..."
-    if ! is_path "${PATH_OR_URL_TO_QUARK_WHEEL}"; then
-        echo "${PATH_OR_URL_TO_QUARK_WHEEL} is not a valid quark file path or url."
-        exit 1
-    fi
-    install_quark_from_wheel_file ${PATH_OR_URL_TO_QUARK_WHEEL}
-else
-    echo "Installing Quark from source without code-coverage analysis..."
-    install_quark_from_current_src "false" ${WORKSPACE_ROOT_DIR}
-fi
+install_quark
 
 verify_quark_basic_import
 clean_quark_torch_extensions_cache

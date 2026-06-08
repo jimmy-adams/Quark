@@ -8,6 +8,31 @@ on:
     # GitHub Actions cron uses UTC. 16:00 UTC Saturday = 00:00 China Standard Time Sunday.
     - cron: '0 16 * * 6'
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled weekly run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (empty=latest). For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -1036,6 +1061,7 @@ jobs:
         uses: ./.github/actions/get_torch_disable_jit_fallback_policy
         with:
           torch-version: ${{ env.PYTORCH_VERSION }}
+          universal: ${{ inputs.quark_wheel_universal }}
       - name: Run quantization
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus_quant.outputs.ids }}
@@ -1045,6 +1071,10 @@ jobs:
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
           JIT_FALLBACK_ENV: ${{ steps.jit-fallback.outputs.env-assignment }}
+          QUARK_ARTIFACTORY_PACKAGE: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+          QUARK_ARTIFACTORY_VERSION: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+          QUARK_WHEEL_PATH_OR_URL: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+          QUARK_WHEEL_UNIVERSAL: ${{ inputs.quark_wheel_universal }}
         run: |
           TEST_CMD="${GITHUB_WORKSPACE}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \
             '${{ matrix.cfg_name }}' \
@@ -1080,6 +1110,10 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_ACTIONS=True \
+          -e QUARK_ARTIFACTORY_PACKAGE="${QUARK_ARTIFACTORY_PACKAGE}" \
+          -e QUARK_ARTIFACTORY_VERSION="${QUARK_ARTIFACTORY_VERSION}" \
+          -e QUARK_WHEEL_PATH_OR_URL="${QUARK_WHEEL_PATH_OR_URL}" \
+          -e QUARK_WHEEL_UNIVERSAL="${QUARK_WHEEL_UNIVERSAL}" \
           -e QUARK_EVAL_SAVE_TO_JSON_PATH=${GITHUB_WORKSPACE}/logs_regression_test/experiment_report.json \
           -e SKIP_CLEANUP=${{ matrix.eval_with_vllm && 'true' || 'false' }} \
           -e SKIP_QUARK_RELOAD=${{ matrix.eval_with_vllm && 'true' || 'false' }} \

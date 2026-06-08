@@ -72,7 +72,20 @@ cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
-install_quark_from_current_src "false" ${workspace_root_dir}
+if [[ -n "${QUARK_WHEEL_PATH_OR_URL:-}" ]]; then
+    echo "Installing Quark from wheel path/url without code-coverage analysis..."
+    if ! is_path "${QUARK_WHEEL_PATH_OR_URL}" && ! is_url "${QUARK_WHEEL_PATH_OR_URL}"; then
+        echo "${QUARK_WHEEL_PATH_OR_URL} is not a valid quark file path or url."
+        exit 1
+    fi
+    install_quark_from_wheel_file "${QUARK_WHEEL_PATH_OR_URL}"
+elif [[ -n "${QUARK_ARTIFACTORY_PACKAGE:-}" ]]; then
+    echo "Installing Quark from artifactory (${QUARK_ARTIFACTORY_PACKAGE} ${QUARK_ARTIFACTORY_VERSION:-latest})..."
+    install_quark_from_artifactory "${QUARK_ARTIFACTORY_PACKAGE}" "${QUARK_ARTIFACTORY_VERSION:-}"
+else
+    echo "Installing Quark from source without code-coverage analysis..."
+    install_quark_from_current_src "false" ${workspace_root_dir}
+fi
 
 verify_quark_basic_import
 clean_quark_torch_extensions_cache

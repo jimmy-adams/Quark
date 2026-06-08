@@ -7,6 +7,31 @@ on:
   schedule:
   - cron: '00 20 * * 5'
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled weekly run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (e.g. 0.12.dev20260601), empty=latest. For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
 
 permissions:
   contents: write
@@ -181,6 +206,7 @@ jobs:
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ env.PYTORCH_VERSION }}
+        universal: ${{ inputs.quark_wheel_universal }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy
@@ -208,6 +234,10 @@ jobs:
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
+          QUARK_ARTIFACTORY_PACKAGE=${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+          QUARK_ARTIFACTORY_VERSION=${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+          QUARK_WHEEL_PATH_OR_URL=${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+          QUARK_WHEEL_UNIVERSAL=${{ inputs.quark_wheel_universal }}
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
           ${{ steps.gpu-arch.outputs.env-assignment }}

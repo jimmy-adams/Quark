@@ -162,57 +162,279 @@ install_quark_from_current_src() {
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
 }
 
-install_quark_from_artifactory() {
-    package_name=${1}                   # e.g., amd-quark or amd-quark-nightly
-                                        #       amd-quark-nightly uses standard pip install mechanism
-                                        #       amd-quark downloads wheel using wget and install it using pip install with local wheel file
-    branch_name_or_version=${2:-""}     # e.g., main, release/0.9, 0.10.0.dev20250705
+quark_wheel_local_tag() {
+    # Build the PEP 440 LOCAL version segment (the part after '+') of a native
+    # wheel from the same variant dimensions the publish workflow uses
+    # (see .github/workflows/_wheel_catalog.yml). Examples:
+    #   cpu          + torch 2.10.0 -> torch2.10
+    #   cuda-12.8.1  + torch 2.10.0 -> cu128.torch2.10
+    #   rocm-7.1     + torch 2.10.0 -> rocm71.torch2.10
+    local accel=${1,,}
+    local torch=${2}
+    local torch_mm
+    torch_mm=$(echo "${torch}" | grep -oE '^[0-9]+\.[0-9]+')   # 2.10.0 -> 2.10
+    if [[ -z "${torch_mm}" ]]; then echo "ERROR_TORCH"; return 1; fi
+    case "${accel}" in
+        cpu)
+            echo "torch${torch_mm}" ;;
+        cuda-*)
+            local ver=${accel#cuda-}; local ma=${ver%%.*}; local rest=${ver#*.}; local mi=${rest%%.*}
+            echo "cu${ma}${mi}.torch${torch_mm}" ;;
+        rocm-*)
+            local ver=${accel#rocm-}; local ma=${ver%%.*}; local rest=${ver#*.}; local mi=${rest%%.*}
+            echo "rocm${ma}${mi}.torch${torch_mm}" ;;
+        *)
+            echo "ERROR_ACCEL"; return 1 ;;
+    esac
+}
 
-    echo "Installing ${package_name} (${branch_name_or_version}) from artifactory..."
+quark_wheel_platform_tag() {
+    # Build the wheel platform tag from python version + OS, e.g.
+    #   3.13 + linux   -> cp313-cp313-linux_x86_64
+    #   3.13 + windows -> cp313-cp313-win_amd64
+    local py=${1}
+    local os=${2,,}
+    if [[ -z "${py}" ]]; then echo "ERROR_PY"; return 1; fi
+    local cp="cp${py//./}"   # 3.13 -> cp313
+    case "${os}" in
+        linux|ubuntu*) echo "${cp}-${cp}-linux_x86_64" ;;
+        win|windows|win_amd64) echo "${cp}-${cp}-win_amd64" ;;
+        *) echo "ERROR_OS"; return 1 ;;
+    esac
+}
+
+quark_assert_wheel_matches_env() {
+    # Guard for the DIRECT wheel path/URL install. A pinned wheel names an EXACT
+    # variant, but the test env (torch/python/accelerator) is chosen INDEPENDENTLY
+    # (it comes from the Docker image the workflow's torch_version/python_version/
+    # accelerator_version select). A universal (py3-none-any) wheel ships no
+    # precompiled _C and JIT-builds the kernel against whatever torch is present,
+    # so it is compatible with ANY env -> always allowed. A native wheel's
+    # precompiled _C is ABI-bound to a specific torch/python/accelerator, so a
+    # mismatch fails cryptically at `import quark`. Here we fail FAST instead:
+    # rebuild the EXPECTED native tags from the env and require the filename to
+    # carry them. Best-effort -- if the env dims are unknown we warn and proceed.
+    local fname="${1##*/}"     # basename of path or URL
+    fname="${fname%%\?*}"      # drop any URL query string
+
+    if [[ "${fname}" == *-py3-none-any.whl ]]; then
+        echo "Wheel '${fname}' is universal (py3-none-any); compatible with any torch env (JIT on import)."
+        return 0
+    fi
+    if [[ "${fname}" != *.whl ]]; then
+        # Not a wheel filename we can reason about (e.g. sdist .zip/.tar.gz) -- leave it to pip.
+        return 0
+    fi
+
+    local accel=${QUARK_WHEEL_ACCELERATOR:-${ACCELERATOR_VERSION:-}}
+    local torch=${QUARK_WHEEL_PYTORCH:-${PYTORCH_VERSION:-}}
+    local py=${QUARK_WHEEL_PYTHON:-${PYTHON_VERSION:-}}
+    local os=${QUARK_WHEEL_OS:-linux}
+    if [[ -z "${accel}" || -z "${torch}" || -z "${py}" ]]; then
+        echo "WARNING: cannot verify native wheel against the test env (missing ACCELERATOR_VERSION/PYTORCH_VERSION/PYTHON_VERSION); installing '${fname}' as-is."
+        return 0
+    fi
+
+    local exp_local exp_plat
+    exp_local=$(quark_wheel_local_tag "${accel}" "${torch}")
+    exp_plat=$(quark_wheel_platform_tag "${py}" "${os}")
+    if [[ "${exp_local}" == ERROR_* || -z "${exp_local}" || "${exp_plat}" == ERROR_* || -z "${exp_plat}" ]]; then
+        echo "WARNING: cannot build expected wheel tags from env (accel='${accel}' torch='${torch}' py='${py}' os='${os}'); installing '${fname}' as-is."
+        return 0
+    fi
+
+    if [[ "${fname}" == *"+${exp_local}-${exp_plat}.whl" ]]; then
+        echo "Native wheel '${fname}' matches the test env (+${exp_local}-${exp_plat})."
+        return 0
+    fi
+
+    echo "ERROR: native wheel '${fname}' does NOT match the test environment."
+    echo "  test env (Docker image): torch='${torch}' python='${py}' accelerator='${accel}' os='${os}'"
+    echo "  expected wheel tag      : +${exp_local}-${exp_plat}"
+    echo "  A native wheel's precompiled kernels are ABI-bound to one torch/python/accelerator;"
+    echo "  installing a mismatched one fails at 'import quark'. To fix, either:"
+    echo "    * point quark_wheel_url at a wheel whose tag matches the test env above, or"
+    echo "    * use the universal (py3-none-any) wheel (JIT-builds for any torch), or"
+    echo "    * change the workflow's torch_version/python_version/accelerator_version to match the wheel."
+    exit 1
+}
+
+install_quark_from_artifactory() {
+    # Selects WHICH wheel variant to install from artifactory by the SAME
+    # dimensions the publish workflow builds them with (universal vs native; and
+    # for native: accelerator / torch / python / os). The wheel VERSION (dev
+    # date for nightly) is orthogonal to the variant and defaults to "latest" --
+    # callers don't need to know the date to pick a variant.
+    package_name=${1}                   # amd-quark-nightly | amd-quark
+    branch_name_or_version=${2:-""}     # nightly: optional dev version pin (e.g. 0.12.dev20260604), empty=latest
+                                        # amd-quark: REQUIRED release branch (e.g. release/0.12)
+    universal=${3:-true}                # true (default) -> py3-none-any ; false -> native variant
+    variant_accel=${4:-}                # native only, e.g. cpu | cuda-12.8.1 | rocm-7.1
+    variant_torch=${5:-}                # native only, e.g. 2.10.0
+    variant_py=${6:-}                   # native only, e.g. 3.13
+    variant_os=${7:-linux}             # native only, linux | windows
+
+    universal=${universal,,}
+    local want_universal="false"
+    if [[ "${universal}" == "true" || "${universal}" == "1" || "${universal}" == "yes" ]]; then
+        want_universal="true"
+    fi
+
+    # Only the native path uses accel/torch/py/os; printing them for a universal
+    # install is misleading (the universal wheel is torch/accelerator-agnostic).
+    if [[ "${want_universal}" == "true" ]]; then
+        echo "Installing ${package_name} (${branch_name_or_version:-latest}) from artifactory (universal=true; torch/accelerator-agnostic, JIT on import)..."
+    else
+        echo "Installing ${package_name} (${branch_name_or_version:-latest}) from artifactory (universal=false, accel=${variant_accel:-n/a}, torch=${variant_torch:-n/a}, py=${variant_py:-n/a}, os=${variant_os})..."
+    fi
 
     repo_name="uai-pip-local"
     artifactory_host="xcoartifactory.xilinx.com"
     base_url="https://${artifactory_host}/artifactory"
 
-    if [[ "${package_name}" == "amd-quark-nightly" ]]; then
-        package_version=""
-        version_regex='^([0-9]+)(\.[0-9]+)+(\.dev[0-9]{8})$'
-        if [[ -n ${branch_name_or_version} && "${branch_name_or_version}" =~ ${version_regex} ]]; then
-            package_version="==${branch_name_or_version}"
-        elif [[ -n ${branch_name_or_version} ]]; then
-            echo "ERROR: amd-quark-nightly version should either be with X.Y.Z.devYYYYMMDD or empty!"
+    # For a native variant, build the wheel filename fragments up front and fail
+    # fast on bad dimensions. Dots are escaped for use inside grep/sed ERE.
+    local localtag="" plattag="" localtag_re="" plattag_re=""
+    if [[ "${want_universal}" != "true" ]]; then
+        localtag=$(quark_wheel_local_tag "${variant_accel}" "${variant_torch}")
+        plattag=$(quark_wheel_platform_tag "${variant_py}" "${variant_os}")
+        if [[ "${localtag}" == ERROR_* || -z "${localtag}" ]]; then
+            echo "ERROR: cannot build local tag from accelerator='${variant_accel}' torch='${variant_torch}'."
             exit 1
         fi
-        echo pip install ${package_name}${package_version} --pre --no-cache --trusted-host ${artifactory_host} -i "${base_url}/api/pypi/${repo_name}/simple/"
-        pip install ${package_name}${package_version} --pre --no-cache --trusted-host ${artifactory_host} -i "${base_url}/api/pypi/${repo_name}/simple/"
+        if [[ "${plattag}" == ERROR_* || -z "${plattag}" ]]; then
+            echo "ERROR: cannot build platform tag from python='${variant_py}' os='${variant_os}'."
+            exit 1
+        fi
+        localtag_re=${localtag//./\\.}
+        plattag_re=${plattag//./\\.}
+        echo "Native variant tags: +${localtag} ${plattag}"
+    fi
+
+    if [[ "${package_name}" == "amd-quark-nightly" ]]; then
+        # The nightly index hosts MANY variants of the SAME version, e.g.
+        #   amd_quark_nightly-0.12.devYYYYMMDD+cu128.torch2.10-...-win_amd64.whl   (CUDA)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+rocm71.torch2.10-...-linux_x86_64.whl (ROCm)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+torch2.10-...-linux_x86_64.whl      (CPU build)
+        #   amd_quark_nightly-0.12.devYYYYMMDD-py3-none-any.whl                    (universal)
+        # We DEFAULT to the universal wheel (it ships no precompiled _C and
+        # JIT-builds the kernel against the host's torch/GPU at import), but a
+        # native variant can be selected via universal=false + accel/torch/py/os.
+        #
+        # We always end up with an exact full version string and pin it with PEP
+        # 440 ARBITRARY EQUALITY (===), a STRING match. The universal wheel's
+        # version is "0.12.devYYYYMMDD" (no local); native wheels are
+        # "0.12.devYYYYMMDD+<local>". So === picks EXACTLY the intended variant
+        # (plain == would also match +local wheels, hence ===).
+        simple_index="${base_url}/api/pypi/${repo_name}/simple"
+        local index_listing pin_re
+        index_listing=$(curl -s --insecure "${simple_index}/amd-quark-nightly/")
+
+        # pin_re matches the full wheel FILENAME (for grep); strip_suffix_re is
+        # what we cut off the end (after the version) to recover the version with
+        # sed. We strip only the platform-tag suffix (which has no '+'), so the
+        # captured version keeps its +local segment for native wheels.
+        if [[ "${want_universal}" == "true" ]]; then
+            # The GENUINE universal wheel has NO local (+...) segment:
+            #   amd_quark_nightly-0.12.devYYYYMMDD-py3-none-any.whl
+            # The index has also (mistakenly) hosted py3-none-any wheels that DO
+            # carry a local tag, e.g. ...devYYYYMMDD+torch2.9-py3-none-any.whl and
+            # ...+rocm64.torch2.9-py3-none-any.whl. Those must NOT be picked: they
+            # aren't real torch-agnostic universals AND they corrupt the "latest"
+            # sort (sort -V ranks '...0530+torch2.9' above the newer '...0607').
+            # So forbid '+' in the version part via [^"#+]* instead of [^"#]*.
+            wheel_suffix="-py3-none-any.whl"
+            pin_re="amd_quark_nightly-[^\"#+]*-py3-none-any\\.whl"
+            strip_suffix_re="-py3-none-any\\.whl"
+        else
+            wheel_suffix="+${localtag}-${plattag}.whl"
+            pin_re="amd_quark_nightly-[^\"#]*\\+${localtag_re}-${plattag_re}\\.whl"
+            strip_suffix_re="-${plattag_re}\\.whl"
+        fi
+
+        package_version="${branch_name_or_version}"
+        version_regex='^([0-9]+)(\.[0-9]+)+(\.dev[0-9]{8})$'
+        if [[ -n "${package_version}" && ! "${package_version}" =~ ${version_regex} ]]; then
+            echo "ERROR: amd-quark-nightly version should be X.Y.Z.devYYYYMMDD or empty (variant is chosen via accel/torch/py/os, not the version)!"
+            exit 1
+        fi
+
+        if [[ -z "${package_version}" ]]; then
+            # No date pinned: discover the latest matching variant from the simple
+            # index by parsing only the matching wheel FILENAMES (so we don't
+            # depend on how the index formats its hrefs), newest by version sort.
+            echo "Discovering latest matching amd-quark-nightly wheel (${wheel_suffix}) from ${simple_index}/amd-quark-nightly/ ..."
+            package_version=$(echo "${index_listing}" \
+                | grep -oE "${pin_re}" \
+                | sed -E "s/^amd_quark_nightly-(.*)${strip_suffix_re}\$/\\1/" \
+                | sort -uV | tail -n1)
+            if [[ -z "${package_version}" ]]; then
+                echo "ERROR: could not find any amd_quark_nightly-*${wheel_suffix} on the index ${simple_index}/amd-quark-nightly/."
+                exit 1
+            fi
+        elif [[ "${want_universal}" != "true" ]]; then
+            # Date pinned + native variant: append the local segment so === hits
+            # the exact native wheel for that day.
+            package_version="${package_version}+${localtag}"
+        fi
+        echo "Selected amd-quark-nightly version: ${package_version}"
+
+        # Two-step install to keep --pre scoped to amd-quark-nightly only.
+        #
+        # amd-quark-nightly is published with a pre-release/dev version, so --pre
+        # is required for pip to select it. But --pre is GLOBAL: in a single
+        # resolve it also lets every dependency pick pre-releases, which silently
+        # pulled e.g. scipy 1.18.0rc1 (a pre-release that removed sqrtm's `disp`
+        # arg) instead of the stable 1.17.1 the build-wheel flow gets -- breaking
+        # the diffusers FID eval. Splitting the install confines --pre to the
+        # package itself:
+        #   1) install the selected wheel only (=== pin, --pre --no-deps);
+        #   2) install its dependencies as STABLE releases (no --pre).
+        # -i points the primary index at artifactory (where amd-quark-nightly
+        # lives); --extra-index-url re-adds public PyPI so deps like `evaluate`
+        # resolve. The release branch below needs neither because it pip-installs
+        # a local wheel file with the default index left intact.
+        echo pip install "${package_name}===${package_version}" --pre --no-cache --no-deps --trusted-host ${artifactory_host} -i "${simple_index}/"
+        pip install "${package_name}===${package_version}" --pre --no-cache --no-deps --trusted-host ${artifactory_host} -i "${simple_index}/"
+        echo pip install "${package_name}===${package_version}" --no-cache --trusted-host ${artifactory_host} -i "${simple_index}/" --extra-index-url https://pypi.org/simple/
+        pip install "${package_name}===${package_version}" --no-cache --trusted-host ${artifactory_host} -i "${simple_index}/" --extra-index-url https://pypi.org/simple/
     elif [[ "${package_name}" == "amd-quark" ]]; then
         if [[ "${branch_name_or_version}" =~ ^"release" ]]; then
-            part_url="/${branch_name_or_version}"
             search_url="/api/storage"
             base_part_url="/${repo_name}/com/amd/quark"
-
             part_url="/${branch_name_or_version}"
-            if [[ ! "${branch_name_or_version}" =~ ^"release" ]]; then
-                echo "${package_name} only supports release branch (e.g., releaseX.Y.Z) or official release versions (e.g., 0.8.2)!"
-                # exit 1
-            fi
 
-            whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://${artifactory_host} | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
+            # The release folder hosts the universal (py3-none-any) wheel AND
+            # platform-specific wheels (+cu/+rocm/+torch) plus sdist .zip/.tar.gz.
+            # We DEFAULT to the universal wheel, but a native variant can be
+            # selected via universal=false + accel/torch/py/os. We list the
+            # release folder and pick the matching wheel (latest by version sort);
+            # the old ?lastModified logic grabbed whatever was uploaded last,
+            # regardless of variant, which is why it could land on a platform
+            # wheel or even a .zip.
+            #
+            # To install a specific rc or an arbitrary wheel, paste its full URL
+            # via quark_wheel_url -- that takes priority and is handled by
+            # install_quark_from_wheel_file, bypassing this function.
+            local release_re release_desc
+            if [[ "${want_universal}" == "true" ]]; then
+                release_re='amd_quark-[^"/]*-py3-none-any\.whl'
+                release_desc="universal (py3-none-any)"
+            else
+                release_re="amd_quark-[^\"/]*\\+${localtag_re}-${plattag_re}\\.whl"
+                release_desc="native (+${localtag} ${plattag})"
+            fi
+            whlname=$(curl -s --insecure "${base_url}${search_url}${base_part_url}${part_url}" https://${artifactory_host} \
+                | grep -oE "${release_re}" \
+                | sort -uV | tail -n1)
+            if [[ -z "${whlname}" ]]; then
+                echo "ERROR: no ${release_desc} amd-quark wheel found under ${base_part_url}${part_url}."
+                exit 1
+            fi
             whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
+            echo "Selected ${release_desc} release wheel: ${whlname}"
             wget --no-check-certificate ${whl_with_url}
-            if [[ "${whlname}" == *".whl" ]]; then
-                pip install --trusted-host ${artifactory_host} ${whlname}
-            fi
-            if [[ "${whlname}" == *".zip" ]]; then
-                unzip ${whlname}
-                zip_name=$(echo "${whlname}" | sed 's/\.zip$//')
-                pip install --trusted-host ${artifactory_host} ${zip_name}/*.whl
-            fi
-            if [[ "${whlname}" == *".tar.gz" ]]; then
-                tar -zxvf ${whlname}
-                tar_name=$(echo "${whlname}" | sed 's/\.tar\.gz$//')
-                pip install --trusted-host ${artifactory_host} ${tar_name}/*.whl
-            fi
+            pip install --trusted-host ${artifactory_host} ${whlname}
         else
             echo "${package_name} only supports release branch!"
             exit 1
@@ -227,17 +449,88 @@ install_quark_from_artifactory() {
 }
 
 install_quark_from_wheel_file() {
-    wheel_filename=${1}  # e.g., /path/to/amd_quark-0.8.2-py3-none-any.whl
+    # Accepts either a local wheel path or a remote wheel URL, e.g.
+    #   /path/to/amd_quark-0.8.2-py3-none-any.whl
+    #   https://xcoartifactory.xilinx.com/artifactory/uai-pip-local/com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl
+    wheel_path_or_url=${1}
 
-    echo "Installing Quark from local wheel file ${wheel_filename}..."
-    artifactory_host="xcoartifactory.xilinx.com"
+    # Fail fast on a native wheel that won't match this test env (universal is
+    # always fine). See quark_assert_wheel_matches_env for the rationale.
+    quark_assert_wheel_matches_env "${wheel_path_or_url}"
 
-    if [[ -e "${wheel_filename}" && "${wheel_filename}" == *".whl" ]]; then
-        pip install --no-cache --trusted-host ${artifactory_host} ${wheel_filename}
+    if is_url "${wheel_path_or_url}"; then
+        # Derive the host from the URL and mark it trusted, so pip skips SSL
+        # verification for internal artifactory hosts whose certs aren't in the
+        # system CA bundle. --trusted-host must match the URL host EXACTLY, so a
+        # hardcoded host (e.g. xcoartifactory.xilinx.com) fails when the URL uses
+        # a different/short host (e.g. xcoartifactory) -- derive it instead.
+        url_host="${wheel_path_or_url#*://}"   # strip scheme://
+        url_host="${url_host%%/*}"             # keep [user@]host[:port]
+        url_host="${url_host##*@}"             # strip optional userinfo
+        url_host="${url_host%%:*}"             # strip optional port
+        echo "Installing Quark from remote wheel URL ${wheel_path_or_url} (trusted-host: ${url_host})..."
+        pip install --no-cache --trusted-host "${url_host}" "${wheel_path_or_url}"
+    elif [[ -e "${wheel_path_or_url}" && "${wheel_path_or_url}" == *".whl" ]]; then
+        echo "Installing Quark from local wheel file ${wheel_path_or_url}..."
+        pip install --no-cache "${wheel_path_or_url}"
+    else
+        echo "ERROR: '${wheel_path_or_url}' is neither a wheel URL nor an existing local .whl file."
+        exit 1
     fi
 
     # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
+}
+
+install_quark() {
+    # Single entry point that selects HOW to install Quark, in priority order:
+    #   1) a wheel path or URL          -> install_quark_from_wheel_file
+    #   2) an artifactory package name  -> install_quark_from_artifactory
+    #   3) neither                      -> install_quark_from_current_src (source)
+    #
+    # This same three-way selection used to be copy-pasted into every
+    # run_*_regression_test.sh after their `set_conda ... "activate"` call; it now
+    # lives here so the callers only need a single `install_quark` line.
+    #
+    # Inputs are read from the env vars the callers already export, but each can
+    # be overridden positionally (useful for callers that use different var
+    # names, e.g. the AWQ script's lowercase vars):
+    #   $1 wheel path/url      (default: PATH_OR_URL_TO_QUARK_WHEEL)
+    #   $2 artifactory package (default: QUARK_ARTIFACTORY_PACKAGE)
+    #   $3 artifactory version (default: QUARK_ARTIFACTORY_VERSION)
+    #   $4 workspace root dir  (default: WORKSPACE_ROOT_DIR, then workspace_root_dir)
+    #
+    # Artifactory wheel-variant selection (only used on the artifactory path):
+    #   QUARK_WHEEL_UNIVERSAL  true (default) -> py3-none-any ; false -> native
+    #   QUARK_WHEEL_ACCELERATOR / _PYTORCH / _PYTHON / _OS  native variant dims.
+    # The native dims default to the regression env the caller already set up
+    # (ACCELERATOR_VERSION / PYTORCH_VERSION / PYTHON_VERSION), so an unset
+    # workflow input falls back to "the wheel matching this runner".
+    local wheel_path_or_url=${1:-${PATH_OR_URL_TO_QUARK_WHEEL:-}}
+    local artifactory_package=${2:-${QUARK_ARTIFACTORY_PACKAGE:-}}
+    local artifactory_version=${3:-${QUARK_ARTIFACTORY_VERSION:-}}
+    local root_dir=${4:-${WORKSPACE_ROOT_DIR:-${workspace_root_dir}}}
+    local wheel_universal=${QUARK_WHEEL_UNIVERSAL:-true}
+    local wheel_accel=${QUARK_WHEEL_ACCELERATOR:-${ACCELERATOR_VERSION:-}}
+    local wheel_torch=${QUARK_WHEEL_PYTORCH:-${PYTORCH_VERSION:-}}
+    local wheel_py=${QUARK_WHEEL_PYTHON:-${PYTHON_VERSION:-}}
+    local wheel_os=${QUARK_WHEEL_OS:-linux}
+
+    if [[ -n "${wheel_path_or_url}" ]]; then
+        echo "Installing Quark from wheel path/url without code-coverage analysis..."
+        if ! is_path "${wheel_path_or_url}" && ! is_url "${wheel_path_or_url}"; then
+            echo "${wheel_path_or_url} is not a valid quark file path or url."
+            exit 1
+        fi
+        install_quark_from_wheel_file "${wheel_path_or_url}"
+    elif [[ -n "${artifactory_package}" ]]; then
+        echo "Installing Quark from artifactory (${artifactory_package} ${artifactory_version:-latest})..."
+        install_quark_from_artifactory "${artifactory_package}" "${artifactory_version}" \
+            "${wheel_universal}" "${wheel_accel}" "${wheel_torch}" "${wheel_py}" "${wheel_os}"
+    else
+        echo "Installing Quark from source without code-coverage analysis..."
+        install_quark_from_current_src "false" "${root_dir}"
+    fi
 }
 
 detect_pytorch_extension_subdir() {
