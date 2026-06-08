@@ -20,8 +20,6 @@ def check_init_files(root_dir, ignore_dirs):
     return True
 
 
-# root_directory = './quark'
-# TODO: remove onnx_utils after submodule is removed. Internally tracked by #2791
 ignore_directories = [
     ".mypy_cache",
     ".venv",
@@ -40,7 +38,6 @@ ignore_directories = [
     "quark/torch/kernel/hw_emulation/compile_dir",
     "quark_logs",
     "amd_quark.egg-info",
-    "quark/contrib/onnx_utils",
 ]
 # check_init_files(root_directory, ignore_directories)
 

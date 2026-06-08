@@ -10,13 +10,7 @@ repos:
     -   id: check-added-large-files
     -   id: check-merge-conflict
     -   id: check-yaml
-        # these are checked below
-        exclude: quark\/contrib\/onnx_utils\/src\/ryzenai_onnx_utils\/data\/partition_strategies\/.*
         args: [--allow-multiple-documents]
-    -   id: check-yaml
-        # partition strategies have custom extensions that flagged as invalid
-        files: quark\/contrib\/onnx_utils\/src\/ryzenai_onnx_utils\/data\/partition_strategies\/.*
-        args: [--unsafe]
     -   id: debug-statements
     -   id: end-of-file-fixer
     -   id: mixed-line-ending
@@ -39,11 +33,6 @@ repos:
     hooks:
     -   id: clang-format
         types_or: [c++, c, cuda, proto]
-
--   repo: https://github.com/BlankSpruce/gersemi
-    rev: 0.22.1
-    hooks:
-    -   id: gersemi
 
 -   repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.18.1

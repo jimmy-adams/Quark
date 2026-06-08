@@ -317,15 +317,6 @@ Pass Implementation Requirements
    * ``_default_config()``: Return a dictionary of ``PassConfigParam`` objects defining the pass configuration parameters.
    * ``_run_for_config(model, config)``: Implement the actual pass logic that transforms the ONNX model. Takes ``onnx.ModelProto`` and returns ``onnx.ModelProto``.
 
-*ONNX Pattern-Based Passes*
-
-For passes that match and replace graph patterns, you can subclass ``ONNXPatternPass`` instead of ``ONNXPass``. Pattern passes require implementing:
-
-* ``_pattern()``: Return a list of ``ONNXPatternConfig`` objects defining the patterns to match
-* ``_run_for_pattern()``: Implement the replacement logic for matched patterns
-
-See existing pattern-based passes like ``remove_qdq.py`` for examples.
-
 **For PyTorch Passes:**
 
 1. **Subclass PytorchPass:** Your pass class must inherit from ``PytorchPass``.
@@ -806,35 +797,6 @@ Key Design Decisions
 
 Extension Points
 ~~~~~~~~~~~~~~~~
-
-**Adding a New Pass Type:**
-
-If you need a specialized pass type (e.g., pattern-based passes for PyTorch):
-
-1. Create new base class extending ``PytorchPass``
-2. Implement specialized methods (e.g., ``_pattern()``, ``_run_for_pattern()``)
-3. Use ``@register_pass`` decorator - it works with any base class
-
-**Example: ONNXPatternPass for ONNX**
-
-.. code-block:: python
-
-    class ONNXPatternPass(ONNXPass):
-        @abstractmethod
-        def _pattern(self) -> list[ONNXPatternConfig]:
-            """Define patterns to match."""
-            pass
-
-        @abstractmethod
-        def _run_for_pattern(self, subgraph, config):
-            """Replace matched pattern."""
-            pass
-
-        def _run_for_config(self, model, config):
-            # Common pattern matching logic
-            for pattern in self._pattern():
-                # Find and replace patterns...
-            return model
 
 **Custom Model Loaders:**
 

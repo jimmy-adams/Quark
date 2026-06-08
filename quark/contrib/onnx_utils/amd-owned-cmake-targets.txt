@@ -1,3 +1,0 @@
-# Targets that receive Ryzen AI Windows DLL version resource (FileVersion, ProductVersion, etc.).
-# One CMake target name per line; lines starting with # are ignored.
-onnxruntime_providers_ryzenai

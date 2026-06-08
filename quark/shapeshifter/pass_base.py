@@ -8,8 +8,8 @@
 This module provides all pass-related infrastructure:
 - BasePass: Abstract base class with common pass logic
 - ONNXPass, PytorchPass: Type-specific pass base classes
-- ONNXPatternPass: Pattern-based ONNX passes
 - REGISTRY: Unified registry for all passes
+
 - @register_pass: Decorator for automatic pass registration
 """
 
@@ -20,10 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import onnx
-from pydantic.dataclasses import dataclass
 
 from quark.common.utils.log import ScreenLogger
-from quark.contrib.onnx_utils import ryzenai_onnx_utils
 
 logger = ScreenLogger(__name__)
 
@@ -97,48 +95,6 @@ class ONNXPass(BasePass):
     def _run_for_config(self, model: onnx.ModelProto, config: dict[str, Any]) -> onnx.ModelProto:
         """Transform an ONNX model."""
         raise NotImplementedError("New `ONNXPass` must implement `_run_for_config` method.")
-
-
-@dataclass
-class ONNXPatternConfig:
-    """Configuration for ONNX pattern-based passes."""
-
-    name: str
-    pattern: list[str]
-
-    def __len__(self) -> int:
-        return len(self.pattern)
-
-
-class ONNXPatternPass(ONNXPass):
-    """Base class for ONNX passes that use pattern matching."""
-
-    @abstractmethod
-    def _pattern(self) -> list[ONNXPatternConfig]:
-        """Return the list of patterns to match."""
-        raise NotImplementedError("New `ONNXPatternPass` must implement `_pattern` method.")
-
-    @abstractmethod
-    def _run_for_pattern(
-        self, extractor: onnx.utils.Extractor, pass_id: str, subgraph: list[onnx.NodeProto], config: dict[str, Any]
-    ) -> ryzenai_onnx_utils.typing.PassOutputArgs:
-        """Implement the replacement logic for matched patterns."""
-        raise NotImplementedError("New `ONNXPatternPass` must implement `_run_for_pattern` method.")
-
-    def _run_for_config(self, model: onnx.ModelProto, config: dict[str, Any]) -> onnx.ModelProto:
-        """Run pattern matching and replacement logic."""
-        extractor = ryzenai_onnx_utils.matcher.get_extractor(model)
-        patterns = self._pattern()
-        pass_id = "0"
-        for pass_idx, pattern_config in enumerate(patterns):
-            pattern = pattern_config.pattern
-            matcher = ryzenai_onnx_utils.matcher.Matcher(pattern, True)
-            max_to_replace = None
-            pass_id += f"_{pass_idx}"
-            matcher.replace(extractor, self._run_for_pattern, pass_id, config, max_to_replace)
-
-        ryzenai_onnx_utils.matcher.save_initializers_with_extractor(extractor, "", "")
-        return extractor.model
 
 
 # =============================================================================
@@ -251,6 +207,4 @@ __all__ = [
     "BasePass",
     "ONNXPass",
     "PytorchPass",
-    "ONNXPatternConfig",
-    "ONNXPatternPass",
 ]

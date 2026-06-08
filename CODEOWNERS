@@ -10,4 +10,3 @@
 
 # Contrib
 /quark/contrib @AMDNeuralOpt/quark_infra_team @AMDNeuralOpt/quark-managers
-/quark/contrib/onnx_utils @AMDNeuralOpt/quark_infra_team @aaronn @gaoyue @huisu @namalr @varunsh

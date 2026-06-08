@@ -349,12 +349,6 @@ def get_package_data():
 
 class BuildCommand(_build_py):
     def run(self):
-        # Generate protobuf files before building.
-        source_dir = Path("quark/contrib/onnx_utils/src/onnx_custom_ops")
-        dest_dir = Path("quark/contrib/onnx_utils/src/ryzenai_onnx_utils/proto")
-        generate_proto(source_dir, dest_dir, mypy=True)
-
-        # Continue with the standard build process
         super().run()
 
 

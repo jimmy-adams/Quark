@@ -769,7 +769,6 @@ Onnx
 ONNXAdapterPass
 OnnxExporterConfig
 ONNXPass
-ONNXPatternPass
 onnxruntime
 OnnxRuntime
 ONNXRuntime

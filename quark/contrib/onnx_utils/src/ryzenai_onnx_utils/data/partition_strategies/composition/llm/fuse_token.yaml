@@ -1,8 +1,0 @@
-# Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
-
----
-setup: []
-passes:
-    - llm.fusion.try_reorder_qkv
-    - llm.dd_graph.llm_token_to_dd
-cleanup: []

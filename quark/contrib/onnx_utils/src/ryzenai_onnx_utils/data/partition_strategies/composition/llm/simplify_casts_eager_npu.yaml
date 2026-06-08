@@ -1,8 +1,0 @@
-# Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
-
----
-setup: []
-passes:
-    - llm.simplify_reshape
-cleanup:
-    - llm.eager.add_empty_cast_attributes

@@ -1,8 +1,0 @@
-# Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
-
----
-setup: []
-passes:
-    - llm.fusion.token.pad_attention_mask
-cleanup:
-    - llm.dynamic_pad_update
