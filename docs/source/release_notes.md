@@ -23,7 +23,7 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
 
 - **Pre-compiled `_C` extensions in release/nightly wheels** (PyTorch >= 2.10). Wheels now ship pre-built stable-ABI extensions for `quark.torch.kernel.hw_emulation` and `quark.onnx.operators.custom_ops`, so first-import no longer triggers a JIT compile (which previously cost ~10s per cold cache and required a host C++ compiler + nvcc/hipcc on the user machine). To keep the wheel ABI honest, the filename now carries a PEP 440 local-version segment encoding the GPU SDK family and torch major.minor it was built against, and the platform tag is no longer `py3-none-any`. For example:
   - Before: `amd_quark-0.12-py3-none-any.whl`
-  - After:  `amd_quark-0.12+cu128.torch2.10-cp312-cp312-linux_x86_64.whl` (or `+rocm71.torch2.10` on AMD, `+torch2.10` on CPU-only builds)
+  - After:  `amd_quark-0.12+cu128.torch2.10-cp312-cp312-linux_x86_64.whl` (or `+rocm71.torch2.10` on AMD, `+cpu.torch2.10` on CPU-only builds)
 
   Downstream tooling that pins by exact wheel filename — internal artifactory mirror scripts, `install_quark` variants, eval harnesses, container build recipes — must broaden its match pattern accordingly. The local-version segment is dot-separated rather than dash-separated (`+cu128.torch2.10`, not `+cu128-torch2.10`) because PEP 427 reserves `-` as the build-tag delimiter, so the dash form fails `packaging.utils.parse_wheel_filename`.
 

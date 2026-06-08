@@ -401,11 +401,13 @@ def _get_torch_compile_tag(torch_version: str) -> str:
 def get_accelerator_suffix() -> str:
     """Build the wheel local-version segment, e.g. ``+cu128.torch2.10``.
 
-    Encodes GPU SDK (``cuXY`` / ``rocmXY``) and torch major.minor, dot-separated
-    per PEP 440. Family comes from :func:`_accelerator_family` (auto-detected
-    from torch or forced via ``QUARK_ACCELERATOR``); SDK version comes from
-    ``torch.version.{hip,cuda}`` of the build-env torch -- the same torch ``_C``
-    is linked against, so the wheel tag and torch C++ ABI can't disagree.
+    Encodes the accelerator family (``cuXY`` / ``rocmXY`` / ``cpu``) and torch
+    major.minor, dot-separated per PEP 440. Family comes from
+    :func:`_accelerator_family` (auto-detected from torch or forced via
+    ``QUARK_ACCELERATOR``); GPU SDK version comes from ``torch.version.{hip,cuda}``
+    of the build-env torch -- the same torch ``_C`` is linked against, so the
+    wheel tag and torch C++ ABI can't disagree. CPU builds carry an explicit
+    ``cpu`` fragment mirroring torch's own ``+cpu`` tag.
 
     Note: dot-separated is non-negotiable. Issue 4625's prose example uses
     ``+cu1281-torch2.10`` with a dash, but PEP 427 treats ``-`` as a build-tag
@@ -424,7 +426,12 @@ def get_accelerator_suffix() -> str:
     elif family == "cuda" and HAS_TORCH and torch.version.cuda:
         # torch.version.cuda is already in "X.Y" form for stable torch builds.
         parts.append("cu" + torch.version.cuda.replace(".", ""))
-    # family == "cpu" -> no SDK fragment (forced CPU or no GPU torch).
+    elif family == "cpu" and HAS_TORCH:
+        # Mirror torch's own ``+cpu`` local-version tag so CPU wheels are
+        # explicitly marked rather than relying on the absence of a GPU
+        # fragment. Gated on HAS_TORCH: a torch-less sdist build has no
+        # compiled ABI to tag, so it stays bare (py3-none-any).
+        parts.append("cpu")
     torch_tag = _get_torch_compile_tag(torch_version)
     if torch_tag:
         parts.append(torch_tag)
