@@ -195,6 +195,7 @@ def _is_linear_weight_tensor(tensor_name: str) -> bool:
     A tensor is considered a Linear weight if:
     - Its parameter name is "weight" (not bias, etc.)
     - Its module name does not end with "norm" (exclude LayerNorm, RMSNorm, etc.)
+    - Its module name does not contain "embed"
 
     :param str tensor_name: The full name of the tensor (e.g., "model.layers.0.self_attn.q_proj.weight").
 
@@ -204,7 +205,11 @@ def _is_linear_weight_tensor(tensor_name: str) -> bool:
     if "." not in tensor_name:
         return False
     module_name, param_name = tensor_name.rsplit(".", 1)
-    return param_name == "weight" and not module_name.endswith("norm") and "embed" not in module_name
+    if param_name != "weight":
+        return False
+    if module_name.endswith("norm") or "embed" in module_name:
+        return False
+    return True
 
 
 def _convert_linear_weight_tensor_name_to_module_name(weight_tensor_name: str) -> str:
@@ -235,7 +240,11 @@ def _convert_linear_weight_tensor_names_to_module_names(weight_tensor_names: Ite
     return module_names
 
 
-def _get_layer_quant_config_by_tensor_name(tensor_name: str, quant_config: QConfig) -> BaseQLayerConfig | None:
+def _get_layer_quant_config_by_tensor_name(
+    tensor_name: str,
+    quant_config: QConfig,
+    tensor_loaded: "torch.Tensor | None" = None,
+) -> BaseQLayerConfig | None:
     """
     Get quantization configuration for a specific tensor by name.
 
@@ -247,11 +256,16 @@ def _get_layer_quant_config_by_tensor_name(tensor_name: str, quant_config: QConf
     :param str tensor_name: The full name of the tensor (e.g., "model.layers.0.self_attn.q_proj.weight").
     :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns,
         ``layer_quant_config`` for layer-specific configs, and ``global_quant_config`` as default.
+    :param tensor_loaded: Optional loaded tensor. When provided, 1-D tensors are rejected as
+        non-Linear (catches RMSNorm/LayerNorm weights whose names pass the name heuristic).
 
     :return: The quantization configuration for the layer, or None if the layer should not be quantized.
     :rtype: BaseQLayerConfig | None
     """
     if not _is_linear_weight_tensor(tensor_name):
+        return None
+    # RMSNorm/LayerNorm weights are 1-D; Linear weights are always >=2-D.
+    if tensor_loaded is not None and tensor_loaded.ndim < 2:
         return None
 
     module_name = _convert_linear_weight_tensor_name_to_module_name(tensor_name)
@@ -765,6 +779,9 @@ def _collect_tensor_names_matching_quark_exclude(
                 for tensor_name in all_tensor_names:
                     if not _is_linear_weight_tensor(tensor_name):
                         continue
+                    _shape = _peek_shape(f, tensor_name)
+                    if _shape is not None and len(_shape) < 2:
+                        continue
                     module_name = _convert_linear_weight_tensor_name_to_module_name(tensor_name)
                     if any(fnmatch.fnmatch(module_name, pattern) for pattern in quant_config.exclude):
                         excluded_tensor_names.append(tensor_name)
@@ -946,7 +963,8 @@ def _recover_fp8_weights(
                     quark_scale_name = f"{weight_name}_scale"
                     recovered_tensors[quark_scale_name] = f.get_tensor(sibling_scale_name)
                 continue
-            if _is_linear_weight_tensor(weight_name):
+            _w_shape = _peek_shape(f, weight_name)
+            if _is_linear_weight_tensor(weight_name) and (_w_shape is None or len(_w_shape) >= 2):
                 chunk_rows = _resolve_presharded_chunk_rows(weight_name, presharded_weights)
                 # Pass ``chunk_rows`` only when explicitly set, so callers that
                 # monkeypatch ``_weight_dequant_fp8`` with the previous
@@ -1384,6 +1402,7 @@ def _quantize_and_save_safetensor_shard(
         layer_config = _get_layer_quant_config_by_tensor_name(
             tensor_name=tensor_name,
             quant_config=quant_config,
+            tensor_loaded=tensor,
         )
 
         if layer_config is not None:

@@ -22,6 +22,7 @@ from quark.torch.quantization.file2file_quantization import (
     _convert_linear_weight_tensor_names_to_module_names,
     _export_config,
     _export_quant_config,
+    _get_layer_quant_config_by_tensor_name,
     _get_model_dtype_from_hf_model_config,
     _get_non_quantized_tensor_names_from_model_safetensors,
     _is_mxfp4_source_pattern,
@@ -306,6 +307,69 @@ def test_convert_linear_weight_name_helpers_cover_module_name_conversion() -> No
         ]
     )
     assert module_names == {"model.layers.0.q_proj"}
+
+
+def test_get_layer_quant_config_by_tensor_name_skips_1d_weight() -> None:
+    """1-D weights (RMSNorm/LayerNorm) must be rejected even when their name passes the heuristic.
+
+    Covers the ``tensor_loaded.ndim < 2`` guard introduced to fix the
+    mtp.pre_fc_norm_hidden false-positive: the module name ends with "hidden"
+    rather than "norm", so the name heuristic alone cannot catch it.
+    """
+    qconfig = _build_minimal_quant_config()
+    # 1-D norm weight whose name passes _is_linear_weight_tensor → must return None
+    assert (
+        _get_layer_quant_config_by_tensor_name(
+            "mtp.pre_fc_norm_hidden.weight",
+            qconfig,
+            tensor_loaded=torch.ones(4096),
+        )
+        is None
+    )
+    # 2-D linear weight → must return a config (not None)
+    assert (
+        _get_layer_quant_config_by_tensor_name(
+            "model.layers.0.q_proj.weight",
+            qconfig,
+            tensor_loaded=torch.ones(128, 128),
+        )
+        is not None
+    )
+
+
+def test_collect_tensor_names_matching_quark_exclude_skips_1d_norm_weight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_peek_shape guard must filter 1-D norm weights from the exclude-scan path.
+
+    Covers the inline ``_shape is not None and len(_shape) < 2`` guard in
+    ``_get_safetensor_excluded_module_names``.
+    """
+    fake_tensors = {
+        "model.layers.0.q_proj.weight": torch.ones(128, 128),  # 2-D linear
+        "mtp.pre_fc_norm_hidden.weight": torch.ones(128),  # 1-D norm
+    }
+    fake_dtype_map = dict.fromkeys(fake_tensors, "BF16")
+
+    def fake_get_safetensor_files(_path: str) -> list[str]:
+        return ["dummy.safetensors"]
+
+    def fake_safe_open(_path: str, framework: str) -> _FakeSafeOpen:
+        return _FakeSafeOpen(fake_tensors, dtype_name_map=fake_dtype_map)
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        fake_get_safetensor_files,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.safe_open",
+        fake_safe_open,
+    )
+
+    # Wildcard exclude matches both tensors by name; shape guard must drop the 1-D one
+    excluded = _collect_tensor_names_matching_quark_exclude("dummy_path", _build_minimal_quant_config(exclude=["*"]))
+    assert "model.layers.0.q_proj.weight" in excluded
+    assert "mtp.pre_fc_norm_hidden.weight" not in excluded
 
 
 def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
