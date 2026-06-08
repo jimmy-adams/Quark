@@ -41,6 +41,14 @@ runs:
       id: docker_pull
       shell: bash
       run: |
+        set -euo pipefail
+        # Run login+pull in an isolated, empty Docker config so the runner's
+        # stale/stored credentials are not auto-attached. Login uses only the
+        # supplied secrets, and the throwaway dir avoids mutating the shared
+        # runner config (which would race other jobs).
+        DOCKER_CONFIG="$(mktemp -d)"
+        export DOCKER_CONFIG
+        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
         python .github/scripts/docker_login_and_pull.py \
           --registry "${{ inputs.registry }}" \
           --image "${{ inputs.image }}" \
