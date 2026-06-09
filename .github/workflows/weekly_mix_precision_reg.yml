@@ -1,0 +1,293 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly Mix Precision Regression Test
+
+on:
+  schedule:
+    # GitHub Actions cron uses UTC. 10:00 UTC Saturday = 18:00 China Standard Time Saturday.
+    - cron: '0 10 * * 6'
+  workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL (or local path) to install instead of from artifactory/source. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled weekly run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (empty=latest). For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel (JIT-builds against the vLLM container torch); false installs the native wheel matching the container. NOTE: the vLLM container pins its own torch/python/rocm, so a matching native variant may not be published -- prefer universal (or source) here.'
+        type: string
+        required: false
+        default: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1 – Prepare matrix
+  # ---------------------------------------------------------------------------
+  Prepare-mix-precision-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_json: ${{ steps.set-matrix.outputs.matrix_json }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - cfg_name: "mix_precision"
+              model_name: Qwen3.5-397B-A17B
+              model_path_suffix: Qwen/Qwen3.5-397B-A17B
+              tp: 8
+              require_gpu_count: 8
+              runner: MI325
+              vllm_image_name: "vllm/vllm-openai-rocm:v0.19.0"
+              vllm_selector_vllm_version: "0.19.0"
+              vllm_accelerator_version: rocm-7.2
+              vllm_os_version: ubuntu-22.04
+              vllm_python_version: "3.12"
+              vllm_pytorch_version: "2.9.1"
+              transformers_version: "5.2.0"
+              mix_precision_args: >-
+                --granularity module
+                --hardware mi355
+                --gsm8k_num_samples 1319
+                --eval_threshold 1.02
+                --num_calib_samples 512
+                --calib_seq_len 2048
+                --min_kv_scale 0.0
+                --no-kv-cache-quant
+                --search_configs native ptpc_fp8 fp8 mxfp4_fp8 mxfp4
+                --exclude "lm_head" "*mlp.gate" "mtp.*" "model.visual.*" "*mlp.gate.linear" "*shared_expert_gate*" "*.shared_expert.*"
+                --gpu-memory-utilization 0.8
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          python3 -c "
+          import yaml, json
+          m = yaml.safe_load(open('matrix.yaml'))
+          print(json.dumps(m))
+          " > matrix.json
+          {
+            echo "matrix_json<<EOF"
+            cat matrix.json
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+
+  # ---------------------------------------------------------------------------
+  # Job 2 – Per-model matrix job: run mix_precision search inside vLLM container
+  # ---------------------------------------------------------------------------
+  llm_mix_precision:
+    needs: Prepare-mix-precision-matrix
+    runs-on: ${{ matrix.runner || 'ROCm' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJson(needs.Prepare-mix-precision-matrix.outputs.matrix_json) }}
+    timeout-minutes: 2880
+    steps:
+      - name: Checkout quark
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Select GPU(s)
+        id: select_gpus
+        uses: ./.github/actions/select_gpus
+        with:
+          required-gpus: ${{ matrix.require_gpu_count }}
+      - name: Select Docker image
+        id: select-docker-image
+        run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version "${{ matrix.vllm_accelerator_version }}" \
+            --os-version "${{ matrix.vllm_os_version }}" \
+            --python-version "${{ matrix.vllm_python_version }}" \
+            --pytorch-version "${{ matrix.vllm_pytorch_version }}" \
+            --image-name "${{ matrix.vllm_image_name }}" \
+            --vllm-version "${{ matrix.vllm_selector_vllm_version }}"
+      - name: Configure Docker login (when needed) and pull image
+        id: docker-pull
+        uses: ./.github/actions/docker_login_and_pull
+        with:
+          registry: ${{ steps.select-docker-image.outputs.registry }}
+          image: ${{ steps.select-docker-image.outputs.image }}
+          tag: ${{ steps.select-docker-image.outputs.tag }}
+          image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+          is-public: ${{ steps.select-docker-image.outputs.is_public }}
+          full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+          registry-username: ${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_USERNAME }}
+          registry-password: ${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_PASSWORD }}
+      - name: Run mix_precision search
+        env:
+          CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
+          HF_HOME: /group/amdneuralopt/huggingface/
+          HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
+          # Forwarded verbatim into the container (the value carries embedded
+          # quotes like --exclude "lm_head"); `docker run -e MIX_PRECISION_ARGS`
+          # below passes it through by name so nothing re-parses the quotes.
+          MIX_PRECISION_ARGS: ${{ matrix.mix_precision_args }}
+          # Install selection (wheel URL > artifactory package > source). The
+          # scheduled weekly run always tests the freshly published nightly
+          # wheel; manual runs honor the dispatch inputs.
+          QUARK_ARTIFACTORY_PACKAGE: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+          QUARK_ARTIFACTORY_VERSION: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+          QUARK_WHEEL_PATH_OR_URL: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+          QUARK_WHEEL_UNIVERSAL: ${{ inputs.quark_wheel_universal || 'true' }}
+        run: |
+          MODEL_PATH="${HF_HOME}/pretrained_models/${{ matrix.model_path_suffix }}"
+
+          TEST_CMD="${GITHUB_WORKSPACE}/tools/ci/run_torch_mix_precision_regression_test.sh \
+            '${{ matrix.cfg_name }}' \
+            '${{ matrix.model_name }}' \
+            '${MODEL_PATH}' \
+            '${{ matrix.tp }}' \
+            '${{ matrix.vllm_python_version }}' \
+            '${{ matrix.vllm_pytorch_version }}' \
+            '${{ matrix.vllm_accelerator_version }}' \
+            '${{ matrix.transformers_version }}'"
+
+          docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 64G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /sys:/sys:ro \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -v "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}" \
+          -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
+          -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          -e GITHUB_ACTIONS=True \
+          -e MIX_PRECISION_ARGS \
+          -e QUARK_ARTIFACTORY_PACKAGE="${QUARK_ARTIFACTORY_PACKAGE}" \
+          -e QUARK_ARTIFACTORY_VERSION="${QUARK_ARTIFACTORY_VERSION}" \
+          -e QUARK_WHEEL_PATH_OR_URL="${QUARK_WHEEL_PATH_OR_URL}" \
+          -e QUARK_WHEEL_UNIVERSAL="${QUARK_WHEEL_UNIVERSAL}" \
+          --entrypoint /bin/bash \
+          ${{ steps.docker-pull.outputs.image }} \
+          -c "${TEST_CMD}"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: logs_mix_precision_${{ matrix.model_name }}_${{ matrix.cfg_name }}
+          path: ${{ github.workspace }}/logs_mix_precision_${{ matrix.model_name }}_${{ matrix.cfg_name }}/*
+
+      - name: Prepare email body
+        if: always()
+        shell: bash
+        run: |
+          LOG_DIR="${GITHUB_WORKSPACE}/logs_mix_precision_${{ matrix.model_name }}_${{ matrix.cfg_name }}"
+          LOG="${LOG_DIR}/output.log"
+          BODY="${GITHUB_WORKSPACE}/email_body.txt"
+
+          {
+            echo "Weekly Mix Precision Regression finished with status: ${{ job.status }}"
+            echo
+            echo "Model:    ${{ matrix.model_name }}"
+            echo "Config:   ${{ matrix.cfg_name }}"
+            echo "Branch:   ${{ github.ref_name }}"
+            echo "Commit:   ${{ github.sha }}"
+            echo "Run URL:  ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "----- mix_precision search summary -----"
+          } > "${BODY}"
+
+          if [ -f "${LOG}" ]; then
+            # Slice from the "Original model" line through the rank table
+            # (stop just before the "ppl dot plot" / "gsm8k dot plot" section),
+            # then strip the leading "<timestamp> - ...run_helpers - " prefix
+            # so each line starts at "INFO - ".
+            awk '
+              /Original model/ { capture = 1 }
+              capture && /dot plot by rank/ { exit }
+              capture { print }
+            ' "${LOG}" \
+              | sed -E 's/.*run_helpers - //' \
+              >> "${BODY}"
+          else
+            echo "(output.log not found at ${LOG})" >> "${BODY}"
+          fi
+
+      - name: Generate email recipients
+        id: generate_recipients
+        if: always()
+        run: |
+          echo "Event name: ${{ github.event_name }}"
+
+          # Manual run: notify only the person who triggered it.
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            trigger_email="${{ github.actor }}@amd.com"
+            echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+            echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+            exit 0
+          fi
+
+          # Scheduled/auto run: notify the team list plus the fixed owners/leads.
+          base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+          fixed_recipients="yuzho@amd.com,k.wang@amd.com"
+          all_recipients=$({ printf '%s\n' "${base_recipients}"; printf '%s\n' "${fixed_recipients}"; } \
+            | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u | paste -sd ',' -)
+
+          echo "Combined recipients: ${all_recipients}"
+          echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+
+      - name: Send email notification
+        if: always() && steps.generate_recipients.outputs.recipients != ''
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "Weekly Mix Precision Regression Results (${{ matrix.model_name }} / ${{ matrix.cfg_name }}) - ${{ job.status }}"
+          to: ${{ steps.generate_recipients.outputs.recipients }}
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          body: file://${{ github.workspace }}/email_body.txt
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}

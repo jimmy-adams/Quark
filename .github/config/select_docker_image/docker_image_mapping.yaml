@@ -222,3 +222,17 @@ mappings:
     tag: "v0.17.0"
     is_public: true
     description: Public vLLM OpenAI-compatible ROCm image
+
+  - image_name: vllm/vllm-openai-rocm:v0.19.0
+    vllm_version: "0.19.0"
+    accelerator_version: rocm-7.2
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.1"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: vllm/vllm-openai-rocm
+    tag: "v0.19.0"
+    is_public: true
+    description: Public vLLM OpenAI-compatible ROCm image
