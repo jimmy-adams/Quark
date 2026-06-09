@@ -147,7 +147,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1 VLLM_ROCM_USE_AITER=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Qwen3-Coder-480B-A35B-Instruct
@@ -170,7 +170,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1 VLLM_ROCM_USE_AITER=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: DeepSeek-OCR
@@ -231,7 +231,7 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
-              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1 VLLM_ROCM_USE_AITER=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2-Instruct-0905
@@ -313,7 +313,7 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.1"
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
-              eval_vllm_env_vars: ""
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"
               eval_vllm_reinstall_from_source: "false"
               eval_trust_remote_code: true
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
@@ -883,6 +883,8 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
+              # No AITER: it hangs the whole runner during wikitext/PPL. Use TRITON.
+              eval_vllm_env_vars: ""
               # lm-eval 0.4.11 still hard-imports `ray` at the module top
               # (vllm_causallms.py:14); keep ray in the pip spec so installation
               # is self-contained regardless of what the image preinstalls.
