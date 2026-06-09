@@ -6,6 +6,7 @@
 
 import torch
 
+from quark.common.data_type import BaseFP8_E5M3
 from quark.torch.kernel.float8_e5m3.lookup import E5M3_LOOKUP_TABLE
 
 
@@ -142,5 +143,6 @@ def reference_dequantize_float8_e5m3(inputs: torch.Tensor) -> torch.Tensor:
 
 def reference_float32_qdq_to_float8_e5m3(inputs_f32: torch.Tensor) -> torch.Tensor:
     """Reference implementation using separate quantize + dequantize."""
+    inputs_f32 = torch.clamp(inputs_f32, BaseFP8_E5M3.min_value, BaseFP8_E5M3.max_value)
     e5m3_bits = reference_convert_fp32_to_e5m3_bits(inputs_f32)
     return reference_dequantize_float8_e5m3(e5m3_bits)

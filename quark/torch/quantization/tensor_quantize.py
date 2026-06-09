@@ -22,7 +22,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointTy
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 from quark.torch.quantization.constants import (
     INT_QUANT_DTYPES,
-    ALL_QUANT_DTYPES,
+    SCALED_QUANT_DTYPES,
     USING_NON_SCALED_QUANT,
 )
 from quark.torch.utils import assert_no_nan
@@ -620,7 +620,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
 
     def to_frozen_module(self, frozen_params: bool) -> nn.Module:
         frozen_fake_quantize_model = FrozenScaledFakeQuantize(self.dtype, self.quant_spec)
-        if self.dtype in ALL_QUANT_DTYPES:
+        if self.dtype in SCALED_QUANT_DTYPES:
             frozen_fake_quantize_model.register_buffer("scale", self.scale, persistent=self.persistent)
 
             persistent = self.persistent and self.dtype in INT_QUANT_DTYPES
@@ -900,7 +900,7 @@ class SequentialQuantize(nn.Sequential):
         for quantizer_index, quantizer in enumerate(quantizers):
             if quantizer.is_scale_quant and quantizer_index > 0:
                 preceding_quantizer = quantizers[quantizer_index - 1]
-                is_fp8_scale = quantizer.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+                is_fp8_scale = quantizer.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp8_e5m3)
                 if is_fp8_scale and hasattr(preceding_quantizer.observer, "amax"):
                     _, element_format_max = calculate_qmin_qmax(preceding_quantizer.quant_spec.dtype)
                     quantizer.observer.quant_max_first_level = float(element_format_max)
@@ -958,7 +958,7 @@ class SequentialQuantize(nn.Sequential):
                 if module.is_scale_quant:
                     self._validate_scale_quantizer(module_index)
                     preceding_quantizer = self[module_index - 1]
-                    is_fp8_scale = module.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+                    is_fp8_scale = module.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp8_e5m3)
                     if is_fp8_scale and hasattr(preceding_quantizer.observer, "amax"):
                         # Combined division: in two-stage quantization, the global scale is
                         # normally computed as two sequential divisions:

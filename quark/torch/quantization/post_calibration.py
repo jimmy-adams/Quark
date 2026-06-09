@@ -58,7 +58,7 @@ def realign_single_sequential_quantizer(sequential_quantizer: SequentialQuantize
         if not next_quantizer.is_scale_quant:
             continue
 
-        is_fp8_scale_quantizer = next_quantizer.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+        is_fp8_scale_quantizer = next_quantizer.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp8_e5m3)
         if not is_fp8_scale_quantizer:
             continue
 

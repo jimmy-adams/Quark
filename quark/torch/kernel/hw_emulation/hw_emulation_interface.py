@@ -471,6 +471,28 @@ def fake_quantize_fp8_e5m2(
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
+def scaled_fake_quantize_fp8_e5m3(
+    inputs: torch.Tensor,
+    scale: torch.Tensor | None = None,
+    axis: int | None = None,
+    qscheme: str | None = None,
+    quant_dtype: str | None = None,
+    group_size: int | None = None,
+    **kwargs: Any,
+) -> torch.Tensor:
+    """Fake quantize to FP8 E5M3 format with scaling.
+
+    Currently only supports per-tensor quantization scheme.
+    E5M3 format is unsigned (no sign bit) with range [0, 114688.0].
+    """
+    if qscheme == QSchemeType.per_tensor.value:
+        return fake_quantize_fp8_e5m3_per_tensor_with_scale(inputs, scale)
+    else:
+        raise NotImplementedError(
+            f"Unsupported qscheme={qscheme} for quant_dtype={quant_dtype}. Only per_tensor is supported for fp8_e5m3. Please open an issue."
+        )
+
+
 # Required to bypass:
 # (EngineCore_DP0 pid=493927) RuntimeError: Cannot access data pointer of Tensor (e.g. FakeTensor, FunctionalTensor). If you're using torch.compile/export/fx, it is likely that we are erroneously tracing into a custom kernel. To fix this, please wrap the custom kernel into an opaque custom op. Please see the following for details: https://pytorch.org/tutorials/advanced/custom_ops_landing_page.html
 # (EngineCore_DP0 pid=493927) While executing %scaled_fake_quantize : [num_users=1] = call_function[target=torch.ops.quark.scaled_fake_quantize](args = (fp8_e5m3, %masked_fill, None, %tensor, -1, 1, 0.0, 114688.0, 2, per_group, None), kwargs = {})
@@ -495,10 +517,6 @@ def fake_quantize_float8_e5m3(
         raise ValueError(
             f"fake_quantize_float8_e5m3 input must be float32, float16, or bfloat16, got {input_tensor.dtype}."
         )
-
-    # NOTE: Ideally, we would do this check, but looking at torch profiler it is quite expensive. We should just cast inputs <=0 to zero without any check.
-    # if not (inputs >= 0).all():
-    #     raise ValueError("E5M3 only supports positive values (no sign bit).")
 
     original_dtype = input_tensor.dtype
 
@@ -692,6 +710,30 @@ fake_quantize_fp8_e4m3_per_tensor_with_scale = partial(
 fake_quantize_fp8_e5m2_per_tensor_with_scale = partial(
     fake_quantize_fp8_per_tensor_with_scale, dtype=torch.float8_e5m2, max_value=57344
 )
+
+
+def fake_quantize_fp8_e5m3_per_tensor_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+    """Fake quantize to FP8 E5M3 format with per-tensor scale.
+
+    E5M3 is unsigned (no sign bit), so we clamp to [0, max_value].
+    We use the custom E5M3 quantization/dequantization implementation.
+    """
+    original_dtype = inputs.dtype
+
+    # Convert to float32 for E5M3 quantization
+    inputs = inputs.to(torch.float32)
+    scale_f32 = scale.to(torch.float32)
+
+    # Scale the input
+    inputs = inputs / scale_f32
+
+    # Apply E5M3 quantization and dequantization
+    output = torch.ops.torch_guard._float32_qdq_to_float8_e5m3_func(inputs)
+
+    # Scale back and restore original dtype
+    output = output * scale_f32
+
+    return output.to(original_dtype)
 
 
 def fake_quantize_fp8_per_channel_with_scale(
@@ -1376,23 +1418,29 @@ def real_quantize_with_dtype_convert(
 
 def real_quantize_float8_e5m3(
     inputs: torch.Tensor,
+    scale: torch.Tensor | None = None,
     **kwargs: Any,
 ) -> torch.Tensor:
     """
     Real quantize float32 tensor to float8_e5m3 format stored as uint8.
     E5M3 format: 5 exponent bits, 3 mantissa bits, no sign bit.
+
+    If a per-tensor scale (global) is given, inputs are normalized by it
+    first: round_e5m3(inputs / scale). scale=None casts directly.
     """
-    if not (inputs >= 0).all():
+    # TODO: Support native BF16/FP16 processing here.
+    inputs_f32 = inputs.to(torch.float32)
+    if scale is not None:
+        inputs_f32 = inputs_f32 / scale.to(torch.float32)
+
+    if not (inputs_f32 >= 0).all():
         raise ValueError("E5M3 only supports positive values (no sign bit)")
 
     # Clamp input to max E5M3 value
-    inputs_clamped = torch.clamp(inputs, max=BaseFP8_E5M3.max_value)
-
-    # TODO: Support native BF16/FP16 processing here.
-    inputs_f32 = inputs_clamped.to(torch.float32)
+    inputs_clamped = torch.clamp(inputs_f32, max=BaseFP8_E5M3.max_value)
 
     # Convert FP32 to E5M3 bits
-    return convert_fp32_to_e5m3_bits_func(inputs_f32)
+    return convert_fp32_to_e5m3_bits_func(inputs_clamped)
 
 
 def real_quantize_int_per_tensor_affine(
@@ -1926,6 +1974,7 @@ DTYPE_TO_FAKE_QUANTIZE_FUNCS = {
     Dtype.uint8.value: fake_quantize_int,
     Dtype.fp8_e4m3.value: fake_quantize_fp8_e4m3,
     Dtype.fp8_e5m2.value: fake_quantize_fp8_e5m2,
+    Dtype.fp8_e5m3.value: scaled_fake_quantize_fp8_e5m3,
     Dtype.bfloat16.value: fake_quantize_with_dtype_convert,
     Dtype.float16.value: fake_quantize_with_dtype_convert,
     Dtype.fp4.value: fake_quantize_fp4_fp6,

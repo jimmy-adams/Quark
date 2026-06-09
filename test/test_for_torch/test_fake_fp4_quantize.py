@@ -10,13 +10,20 @@ import torch.nn as nn
 from torch import ops  # type: ignore[attr-defined]
 from torch.utils.data import DataLoader, Dataset
 from torch_testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
+from transformers import AutoModelForCausalLM
 
 import quark.torch.kernel  # noqa
-from quark.common.utils.testing_utils import torch_device
-from quark.torch import ModelQuantizer
-from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
+from quark.common.data_type import BaseFP8_E5M3
+from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
+from quark.torch import LLMTemplate, ModelQuantizer
+from quark.torch.kernel.float8_e5m3 import dequantize_float8_e5m3_func
+from quark.torch.kernel.hw_emulation.hw_emulation_interface import (
+    fake_quantize_mx,
+    fake_quantize_non_mx,
+    real_quantize_float8_e5m3,
+)
 from quark.torch.quantization.config.config import FP4PerGroupSpec, QConfig, QLayerConfig, QTensorConfig
-from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_dtype_params, reshape_to_blocks
@@ -312,3 +319,114 @@ def test_fp4_per_group_scale(scale_format):
     quantizer = FakeQuantizeBase.get_fake_quantize(spec)
 
     run_torch_op_variants(lambda: quantizer(x.clone()))
+
+
+@pytest.mark.parametrize(
+    "scheme,group_size",
+    [
+        ("rocfp4_global16", 16),
+        ("rocfp4_global32", 32),
+    ],
+)
+def test_rocfp4_global_scale_scheme(scheme, group_size):
+    """Test ROCFP4 global scale schemes with FP8 E5M3 scale quantization.
+
+    This test verifies that the ROCFP4 global scale schemes are correctly configured
+    with FP4 per-group quantization and FP8 E5M3 per-tensor scale quantization.
+    """
+    # Use a tiny model for fast testing
+    MODEL_NAME = "amd-quark/tiny-llama-fast-tokenizer"
+
+    # Load model
+    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, **FROM_PRETRAINED_KWARGS).eval().to(torch_device)
+
+    # Create simple dataloader
+    input_ids = torch.ones(1, 16, dtype=torch.long, device=torch_device)
+    dataloader = DataLoader([input_ids], batch_size=1)
+
+    # Get config from template
+    template = LLMTemplate.get(model_type=model.config.model_type)
+    config = template.get_config(scheme=scheme)
+
+    # Verify configuration
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+
+    # Weight: Two-stage quantization (FP4 per-group with FP8 E5M3 scale, static)
+    assert isinstance(config.global_quant_config.weight, list)
+    assert len(config.global_quant_config.weight) == 2
+
+    # First stage: FP4 per-group
+    weight_first_stage = config.global_quant_config.weight[0]
+    assert weight_first_stage.dtype == Dtype.fp4
+    assert weight_first_stage.qscheme == QSchemeType.per_group
+    assert weight_first_stage.group_size == group_size
+    assert weight_first_stage.is_dynamic is False
+    assert weight_first_stage.ch_axis == -1
+    assert weight_first_stage.is_scale_quant is False
+
+    # Second stage: FP8 E5M3 scale quantization
+    weight_second_stage = config.global_quant_config.weight[1]
+    assert weight_second_stage.dtype == Dtype.fp8_e5m3
+    assert weight_second_stage.qscheme == QSchemeType.per_tensor
+    assert weight_second_stage.scale_type == ScaleType.float32
+    assert weight_second_stage.is_dynamic is False
+    assert weight_second_stage.is_scale_quant is True
+
+    # Activation: Two-stage quantization (FP4 per-group with FP8 E5M3 scale, dynamic)
+    assert isinstance(config.global_quant_config.input_tensors, list)
+    assert len(config.global_quant_config.input_tensors) == 2
+
+    # First stage: FP4 per-group (dynamic)
+    input_first_stage = config.global_quant_config.input_tensors[0]
+    assert input_first_stage.dtype == Dtype.fp4
+    assert input_first_stage.qscheme == QSchemeType.per_group
+    assert input_first_stage.group_size == group_size
+    assert input_first_stage.is_dynamic is True
+    assert input_first_stage.ch_axis == -1
+    assert input_first_stage.is_scale_quant is False
+
+    # Second stage: FP8 E5M3 scale quantization (dynamic)
+    input_second_stage = config.global_quant_config.input_tensors[1]
+    assert input_second_stage.dtype == Dtype.fp8_e5m3
+    assert input_second_stage.qscheme == QSchemeType.per_tensor
+    assert input_second_stage.is_dynamic is False
+    assert input_second_stage.is_scale_quant is True
+    assert input_second_stage.scale_type == ScaleType.float32
+
+    # Quantize model to ensure the scheme works end-to-end
+    quantizer = ModelQuantizer(config)
+    quant_model = quantizer.quantize_model(model, dataloader)
+
+    # Verify quantized model is functional
+    assert quant_model is not None
+
+    # Verify model can perform forward pass
+    with torch.no_grad():
+        output = quant_model(input_ids)
+
+    assert output.logits is not None
+    assert output.logits.shape == (1, 16, model.config.vocab_size)
+
+
+@pytest.mark.parametrize("group_size", [16, 32])
+def test_real_quantize_float8_e5m3_global_scale(group_size):
+    """rocfp4_global: real_quantize_float8_e5m3 stores round_e5m3(block_scale /
+    global scale), so dequantizing and multiplying the global scale back recovers
+    block_scale.
+    """
+    num_groups = 4096 // group_size
+    block_scale = torch.rand(1, num_groups, dtype=torch.float32) * 0.02 + 1e-3
+    # per-tensor global scale: map the largest block scale to the E5M3 max.
+    global_scale = block_scale.max() / BaseFP8_E5M3.max_value
+
+    stored = real_quantize_float8_e5m3(block_scale, scale=global_scale)
+    recovered = dequantize_float8_e5m3_func(stored) * global_scale
+
+    # Effective per-group scale is recovered up to a single E5M3 rounding step.
+    assert torch.allclose(recovered, block_scale, rtol=2**-3)
+
+    # Pre-fix control: without the global scale the block scale is cast directly
+    # (no normalization), so the stored value differs from the two-stage one.
+    stored_pre_fix = real_quantize_float8_e5m3(block_scale)
+    assert not torch.equal(stored, stored_pre_fix)

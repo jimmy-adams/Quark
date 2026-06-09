@@ -261,7 +261,7 @@ class UniformScalingObserver(ObserverBase):
 
     def calculate_qparams(self, min_val: torch.Tensor, max_val: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
-        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
+        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp8_e5m3]:
             return self.calculate_fp8_quant_parameters(min_val, max_val)
         elif self.dtype == Dtype.fp4:
             return self.calculate_fp4_quant_parameters(min_val, max_val)
@@ -1144,7 +1144,7 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
 
     def calculate_qparams(self, min_val: torch.Tensor, max_val: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
-        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
+        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp8_e5m3]:
             _scale, _zero_point = super().calculate_fp8_quant_parameters(min_val, max_val)
         else:
             _scale, _zero_point = super().calculate_int_quant_params(min_val, max_val)

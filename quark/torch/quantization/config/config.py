@@ -1112,6 +1112,34 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E5M3 per tensor quantization",
+        "FP8E5M3PerTensorSpec",
+        r"""
+        observer_method="min_max",
+        is_dynamic=False
+    """,
+    )
+)
+class FP8E5M3PerTensorSpec(DataTypeSpec):
+    observer_method: str | None = "min_max"
+    scale_type: str | None = None
+    is_dynamic: bool | None = False
+
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
+            dtype=Dtype.fp8_e5m3,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=True,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
+
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
         "FP8E4M3 per channel quantization", "FP8E4M3PerChannelSpec", "is_dynamic=False, ch_axis=0"
     )
 )

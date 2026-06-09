@@ -17,6 +17,7 @@ from quark.torch.quantization.config.config import (
     FP4PerGroupSpec,
     FP8E4M3PerChannelSpec,
     FP8E4M3PerTensorSpec,
+    FP8E5M3PerTensorSpec,
     Int4PerChannelSpec,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
@@ -288,6 +289,30 @@ class FP4Block16ScaleE4M3Scheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
+class ROCFP4GlobalScaleScheme(QuantizationScheme):
+    """Scheme for FP4 per-group quantization with FP8 E5M3 global scale quantization for both weights and activations.
+
+    Uses FP4 per-group with FP8 E5M3 per-tensor global scale quantization.
+    This is a two-stage quantization where the scale itself is quantized to FP8 E5M3 format.
+    Weights use static quantization while activations use dynamic quantization.
+    """
+
+    def __init__(self, group_size: int) -> None:
+        self.group_size = group_size
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = ScaleQuantSpec(
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=self.group_size, is_dynamic=False, scale_type="float32"),
+            second_stage=FP8E5M3PerTensorSpec(observer_method="min_max", is_dynamic=False, scale_type="float32"),
+        ).to_quantization_spec()
+        input_spec = ScaleQuantSpec(
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=self.group_size, is_dynamic=True, scale_type="float32"),
+            second_stage=FP8E5M3PerTensorSpec(observer_method="min_max", is_dynamic=False, scale_type="float32"),
+        ).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class QuantizationSchemeCollection:
     """Collection for quantization schemes."""
 
@@ -342,6 +367,8 @@ class QuantizationSchemeCollection:
         self._schemes["nvfp4"] = FP4Block16ScaleE4M3Scheme()
         # Legacy alias kept for backward compatibility with saved configs / older scripts.
         self._schemes["fp4_block16_scale_e4m3"] = self._schemes["nvfp4"]
+        self._schemes["rocfp4_global16"] = ROCFP4GlobalScaleScheme(group_size=16)  # E5M3 global scale, group_size=16
+        self._schemes["rocfp4_global32"] = ROCFP4GlobalScaleScheme(group_size=32)  # E5M3 global scale, group_size=32
 
         # TODO: add later the following (names to be defined) that do not involve a global scale:
         # fp4_block16, with E8M0 scale.

@@ -7,6 +7,7 @@ import torch
 import triton  # type: ignore
 import triton.language as tl  # type: ignore
 
+from quark.common.data_type import BaseFP8_E5M3
 from quark.torch.kernel.float8_e5m3.lookup import E5M3_LOOKUP_TABLE
 
 
@@ -49,6 +50,8 @@ def fp8_e5m3_qdq(inputs_f32: torch.Tensor) -> torch.Tensor:
     """
     if inputs_f32.dtype != torch.float32:
         raise ValueError(f"Input must be float32, got {inputs_f32.dtype}.")
+
+    inputs_f32 = torch.clamp(inputs_f32, BaseFP8_E5M3.min_value, BaseFP8_E5M3.max_value)
 
     output = torch.empty_like(inputs_f32, dtype=torch.float32)
     n_elements = inputs_f32.numel()

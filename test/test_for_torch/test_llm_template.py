@@ -131,6 +131,8 @@ def test_supported_schemes():
         "fp4_block16_scale_e4m3",  # legacy alias of nvfp4
         "rocfp4",
         "rocfp4_g32",
+        "rocfp4_global16",
+        "rocfp4_global32",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
