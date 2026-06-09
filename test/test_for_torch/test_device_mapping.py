@@ -5,6 +5,8 @@
 
 """Tests for quark.torch.utils.llm.device_mapping module."""
 
+from types import SimpleNamespace
+
 import pytest
 import torch
 import torch.nn as nn
@@ -13,6 +15,7 @@ from quark.common.utils.testing_utils import require_accelerate, require_torch_m
 from quark.torch.utils.llm import device_mapping as device_mapping_module
 from quark.torch.utils.llm.device_mapping import (
     _log_device_map_distribution,
+    build_skeleton_from_config,
     check_need_rebalance,
     create_auto_adjusted_device_map,
     get_no_split_modules,
@@ -323,3 +326,52 @@ def test_create_auto_adjusted_device_map_no_num_hidden_layers(monkeypatch, capfd
 
     assert result == "auto"
     assert "Cannot determine num_hidden_layers" in capfd.readouterr().err
+
+
+# =============================================================================
+# Shared build_skeleton_from_config (preview_device_map + create_model_skeleton)
+# =============================================================================
+
+
+def test_build_skeleton_from_config_creates_meta_model():
+    """build_skeleton_from_config (shared with create_model_skeleton) builds a meta-device model."""
+    transformers_module = pytest.importorskip("transformers")
+    pytest.importorskip("accelerate")
+
+    config = transformers_module.AutoConfig.from_pretrained(QWEN2_5_MODEL_ID, trust_remote_code=True)
+    model = build_skeleton_from_config(config, trust_remote_code=True)
+    assert hasattr(model, "model") and hasattr(model.model, "layers")
+    # All parameters should be on meta device — zero memory.
+    assert all(p.device.type == "meta" for p in model.parameters())
+
+
+@pytest.mark.parametrize(
+    "config_kwargs, expected_name",
+    [
+        # Architecture name registered for CausalLM.
+        ({"architectures": ["LlamaForCausalLM"]}, "AutoModelForCausalLM"),
+        # auto_map carries the AutoModelForCausalLM key (trust_remote_code path).
+        ({"auto_map": {"AutoModelForCausalLM": "modeling_x.MyLM"}}, "AutoModelForCausalLM"),
+        # Architecture name registered for ImageTextToText (multimodal wrapper path).
+        ({"architectures": ["Llama4ForConditionalGeneration"]}, "AutoModelForImageTextToText"),
+        # auto_map carries the AutoModelForImageTextToText key.
+        ({"auto_map": {"AutoModelForImageTextToText": "modeling_x.MyVLM"}}, "AutoModelForImageTextToText"),
+    ],
+    ids=["arch_causal", "auto_map_causal", "arch_image_text", "auto_map_image_text"],
+)
+def test_resolve_model_class_branches(config_kwargs, expected_name):
+    pytest.importorskip("transformers")
+    if "ImageTextToText" in expected_name and not pytest.importorskip("transformers").__version__.startswith(
+        ("4.5", "4.6", "4.7", "5.")
+    ):
+        pytest.skip("AutoModelForImageTextToText requires transformers >= 4.51")
+    config = SimpleNamespace(**config_kwargs)
+    resolved = device_mapping_module._resolve_model_class(config)
+    assert resolved.__name__ == expected_name
+
+
+def test_resolve_model_class_raises_when_no_match():
+    pytest.importorskip("transformers")
+    config = SimpleNamespace(architectures=["TotallyMadeUpArch"], auto_map={})
+    with pytest.raises(ValueError, match="Cannot determine model class"):
+        device_mapping_module._resolve_model_class(config)

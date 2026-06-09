@@ -11,7 +11,6 @@ import numpy as np
 from tqdm import tqdm
 
 from quark.common.utils.import_utils import (
-    is_accelerate_available,
     is_psutil_available,
     is_torch_available,
     is_transformers_available,
@@ -21,9 +20,6 @@ from quark.torch.integrations.compressed_tensors.loading import (
     _is_compressed_tensors_model,
     _load_from_compressed_tensors,
 )
-
-if is_accelerate_available():
-    from accelerate import init_empty_weights
 
 if is_psutil_available():
     import psutil  # type: ignore[import-untyped]
@@ -40,21 +36,17 @@ if is_transformers_available():
         AutoTokenizer,
         MllamaForConditionalGeneration,
     )
-    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
     from transformers.models.dbrx.modeling_dbrx import DbrxExperts
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
-    from transformers import AutoModelForImageTextToText, Llama4ForConditionalGeneration
-    from transformers.models.auto.modeling_auto import MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES
+    from transformers import Llama4ForConditionalGeneration
     from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0"):
     # Loader handle for the multi-GPU MoE worker throttle (see ``_throttled_hf_loader``).
     import transformers.core_model_loading as _hf_loader_module  # type: ignore[no-redef]
-    from transformers.initialization import no_init_weights
 elif is_transformers_available():  # pragma: no cover
     _hf_loader_module = None  # type: ignore[assignment]
-    from transformers.modeling_utils import no_init_weights  # type: ignore[attr-defined, no-redef]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.qwen3_moe.modeling_qwen3_moe import (  # type: ignore[attr-defined]
@@ -81,7 +73,7 @@ if TYPE_CHECKING:
 from quark.common.utils.log import ScreenLogger
 
 from ..torch_utils import setattr_recursive
-from .device_mapping import create_auto_adjusted_device_map
+from .device_mapping import build_skeleton_from_config, create_auto_adjusted_device_map
 from .module_replacement import PREPROCESS_REGISTRY
 from .module_replacement.dbrx_expert import DbrxExperts_
 from .module_replacement.replacement_utils import (
@@ -535,33 +527,7 @@ def create_model_skeleton(
         trust_remote_code=trust_remote_code,
         attn_implementation=attn_implementation,
     )
-    architectures = getattr(config, "architectures", None) or []
-    architecture = architectures[0] if architectures else None
-    auto_map = getattr(config, "auto_map", {})
-
-    model_class: type[AutoModelForCausalLM] | type[AutoModelForImageTextToText] | type[AutoModel]
-    if (
-        architecture and architecture in MODEL_FOR_CAUSAL_LM_MAPPING_NAMES.values()
-    ) or "AutoModelForCausalLM" in auto_map:
-        model_class = AutoModelForCausalLM
-    elif is_transformers_version_higher_or_equal("4.51.0") and (
-        (architecture and architecture in MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES.values())
-        or "AutoModelForImageTextToText" in auto_map
-    ):
-        model_class = AutoModelForImageTextToText
-    elif "AutoModel" in auto_map:  # pragma: no cover
-        model_class = AutoModel
-    else:
-        raise ValueError(
-            f"Cannot determine model class: architectures={architectures}, auto_map={auto_map}. "
-            f"Expected a CausalLM, ImageTextToText, or custom model with auto_map."
-        )
-    logger.info(f"Using {model_class.__name__} for {architecture}")
-
-    with no_init_weights(), init_empty_weights():
-        model = model_class.from_config(config, trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
-
-    return model
+    return build_skeleton_from_config(config, trust_remote_code=trust_remote_code)
 
 
 def save_model(model: nn.Module, tokenizer: "PreTrainedTokenizerBase | None", save_dir: str) -> None:

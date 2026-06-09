@@ -6,7 +6,12 @@
 import re
 from collections import Counter
 
-from quark.common.utils.import_utils import is_accelerate_available, is_torch_available, is_transformers_available
+from quark.common.utils.import_utils import (
+    is_accelerate_available,
+    is_torch_available,
+    is_transformers_available,
+    is_transformers_version_higher_or_equal,
+)
 
 if is_accelerate_available():
     try:
@@ -24,11 +29,62 @@ if is_torch_available():
     import torch.nn as nn
 
 if is_transformers_available():
-    from transformers import AutoConfig, AutoModelForCausalLM
+    from transformers import AutoConfig, AutoModel, AutoModelForCausalLM
+    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+    from transformers import AutoModelForImageTextToText
+    from transformers.models.auto.modeling_auto import MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0"):
+    from transformers.initialization import no_init_weights
+elif is_transformers_available():  # pragma: no cover
+    from transformers.modeling_utils import no_init_weights  # type: ignore[attr-defined, no-redef]
 
 from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+
+def _resolve_model_class(config):  # type: ignore[no-untyped-def]
+    """Pick the right HF model class for *config* using the same rules as the runtime loader."""
+    architectures = getattr(config, "architectures", None) or []
+    architecture = architectures[0] if architectures else None
+    auto_map = getattr(config, "auto_map", {}) or {}
+
+    if (
+        architecture and architecture in MODEL_FOR_CAUSAL_LM_MAPPING_NAMES.values()
+    ) or "AutoModelForCausalLM" in auto_map:
+        return AutoModelForCausalLM
+    if is_transformers_version_higher_or_equal("4.51.0") and (
+        (architecture and architecture in MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES.values())
+        or "AutoModelForImageTextToText" in auto_map
+    ):
+        return AutoModelForImageTextToText
+    if "AutoModel" in auto_map:  # pragma: no cover
+        return AutoModel
+    raise ValueError(
+        f"Cannot determine model class: architectures={architectures}, auto_map={auto_map}. "
+        f"Expected a CausalLM, ImageTextToText, or custom model with auto_map."
+    )
+
+
+def build_skeleton_from_config(config, trust_remote_code: bool = False):  # type: ignore[no-untyped-def]
+    """Instantiate an empty model on meta device from an already-loaded config.
+
+    Shared between :func:`preview_device_map` (which only needs parameter names) and
+    :func:`quark.torch.utils.llm.model_preparation.create_model_skeleton` (which loads
+    weights afterward) so the two paths can't diverge on multimodal / ``auto_map`` /
+    ``ImageTextToText`` routing.
+
+    :param config: Hugging Face config object (``PretrainedConfig`` or subclass).
+    :param trust_remote_code: Forwarded to ``from_config`` for custom architectures.
+    :returns: A model on meta device, no weights loaded.
+    """
+    model_class = _resolve_model_class(config)  # type: ignore[no-untyped-call]
+    logger.info(f"Using {model_class.__name__} for {(getattr(config, 'architectures', None) or [None])[0]}")
+    with no_init_weights(), init_empty_weights():
+        return model_class.from_config(config, trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
 
 
 def get_no_split_modules(model: nn.Module) -> list[str]:
@@ -107,8 +163,7 @@ def preview_device_map(
     logger.info("Previewing device allocation...")
 
     try:
-        with init_empty_weights():
-            model = AutoModelForCausalLM.from_config(config, trust_remote_code=True)  # type: ignore[no-untyped-call]
+        model = build_skeleton_from_config(config, trust_remote_code=True)
         model.tie_weights()
         no_split_classes = get_no_split_modules(model) if use_no_split else []
         if use_no_split and len(no_split_classes) == 0:
