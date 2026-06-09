@@ -206,7 +206,7 @@ jobs:
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ env.PYTORCH_VERSION }}
-        universal: ${{ inputs.quark_wheel_universal }}
+        universal: ${{ inputs.quark_wheel_universal || 'true' }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy

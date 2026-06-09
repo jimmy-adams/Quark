@@ -264,7 +264,7 @@ jobs:
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ env.TORCH_VERSION }}
-        universal: ${{ inputs.quark_wheel_universal }}
+        universal: ${{ inputs.quark_wheel_universal || 'true' }}
     - name: Run Vision Regression Test
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
