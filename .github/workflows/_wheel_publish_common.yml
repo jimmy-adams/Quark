@@ -145,7 +145,9 @@ jobs:
   # must publish from Linux). Only matrix.os_version is used here (artifact-name
   # matching); runner_labels is ignored.
   publish_binaries:
-    name: ${{ matrix.os_version }} | publish ${{ inputs.accelerator_version }} torch${{ inputs.pytorch_version }} py${{ inputs.python_version }} ort${{ inputs.onnxruntime_version }}
+    # The universal wheel is accelerator/torch/py-agnostic, so its tags carry no
+    # meaning -- collapse the name to just the OS + 'universal' instead.
+    name: ${{ matrix.os_version }} | publish ${{ inputs.universal_wheel && 'universal' || format('{0} torch{1} py{2} ort{3}', inputs.accelerator_version, inputs.pytorch_version, inputs.python_version, inputs.onnxruntime_version) }}
     needs:
       - select-runner-pool
       - build_binaries
@@ -171,7 +173,10 @@ jobs:
     - name: Download wheel artifact
       uses: actions/download-artifact@v3
       with:
-        name: wheel-${{ matrix.os_version }}-${{ inputs.accelerator_version }}-py${{ inputs.python_version }}-torch${{ inputs.pytorch_version }}-ort${{ inputs.onnxruntime_version }}
+        # Must mirror the upload name in _wheel_build.yml: the universal wheel
+        # collapses to a bare 'wheel-universal' (os/accel/torch/py-agnostic, and the
+        # collapsed name stays distinct from a same-(accel,py,torch,ort,os) cell).
+        name: ${{ inputs.universal_wheel && 'wheel-universal' || format('wheel-{0}-{1}-py{2}-torch{3}-ort{4}', matrix.os_version, inputs.accelerator_version, inputs.python_version, inputs.pytorch_version, inputs.onnxruntime_version) }}
         path: wheel-download
     - name: Locate downloaded wheel
       id: locate_wheel

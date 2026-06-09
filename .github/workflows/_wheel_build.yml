@@ -77,7 +77,9 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.os_version }} | build ${{ inputs.accelerator_version }} torch${{ inputs.pytorch_version }} py${{ inputs.python_version }} ort${{ inputs.onnxruntime_version }}
+    # The universal wheel is accelerator/torch/py-agnostic, so its tags carry no
+    # meaning -- collapse the name to just the OS + 'universal' instead.
+    name: ${{ matrix.os_version }} | build ${{ inputs.universal_wheel && 'universal' || format('{0} torch{1} py{2} ort{3}', inputs.accelerator_version, inputs.pytorch_version, inputs.python_version, inputs.onnxruntime_version) }}
     strategy:
       fail-fast: false
       matrix:
@@ -377,7 +379,12 @@ jobs:
     - name: Upload wheel artifact
       uses: actions/upload-artifact@v3
       with:
-        name: wheel-${{ matrix.os_version }}-${{ inputs.accelerator_version }}-py${{ inputs.python_version }}-torch${{ inputs.pytorch_version }}-ort${{ inputs.onnxruntime_version }}
+        # The universal wheel is os/accelerator/torch/py-agnostic (py3-none-any, built
+        # once), so its descriptive tags carry no meaning -- collapse the name to a
+        # bare 'wheel-universal' (like the job name). That is also inherently distinct
+        # from any platform cell, so it avoids the upload-artifact@v3 same-name merge
+        # that would otherwise drop one of two wheels sharing a name.
+        name: ${{ inputs.universal_wheel && 'wheel-universal' || format('wheel-{0}-{1}-py{2}-torch{3}-ort{4}', matrix.os_version, inputs.accelerator_version, inputs.python_version, inputs.pytorch_version, inputs.onnxruntime_version) }}
         path: |
           ${{ inputs.source_subdir }}/output_whl/*.whl
           ${{ inputs.source_subdir }}/*.zip
