@@ -40,9 +40,9 @@ permissions:
 env:
   PYTHON_VERSION: 3.13
   ONNXRUNTIME_VERSION: 1.23.2
-  PYTORCH_VERSION: 2.10.0
+  PYTORCH_VERSION: 2.11.0
   TRANSFORMERS_VERSION: 4.57.6   # InferenceMax uses a pinned transformers version
-  ACCELERATOR_VERSION: rocm-7.1
+  ACCELERATOR_VERSION: rocm-7.2
   OS_VERSION: ubuntu-22.04
   # Keep empty by default. Set eval_vllm_version per model when reinstalling from source.
   VLLM_VERSION: ""

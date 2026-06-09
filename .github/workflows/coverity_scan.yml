@@ -19,9 +19,9 @@ concurrency:
 env:
   PYTHON_VERSION: 3.13          # The latest version
   ONNXRUNTIME_VERSION: 1.23.2   # The latest version
-  PYTORCH_VERSION: 2.10.0       # The latest version
+  PYTORCH_VERSION: 2.11.0       # The latest version
   TRANSFORMERS_VERSION: 5.2.0   # The latest version
-  ACCELERATOR_VERSION: rocm-7.1
+  ACCELERATOR_VERSION: rocm-7.2
   OS_VERSION: ubuntu-22.04
 
 permissions:

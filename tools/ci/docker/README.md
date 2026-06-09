@@ -23,28 +23,28 @@ docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:0.8.1-rocm6.2.4
 
 In addition, non-official (development) images are also hosted for debugging/testing purposes:
 
-* amd_quark:YYYYMMDD-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 6.4, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda12.6.3-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm7.1-devel-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 7.1, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda12.6.3-devel-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
 
-To pull a non-official image, e.g., amd_quark:20250515-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04, run the following:
+To pull a non-official image, e.g., amd_quark:20250515-rocm7.1-devel-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm7.1-devel-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04
 ```
 
 Lastly, for CI usage, the following images without Quark installed are available:
 
-* amd_quark:YYYYMMDD-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 6.4, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda12.6.3-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm7.1-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 7.1, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda12.6.3-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.10.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
 
-To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04, run the following:
+To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm7.1-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm7.1-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04
 ```
 
 ## Tools Overview
@@ -121,7 +121,7 @@ options:
 
 **Example:**
 
-To build a Quark runtime image named amd_quark:<myusername> based on CPU, PyTorch 2.9.0, Python 3.11 and Ubuntu-22.04, run the following:
+To build a Quark runtime image named amd_quark:<myusername> based on CPU, PyTorch 2.10.0, Python 3.11 and Ubuntu-22.04, run the following:
 
 ```shell
 python manage_docker_image.py \
@@ -130,23 +130,23 @@ python manage_docker_image.py \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
-  --pytorch-version 2.9.0 \
+  --pytorch-version 2.10.0 \
   --onnxruntime-version 1.22.2 \
   --image-name amd_quark \
   --image-version `whoami` \
   --quark-version main
 ```
 
-To build a Quark runtime image based on ROCm 6.4, PyTorch 2.9.0,  Python 3.11 and Ubuntu 22.04, run the following:
+To build a Quark runtime image based on ROCm 7.1, PyTorch 2.10.0, Python 3.11 and Ubuntu 22.04, run the following:
 
 ```shell
 python manage_docker_image.py \
   --quark-from-source \
-  --accelerator-version rocm-6.4 \
+  --accelerator-version rocm-7.1 \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
-  --pytorch-version 2.9.0 \
+  --pytorch-version 2.10.0 \
   --onnxruntime-version 1.22.2 \
   --image-name amd_quark \
   --image-version `whoami` \
@@ -162,7 +162,7 @@ python manage_docker_image.py \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
-  --pytorch-version 2.9.0 \
+  --pytorch-version 2.10.0 \
   --onnxruntime-version 1.22.2 \
   --image-name amd_quark \
   --image-version 0.8.1 \
@@ -181,11 +181,11 @@ python manage_docker_image.py \
   --docker-secret=...
 ```
 
-To delete a Quark image named amd_quark/20250523-cpu-base-py3.11-torch2.9.0-ubuntu22.04 from xcoartifactory.xilinx.com/uai-docker-local:
+To delete a Quark image named amd_quark/20250523-cpu-base-py3.11-torch2.10.0-ubuntu22.04 from xcoartifactory.xilinx.com/uai-docker-local:
 
 ```shell
 python manage_docker_image.py \
-  --delete uai-docker-local/amd_quark/20250523-cpu-base-py3.11-torch2.9.0-ubuntu22.04 \
+  --delete uai-docker-local/amd_quark/20250523-cpu-base-py3.11-torch2.10.0-ubuntu22.04 \
   --docker-registry xcoartifactory.xilinx.com \
   --docker-username=... \
   --docker-secret=...
@@ -257,7 +257,7 @@ The `supported_images.json` file defines all supported combinations of:
 * Accelerator types and versions (e.g., `cpu`, `rocm-6.4`, `cuda-12.6.3`)
 * Image types (`base`, `runtime`, `devel`)
 * Python versions (e.g., `3.11`, `3.12`, `3.13`)
-* PyTorch versions (e.g., `2.9.0`)
+* PyTorch versions (e.g., `2.10.0`, `2.11.0`)
 * ONNX Runtime versions (e.g., `1.21.1`, `1.22.2`)
 
 The `json_parser.py` module validates build parameters against this configuration and provides helper functions to query supported combinations. The `manage_docker_image.py` script automatically validates all parameters before building.

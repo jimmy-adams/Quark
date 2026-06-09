@@ -25,6 +25,7 @@ from data import DataPrefetcher
 from utils import MeterBuffer, adjust_status, gpu_mem_usage, mem_usage
 from yolo_x_tiny_exp import Exp
 
+from quark.common.utils.import_utils import export_for_training
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
@@ -114,7 +115,7 @@ class Trainer:
 
         # step 1 get the traced model that in torch.fx.GraphModule format
         # We only trace part of the model, code for loss computation, detection head decode are not need to trace.
-        graph_model = torch.export.export_for_training(self.model.base_model, (dummy_input,)).module()
+        graph_model = export_for_training(self.model.base_model, (dummy_input,)).module()
         graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
         self.model.base_model = graph_model
 

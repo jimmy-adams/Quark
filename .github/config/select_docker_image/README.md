@@ -18,10 +18,10 @@ The dynamic Docker image selection system allows CI/CD workflows to automaticall
 
 This YAML file contains mappings from version combinations to Docker images. Each mapping entry includes:
 
-- `hardware_type`: Hardware type (e.g., `rocm-6.4`, `cpu`, `cuda-11.8.0`)
+- `hardware_type`: Hardware type (e.g., `rocm-7.1`, `cpu`)
 - `os_version`: OS version (e.g., `ubuntu-22.04`, `ubuntu-24.04`)
 - `python_version`: Python version (e.g., `3.12`)
-- `pytorch_version`: PyTorch version (e.g., `2.9.0`)
+- `pytorch_version`: PyTorch version (e.g., `2.10.0`)
 - `onnxruntime_version`: ONNX Runtime version (optional, can be `null` for public images)
 - `transformers_version`: Transformers version (optional, can be `null` for public images)
 - `registry`: Registry URL (e.g., `docker.io`, `xcoartifactory.xilinx.com/uai-docker-local`)
@@ -33,33 +33,33 @@ This YAML file contains mappings from version combinations to Docker images. Eac
 ### Example Entry (Public Image)
 
 ```yaml
-- hardware_type: rocm-7.1.1
-  os_version: ubuntu-24.04
+- hardware_type: rocm-7.2
+  os_version: ubuntu-22.04
   python_version: "3.12"
-  pytorch_version: "2.9.1"
+  pytorch_version: "2.11.0"
   onnxruntime_version: null  # null means "any version is acceptable"
   transformers_version: null  # null means "any version is acceptable"
   registry: docker.io
   image: rocm/pytorch
-  tag: rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1
+  tag: rocm7.2_ubuntu22.04_py3.12_pytorch_release_2.11.0
   is_public: true
-  description: Public ROCm PyTorch image for ROCm 7.1.1
+  description: Public ROCm PyTorch image for ROCm 7.2
 ```
 
 ### Example Entry (Private Image)
 
 ```yaml
-- hardware_type: rocm-6.4
+- hardware_type: rocm-7.1
   os_version: ubuntu-22.04
   python_version: "3.12"
-  pytorch_version: "2.9.0"
+  pytorch_version: "2.10.0"
   onnxruntime_version: "1.22.2"
   transformers_version: "5.2.0"
   registry: xcoartifactory.xilinx.com/uai-docker-local
   image: amd_quark
-  tag: latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
+  tag: latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04
   is_public: false
-  description: Private Quark image for ROCm 6.4 with latest versions
+  description: Private Quark image for ROCm 7.1 with latest versions
 ```
 
 ## Adding New Mappings
@@ -101,10 +101,10 @@ python .github/scripts/select_docker_image/select_docker_image.py \
 
 The following fields **must** match exactly for an entry to be considered:
 
-- `hardware_type` (e.g., `rocm-6.4`, `cpu`, `cuda-11.8.0`)
+- `hardware_type` (e.g., `rocm-7.1`, `cpu`)
 - `os_version` (e.g., `ubuntu-22.04`)
 - `python_version` (e.g., `3.12`)
-- `pytorch_version` (e.g., `2.9.0`)
+- `pytorch_version` (e.g., `2.10.0`)
 
 ### Optional Fields (ONNX Runtime and Transformers Versions)
 

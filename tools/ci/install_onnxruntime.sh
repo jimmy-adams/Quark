@@ -34,7 +34,7 @@ install_onnxruntime() {
     onnxruntime_version=${1}       # e.g., 1.22.2, 1.21.1
     accelerator_version=${2}             # e.g., cpu, cuda, rocm
     python_version=${3}            # e.g., 3.13
-    conda_env_name=${4}            # e.g., quark_reg_py313_onnxruntime1222_torch290 for python 3.13, onnxruntime 1.22.2 and torch 2.9.0
+    conda_env_name=${4}            # e.g., quark_reg_py313_onnxruntime1222_torch2100 for python 3.13, onnxruntime 1.22.2 and torch 2.10.0
     workspace_root_dir=${5}        # e.g., /root/github/quark
 
     echo "Installing ONNX Runtime ${onnxruntime_version}..."
@@ -71,10 +71,13 @@ install_onnxruntime() {
         fi
     elif [[ ${accelerator_version} =~ ^cuda-11.* ]]; then
         echo "Installing ONNXRuntime for CUDA 11.x"
-        pip install --no-cache-dir onnxruntime-gpu --extra-index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-11/pypi/simple/
+        pip install --no-cache-dir onnxruntime-gpu==${onnxruntime_version} --extra-index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-11/pypi/simple/
     elif [[ ${accelerator_version} =~ ^cuda-12.* ]]; then
-        echo "Installing ONNXRuntime for CUDA 12.X"
-        pip install --no-cache-dir onnxruntime-gpu
+        echo "Installing ONNXRuntime for CUDA 12.x"
+        pip install --no-cache-dir onnxruntime-gpu==${onnxruntime_version}
+    elif [[ ${accelerator_version} =~ ^cuda-13.* ]]; then
+        echo "Installing ONNXRuntime for CUDA 13.x"
+        pip install --no-cache-dir onnxruntime-gpu==${onnxruntime_version} --extra-index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-13/pypi/simple/
     elif [[ ${accelerator_version} =~ ^rocm* ]]; then
         # Extract ROCm version (e.g., rocm-7.1 -> 7.1)
         rocm_version=${accelerator_version#rocm-}

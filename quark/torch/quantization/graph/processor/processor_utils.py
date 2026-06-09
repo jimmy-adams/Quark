@@ -11,8 +11,6 @@ import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 from torch.fx import Node
 
-# from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
-# from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
 from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig
 from quark.torch.quantization.graph.torch_utils import (

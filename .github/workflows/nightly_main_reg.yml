@@ -39,20 +39,20 @@ on:
         required: false
         default: 'true'
       torch_version:
-        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.10.0.'
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.11.0.'
         type: string
         required: false
-        default: '2.10.0'
+        default: '2.11.0'
       python_version:
         description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
         type: string
         required: false
         default: '3.13'
       accelerator_version:
-        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.2.'
         type: string
         required: false
-        default: 'rocm-7.1'
+        default: 'rocm-7.2'
 
 permissions:
   contents: write
@@ -1126,9 +1126,9 @@ jobs:
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: ${{ inputs.torch_version || '2.10.0' }}
+      torch_version: ${{ inputs.torch_version || '2.11.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
       os_version: ubuntu-22.04
       # Automatic main run (workflow_run) always installs the freshly published
       # nightly wheel; manual runs (workflow_dispatch, e.g. on a release branch)
@@ -1322,9 +1322,9 @@ jobs:
       matrix_yaml: ${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: ${{ inputs.torch_version || '2.10.0' }}
+      torch_version: ${{ inputs.torch_version || '2.11.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
       os_version: ubuntu-22.04
       # Automatic main run always installs the freshly published nightly wheel;
       # manual runs use the dispatch inputs (empty => build from source).
@@ -1371,9 +1371,9 @@ jobs:
       matrix_yaml: ${{ needs.prepare-vision-matrix.outputs.vision_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: ${{ inputs.torch_version || '2.10.0' }}
+      torch_version: ${{ inputs.torch_version || '2.11.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
       os_version: ubuntu-22.04
       # Automatic main run always installs the freshly published nightly wheel;
       # manual runs use the dispatch inputs (empty => build from source).
@@ -1438,9 +1438,9 @@ jobs:
       matrix_yaml: ${{ needs.prepare-diffusers-matrix.outputs.diffusers_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
-      torch_version: ${{ inputs.torch_version || '2.10.0' }}
+      torch_version: ${{ inputs.torch_version || '2.11.0' }}
       transformers_version: 5.2.0    # The latest version
-      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.1' }}
+      accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
       os_version: ubuntu-22.04
       # Automatic main run always installs the freshly published nightly wheel;
       # manual runs use the dispatch inputs (empty => build from source).

@@ -17,10 +17,10 @@ Requirements:
 
 Usage:
     python select_docker_image.py \
-        --accelerator-version rocm-7.1 \
+        --accelerator-version rocm-7.2 \
         --os-version ubuntu-22.04 \
         --python-version 3.13 \
-        --pytorch-version 2.10.0 \
+        --pytorch-version 2.11.0 \
         [--onnxruntime-version 1.23.2] \
         [--transformers-version 5.2.0] \
         [--image-name IMAGE_NAME] \
@@ -208,14 +208,14 @@ def normalize_accelerator_version(accelerator_version: str) -> str:
     This ensures consistent matching regardless of input case or spacing.
 
     Args:
-        accelerator_version: Accelerator version string (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
+        accelerator_version: Accelerator version string (e.g., 'rocm-7.1', 'rocm-7.2', 'cuda-11.8.0', 'cpu')
 
     Returns:
         Normalized accelerator version string (lowercase, trimmed)
 
     Example:
-        >>> normalize_accelerator_version("ROCM-6.4")
-        'rocm-6.4'
+        >>> normalize_accelerator_version("ROCM-7.1")
+        'rocm-7.1'
         >>> normalize_accelerator_version("  cpu  ")
         'cpu'
     """
@@ -384,7 +384,7 @@ def match_mapping(
 
     Args:
         mapping: The loaded mapping configuration
-        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
+        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-7.2', 'cuda-11.8.0', 'cpu')
         os_version: OS version (e.g., 'ubuntu-22.04')
         python_version: Python version (e.g., '3.13')
         pytorch_version: PyTorch version (e.g., '2.10.0')
@@ -501,7 +501,7 @@ def select_docker_image(
     An exact match must be found in the mapping. image_name and vllm_version are optional hard filters.
 
     Args:
-        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
+        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-7.2', 'cuda-11.8.0', 'cpu')
         os_version: OS version (e.g., 'ubuntu-22.04')
         python_version: Python version (e.g., '3.13')
         pytorch_version: PyTorch version (e.g., '2.10.0')
@@ -582,7 +582,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--accelerator-version",
         required=True,
-        help="Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')",
+        help="Accelerator version (e.g., 'rocm-7.1', 'rocm-7.2', 'cuda-11.8.0', 'cpu')",
     )
     parser.add_argument(
         "--os-version",
@@ -597,7 +597,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--pytorch-version",
         required=True,
-        help="PyTorch version (e.g., '2.10.0')",
+        help="PyTorch version (e.g., '2.11.0')",
     )
     parser.add_argument(
         "--onnxruntime-version",
@@ -639,7 +639,7 @@ def format_image_tag(registry: str, image: str, tag: str, include_registry: bool
     Args:
         registry: Registry URL (e.g., 'docker.io' or 'xcoartifactory.xilinx.com/uai-docker-local' or 'registry.amd.com')
         image: Image name (e.g., 'rocm/pytorch' or 'amd_quark')
-        tag: Image tag (e.g., 'latest' or 'rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1')
+        tag: Image tag (e.g., 'latest' or 'rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.10.0')
         include_registry: Whether to include registry prefix in the output
 
     Returns:

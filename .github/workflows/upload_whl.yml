@@ -14,17 +14,18 @@ on:
         description: 'Accelerator variant of the wheel to build'
         type: choice
         required: true
-        default: 'rocm-7.1'
+        default: 'rocm-7.2'
         options:
           - cpu
           - cuda-12.8.1
           - rocm-6.4
           - rocm-7.1
+          - rocm-7.2
       pytorch_version:
         description: 'PyTorch pin (supported by tools/ci/install_torch.sh; e.g. 2.10.0, 2.9.1)'
         type: string
         required: true
-        default: '2.10.0'
+        default: '2.11.0'
       python_version:
         description: 'Python version (drives docker image + wheel cp tag)'
         type: string
@@ -70,15 +71,15 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.branch_name || 'release/0.9' }}-${{ inputs.accelerator_version || 'rocm-7.1' }}-${{ inputs.pytorch_version || '2.10.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.branch_name || 'release/0.9' }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.13
-  ONNXRUNTIME_VERSION: 1.23.2
-  PYTORCH_VERSION: 2.10.0
-  TRANSFORMERS_VERSION: 5.2.0
-  ACCELERATOR_VERSION: rocm-7.1
+  PYTHON_VERSION: 3.13          # The latest version
+  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  PYTORCH_VERSION: 2.11.0       # The latest version
+  TRANSFORMERS_VERSION: 5.2.0   # The latest version
+  ACCELERATOR_VERSION: rocm-7.2
   OS_VERSION: ubuntu-22.04
 
 jobs:

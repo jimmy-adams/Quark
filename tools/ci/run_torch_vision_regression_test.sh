@@ -52,6 +52,9 @@ clean_quark_torch_extensions_cache
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
+# Install vision requirements (including torchao, which was moved to external package in torch 2.11)
+pip install -r ${WORKSPACE_ROOT_DIR}/examples/torch/vision/requirements.txt
+
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
 cd "${WORKSPACE_ROOT_DIR}/examples/torch/vision"
 LOG_FILE="${LOG_DIR}/${MODEL_NAME}.log"

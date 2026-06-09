@@ -160,7 +160,7 @@ def main():
     parser.add_argument(
         "--full-image-tag",
         required=True,
-        help="Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04')",
+        help="Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04')",
     )
     parser.add_argument(
         "--registry-username",

@@ -13,6 +13,7 @@ import torch.nn as nn
 from torch.fx import GraphModule
 
 import quark.torch.kernel  # noqa
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
@@ -301,7 +302,7 @@ def test_replace_convbn_to_qt_convnb():
 
     batch_shape = [4, 3, 112, 112]
     example_inputs = (torch.ones(batch_shape).to(torch_device),)
-    graph_model = torch.export.export_for_training(model, example_inputs).module()
+    graph_model = export_for_training(model, example_inputs).module()
     org_fp32_out = model(example_inputs[0])
     org_fx_out = graph_model(example_inputs[0])
     assert torch.allclose(org_fp32_out, org_fx_out, atol=1e-05), "fp32 model diff with fp32 fx model"
@@ -326,7 +327,7 @@ def test_quant_res18_and_export(tmpdir: str):
     # prepard float model and graph model
     model = resnet18(pretrained=None).to(torch_device).eval()
     example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device),)
-    graph_model = torch.export.export_for_training(model, example_inputs).module()
+    graph_model = export_for_training(model, example_inputs).module()
     quantizer = ModelQuantizer(quant_config)
 
     prepared_model = quantizer._prepare_model(graph_model)
@@ -394,7 +395,7 @@ def test_crossequalization():
     example_inputs = (torch.rand(5, 3, 112, 112).to(torch_device),)
     org_fp_32_out = model(example_inputs[0])
 
-    graph_model = torch.export.export_for_training(model, example_inputs).module()
+    graph_model = export_for_training(model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     org_fx_model_out = graph_model(example_inputs[0])
 
@@ -460,7 +461,7 @@ def test_transposebn_2_quantConvTransposeBatchNorm2d_strategy(tmpdir: str):
     example_inputs = (torch.ones(1, 3, 28, 28).to(torch_device),)
     out1 = float_model(*example_inputs)
     # ========== test using hardware constrain ===============
-    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = export_for_training(float_model, example_inputs).module()
     opt_graph = replace_transposeconv2dbn_quantconv_module(graph_model)
     for module in opt_graph.modules():
         if isinstance(module, QuantConvTransposeBatchNorm2d):
@@ -473,14 +474,14 @@ def test_transposebn_2_quantConvTransposeBatchNorm2d_strategy(tmpdir: str):
     gb_empt_quant_config = QLayerConfig()
     empt_quant_config = QConfig(global_quant_config=gb_empt_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(empt_quant_config)
-    graph_model = torch.export.export_for_training(float_model.eval(), example_inputs).module()
+    graph_model = export_for_training(float_model.eval(), example_inputs).module()
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
     out4 = quantized_model.eval()(*example_inputs)
     assert torch.allclose(out1, out4, atol=1e-4)
 
     # ========small network quantization no quant config=====
     quantizer = ModelQuantizer(quant_config)
-    graph_model = torch.export.export_for_training(float_model.eval(), example_inputs).module()
+    graph_model = export_for_training(float_model.eval(), example_inputs).module()
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
     assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 24, (
         "The total quantizer in this model should be 24"

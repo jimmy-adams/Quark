@@ -4,11 +4,25 @@
 #
 
 from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
-from torch.ao.quantization.pt2e.prepare import _get_edge_or_node_to_group_id, _get_edge_or_node_to_qspec
-from torch.ao.quantization.quantizer import EdgeOrNode
 from torch.fx import GraphModule, Node
 
+from quark.common.utils.import_utils import UnavailableObject, is_package_lower_or_equal, is_torchao_available
 from quark.common.utils.log import ScreenLogger
+
+# torch.ao.quantization.pt2e was removed in torch==2.11 and migrated to torchao
+if is_package_lower_or_equal("torch", "2.10.99"):  # pragma: no cover
+    from torch.ao.quantization.pt2e.prepare import _get_edge_or_node_to_group_id, _get_edge_or_node_to_qspec
+    from torch.ao.quantization.quantizer import EdgeOrNode
+elif is_torchao_available():
+    from torchao.quantization.pt2e.prepare import (  # type: ignore[import-not-found]
+        _get_edge_or_node_to_group_id,
+        _get_edge_or_node_to_qspec,
+    )
+    from torchao.quantization.pt2e.quantizer import EdgeOrNode  # type: ignore[import-not-found]
+else:  # pragma: no cover
+    _get_edge_or_node_to_group_id = UnavailableObject("torchao")  # type: ignore[assignment]
+    _get_edge_or_node_to_qspec = UnavailableObject("torchao")  # type: ignore[assignment]
+    EdgeOrNode = UnavailableObject("torchao")  # type: ignore[assignment]
 from quark.torch.quantization.config.config import QConfig, QTensorConfig
 from quark.torch.quantization.graph.optimization.utils import is_quantizer_node
 from quark.torch.quantization.graph.processor.processor_utils import (

@@ -27,7 +27,6 @@ from quark.torch.quantization.observer.observer import (
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, StaticScaledFakeQuantize
 
-# from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 logger = ScreenLogger(__name__)
 """
 NOTE for better development, all ops type check should be here

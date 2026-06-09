@@ -101,7 +101,7 @@ jobs:
         accelerator-version: ["cpu"]     # to be aligned with images names
         python-version: ["3.13"]         # The latest version
         onnxruntime-version: ["1.23.2"]  # The latest version
-        torch-version: ["2.10.0"]        # The latest version
+        torch-version: ["2.11.0"]        # The latest version
         transformers-version: ["5.2.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
     # runs-on:
@@ -176,10 +176,10 @@ jobs:
       fail-fast: true
       matrix:
         github-runner-gpu-label: ["MI210", "MI250", "MI300"]
-        accelerator-version: ["rocm-7.1"]
+        accelerator-version: ["rocm-7.2"]
         python-version: ["3.13"]           # The latest version
         onnxruntime-version: ["1.23.2"]    # The latest version
-        torch-version: ["2.10.0"]          # The latest version
+        torch-version: ["2.11.0"]          # The latest version
         transformers-version: ["5.2.0"]    # The latest version
         os-version: ["ubuntu-22.04"]
     runs-on: ${{ fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
@@ -266,7 +266,7 @@ jobs:
   #       accelerator-version: ["cuda-12.8"]  # to be aligned with images names
   #       python-version: ["3.13"]            # The latest version
   #       onnxruntime-version: ["1.23.2"]     # The latest version
-  #       torch-version: ["2.10.0"]           # The latest version
+  #       torch-version: ["2.11.0"]           # The latest version
   #       transformers-version: ["5.2.0"]     # The latest version
   #       os-version: ["ubuntu-22.04"]
   #   runs-on: [Ubuntu, CUDA]
@@ -354,7 +354,7 @@ jobs:
         accelerator-version: ["cpu"]     # Windows CPU runner - race condition on conda env names
         python-version: ["3.13"]         # The latest version
         onnxruntime-version: ["1.23.2"]  # The latest version
-        torch-version: ["2.10.0"]        # The latest version
+        torch-version: ["2.11.0"]        # The latest version
         transformers-version: ["5.2.0"]  # The latest version
     runs-on: [Windows, CPU-Only]
     steps:
@@ -426,7 +426,7 @@ jobs:
         accelerator-version: ["cuda-12.8"]
         python-version: ["3.13"]          # The latest version
         onnxruntime-version: ["1.23.2"]   # The latest version
-        torch-version: ["2.9.1"]          # The latest SUPPORTED version
+        torch-version: ["2.11.0"]         # The latest SUPPORTED version
         transformers-version: ["5.2.0"]   # The latest version
     runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
@@ -527,7 +527,7 @@ jobs:
   #       accelerator-version: ["cuda-13.0"]
   #       python-version: ["3.13"]          # The latest version
   #       onnxruntime-version: ["1.23.2"]   # The latest version
-  #       torch-version: ["2.10.0"]          # The latest SUPPORTED version
+  #       torch-version: ["2.11.0"]          # The latest SUPPORTED version
   #       transformers-version: ["5.2.0"]   # The latest version
   #   runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
   #   steps:
@@ -624,7 +624,7 @@ jobs:
   #       accelerator-version: ["rocm-7.1"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
   #       python-version: ["3.13"]          # The latest version
   #       onnxruntime-version: ["1.23.2"]   # The latest version
-  #       torch-version: ["2.10.0"]         # The latest version
+  #       torch-version: ["2.11.0"]         # The latest version
   #       transformers-version: ["5.2.0"]   # The latest version
   #   runs-on: [Windows, ROCm]
   #   steps:

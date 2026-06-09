@@ -69,82 +69,82 @@ MOCK_YAML_MAPPING = {
             "accelerator_version": "rocm-7.1.1",
             "os_version": "ubuntu-24.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.1",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": None,
             "transformers_version": None,
             "registry": "docker.io",
             "image": "rocm/pytorch",
-            "tag": "rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1",
+            "tag": "rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.10.0",
             "is_public": True,
             "description": "Public ROCm PyTorch image for ROCm 7.1.1",
         },
-        # ROCm 6.4 with explicit optional versions (higher specificity)
+        # ROCm 7.1 with explicit optional versions (higher specificity)
         {
-            "accelerator_version": "rocm-6.4",
+            "accelerator_version": "rocm-7.1",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.0",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": "1.22.2",
             "transformers_version": "4.57",
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
-            "tag": "latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+            "tag": "latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04",
             "is_public": False,
-            "description": "Private Quark image for ROCm 6.4 with latest versions",
+            "description": "Private Quark image for ROCm 7.1 with latest versions",
         },
-        # ROCm 6.4 with null optional (lower specificity, matches any)
+        # ROCm 7.1 with null optional (lower specificity, matches any)
         {
-            "accelerator_version": "rocm-6.4",
+            "accelerator_version": "rocm-7.1",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.0",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": None,
             "transformers_version": None,
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
-            "tag": "latest-rocm6.4-base-py3.12-torch2.9.0-ubuntu22.04",
+            "tag": "latest-rocm7.1-base-py3.12-torch2.10.0-ubuntu22.04",
             "is_public": False,
-            "description": "Private Quark image for ROCm 6.4 without optional versions",
+            "description": "Private Quark image for ROCm 7.1 without optional versions",
         },
-        # ROCm 6.4 with Python 3.11 (different python version)
+        # ROCm 7.1 with Python 3.11 (different python version)
         {
-            "accelerator_version": "rocm-6.4",
+            "accelerator_version": "rocm-7.1",
             "os_version": "ubuntu-22.04",
             "python_version": "3.11",
-            "pytorch_version": "2.9.1",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": "1.22.2",
             "transformers_version": None,
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
-            "tag": "latest-rocm6.4-base-py3.11-torch2.9.1-onnxruntime1.22.2-ubuntu22.04",
+            "tag": "latest-rocm7.1-base-py3.11-torch2.10.0-onnxruntime1.22.2-ubuntu22.04",
             "is_public": False,
-            "description": "Private Quark image for ROCm 6.4 with Python 3.11",
+            "description": "Private Quark image for ROCm 7.1 with Python 3.11",
         },
-        # CUDA 11.8.0
+        # CUDA 12.6.3
         {
-            "accelerator_version": "cuda-11.8.0",
+            "accelerator_version": "cuda-12.6.3",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.1",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": "1.22.2",
             "transformers_version": None,
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
-            "tag": "latest-cuda11.8.0-base-py3.12-torch2.9.1-onnxruntime1.22.2-ubuntu22.04",
+            "tag": "latest-cuda12.6.3-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04",
             "is_public": False,
-            "description": "Private Quark image for CUDA 11.8.0",
+            "description": "Private Quark image for CUDA 12.6.3",
         },
         # CPU with Python 3.12, ONNX 1.22.2
         {
             "accelerator_version": "cpu",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.0",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": "1.22.2",
             "transformers_version": "4.57",
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
-            "tag": "latest-cpu-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+            "tag": "latest-cpu-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04",
             "is_public": False,
             "description": "Private Quark image for CPU",
         },
@@ -355,9 +355,9 @@ class TestNormalizeFunctions(unittest.TestCase):
         Verifies that accelerator versions are normalized to lowercase and
         have leading/trailing whitespace removed.
         """
-        self.assertEqual(select_docker_image.normalize_accelerator_version("rocm-6.4"), "rocm-6.4")
-        self.assertEqual(select_docker_image.normalize_accelerator_version("ROCM-6.4"), "rocm-6.4")
-        self.assertEqual(select_docker_image.normalize_accelerator_version("  rocm-6.4  "), "rocm-6.4")
+        self.assertEqual(select_docker_image.normalize_accelerator_version("rocm-7.1"), "rocm-7.1")
+        self.assertEqual(select_docker_image.normalize_accelerator_version("ROCM-7.1"), "rocm-7.1")
+        self.assertEqual(select_docker_image.normalize_accelerator_version("  rocm-7.1  "), "rocm-7.1")
 
     def test_normalize_version(self):
         """Test version normalization handles whitespace and None values.
@@ -387,10 +387,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         various specificity scenarios.
         """
         self.base_entry = {
-            "accelerator_version": "rocm-6.4",
+            "accelerator_version": "rocm-7.1",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.0",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": "1.22.2",
             "transformers_version": "4.57",
         }
@@ -399,10 +399,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         """Test specificity when all required fields match."""
         specificity = select_docker_image.calculate_specificity(
             self.base_entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,  # Optional params not specified
             None,
         )
@@ -412,10 +412,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         """Test specificity when optional params are not specified (should be ignored)."""
         specificity = select_docker_image.calculate_specificity(
             self.base_entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,  # Optional params not specified - should be ignored
             None,
         )
@@ -426,10 +426,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         """Test specificity when optional params are specified and match."""
         specificity = select_docker_image.calculate_specificity(
             self.base_entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             "1.22.2",  # Optional params specified and match
             "4.57",
         )
@@ -440,10 +440,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         """Test specificity when optional params are specified but don't match."""
         specificity = select_docker_image.calculate_specificity(
             self.base_entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             "1.21.1",  # Mismatch - should return -1
             "4.57",
         )
@@ -456,7 +456,7 @@ class TestCalculateSpecificity(unittest.TestCase):
             "accelerator_version": "rocm-7.1.1",
             "os_version": "ubuntu-24.04",
             "python_version": "3.12",
-            "pytorch_version": "2.9.1",
+            "pytorch_version": "2.10.0",
             "onnxruntime_version": None,  # null in entry
             "transformers_version": None,  # null in entry
         }
@@ -465,7 +465,7 @@ class TestCalculateSpecificity(unittest.TestCase):
             "rocm-7.1.1",
             "ubuntu-24.04",
             "3.12",
-            "2.9.1",
+            "2.10.0",
             "1.22.2",  # Input specifies optional params
             "4.57",
         )
@@ -480,7 +480,7 @@ class TestCalculateSpecificity(unittest.TestCase):
             "rocm-5.0",  # Mismatch
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
         )
@@ -495,10 +495,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         }
         specificity = select_docker_image.calculate_specificity(
             entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             vllm_version="v0.13.0",
@@ -507,10 +507,10 @@ class TestCalculateSpecificity(unittest.TestCase):
 
         mismatch = select_docker_image.calculate_specificity(
             entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             vllm_version="v0.14.0",
@@ -525,10 +525,10 @@ class TestCalculateSpecificity(unittest.TestCase):
         }
         specificity = select_docker_image.calculate_specificity(
             entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             "vllm/vllm-openai-rocm:v0.14.0",
@@ -538,10 +538,10 @@ class TestCalculateSpecificity(unittest.TestCase):
 
         mismatch = select_docker_image.calculate_specificity(
             entry,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             "docker.io/vllm/vllm-openai-rocm:v0.14.0",
@@ -559,10 +559,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": None,
                     "transformers_version": None,
                     "registry": "docker.io",
@@ -571,10 +571,10 @@ class TestMatchMapping(unittest.TestCase):
                     "is_public": True,
                 },
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": None,
                     "transformers_version": None,
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -587,10 +587,10 @@ class TestMatchMapping(unittest.TestCase):
 
         result = select_docker_image.match_mapping(
             mock_load.return_value,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
         )
@@ -605,10 +605,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": None,
                     "transformers_version": None,
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -617,10 +617,10 @@ class TestMatchMapping(unittest.TestCase):
                     "is_public": True,
                 },
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "image_name": "rocm/vllm-private:private-specific",
                     "onnxruntime_version": None,
                     "transformers_version": None,
@@ -634,10 +634,10 @@ class TestMatchMapping(unittest.TestCase):
 
         result = select_docker_image.match_mapping(
             mock_load.return_value,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             "rocm/vllm-private:private-specific",
@@ -655,7 +655,7 @@ class TestMatchMapping(unittest.TestCase):
                     "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "vllm_version": "v0.13.0",
                     "onnxruntime_version": None,
                     "transformers_version": None,
@@ -672,7 +672,7 @@ class TestMatchMapping(unittest.TestCase):
             "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             None,
@@ -685,7 +685,7 @@ class TestMatchMapping(unittest.TestCase):
             "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,
             None,
             None,
@@ -699,10 +699,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": None,  # Less specific
                     "transformers_version": None,
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -711,10 +711,10 @@ class TestMatchMapping(unittest.TestCase):
                     "is_public": False,
                 },
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",  # More specific
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -727,10 +727,10 @@ class TestMatchMapping(unittest.TestCase):
 
         result = select_docker_image.match_mapping(
             mock_load.return_value,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             "1.22.2",  # Optional params specified
             "4.57",
         )
@@ -744,10 +744,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -761,10 +761,10 @@ class TestMatchMapping(unittest.TestCase):
         # When optional params are specified but don't match, should return None
         result = select_docker_image.match_mapping(
             mock_load.return_value,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             "1.21.1",  # Mismatch
             "4.57",
         )
@@ -777,10 +777,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",  # Entry has value
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -794,10 +794,10 @@ class TestMatchMapping(unittest.TestCase):
         # When optional params are NOT specified, should match regardless of entry's values
         result = select_docker_image.match_mapping(
             mock_load.return_value,
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,  # Optional params not specified - should be ignored
             None,
         )
@@ -810,10 +810,10 @@ class TestMatchMapping(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -822,10 +822,10 @@ class TestMatchMapping(unittest.TestCase):
                     "is_public": False,
                 },
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -840,10 +840,10 @@ class TestMatchMapping(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             select_docker_image.match_mapping(
                 mock_load.return_value,
-                "rocm-6.4",
+                "rocm-7.1",
                 "ubuntu-22.04",
                 "3.12",
-                "2.9.0",
+                "2.10.0",
                 "1.22.2",
                 "4.57",
             )
@@ -888,14 +888,14 @@ class TestSelectDockerImage(unittest.TestCase):
             "rocm-7.1.1",
             "ubuntu-24.04",
             "3.12",
-            "2.9.1",
+            "2.10.0",
             None,
             None,
         )
 
         self.assertEqual(registry, "docker.io")
         self.assertEqual(image, "rocm/pytorch")
-        self.assertEqual(tag, "rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1")
+        self.assertEqual(tag, "rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.10.0")
         self.assertTrue(is_public)
 
     @patch("select_docker_image.load_mapping")
@@ -919,21 +919,21 @@ class TestSelectDockerImage(unittest.TestCase):
 
     @patch("select_docker_image.load_mapping")
     def test_select_cuda_image(self, mock_load):
-        """Test selecting CUDA 11.8.0 private image."""
+        """Test selecting CUDA 12.6.3 private image."""
         mock_load.return_value = MOCK_YAML_MAPPING
 
         registry, image, tag, is_public = select_docker_image.select_docker_image(
-            "cuda-11.8.0",
+            "cuda-12.6.3",
             "ubuntu-22.04",
             "3.12",
-            "2.9.1",
+            "2.10.0",
             "1.22.2",
             None,
         )
 
         self.assertEqual(registry, "xcoartifactory.xilinx.com/uai-docker-local")
         self.assertEqual(image, "amd_quark")
-        self.assertIn("cuda11.8.0", tag)
+        self.assertIn("cuda12.6.3", tag)
         self.assertFalse(is_public)
 
     @patch("select_docker_image.load_mapping")
@@ -962,17 +962,17 @@ class TestSelectDockerImage(unittest.TestCase):
         mock_load.return_value = MOCK_YAML_MAPPING
 
         registry, image, tag, is_public = select_docker_image.select_docker_image(
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             "1.22.2",
             "4.57",
         )
 
         self.assertEqual(registry, "xcoartifactory.xilinx.com/uai-docker-local")
         self.assertEqual(image, "amd_quark")
-        self.assertIn("rocm6.4", tag)
+        self.assertIn("rocm7.1", tag)
         self.assertFalse(is_public)
 
     @patch("select_docker_image.load_mapping")
@@ -982,10 +982,10 @@ class TestSelectDockerImage(unittest.TestCase):
 
         # Should match entry with null optional params (less specific)
         registry, image, tag, is_public = select_docker_image.select_docker_image(
-            "rocm-6.4",
+            "rocm-7.1",
             "ubuntu-22.04",
             "3.12",
-            "2.9.0",
+            "2.10.0",
             None,  # Optional params not specified
             "4.55",
         )
@@ -1017,10 +1017,10 @@ class TestSelectDockerImage(unittest.TestCase):
         mock_load.return_value = {
             "mappings": [
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -1029,10 +1029,10 @@ class TestSelectDockerImage(unittest.TestCase):
                     "is_public": False,
                 },
                 {
-                    "accelerator_version": "rocm-6.4",
+                    "accelerator_version": "rocm-7.1",
                     "os_version": "ubuntu-22.04",
                     "python_version": "3.12",
-                    "pytorch_version": "2.9.0",
+                    "pytorch_version": "2.10.0",
                     "onnxruntime_version": "1.22.2",
                     "transformers_version": "4.57",
                     "registry": "xcoartifactory.xilinx.com/uai-docker-local",
@@ -1045,10 +1045,10 @@ class TestSelectDockerImage(unittest.TestCase):
 
         with self.assertRaises(ValueError) as context:
             select_docker_image.select_docker_image(
-                "rocm-6.4",
+                "rocm-7.1",
                 "ubuntu-22.04",
                 "3.12",
-                "2.9.0",
+                "2.10.0",
                 "1.22.2",
                 "4.57",
             )
@@ -1227,13 +1227,13 @@ class TestCLI(unittest.TestCase):
         [
             "select_docker_image.py",
             "--accelerator-version",
-            "rocm-6.4",
+            "rocm-7.1",
             "--os-version",
             "ubuntu-22.04",
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
         ],
     )
     def test_cli_basic_usage(self, mock_select):
@@ -1252,13 +1252,13 @@ class TestCLI(unittest.TestCase):
         [
             "select_docker_image.py",
             "--accelerator-version",
-            "rocm-6.4",
+            "rocm-7.1",
             "--os-version",
             "ubuntu-22.04",
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
             "--output-format",
             "json",
         ],
@@ -1286,13 +1286,13 @@ class TestCLI(unittest.TestCase):
         [
             "select_docker_image.py",
             "--accelerator-version",
-            "rocm-6.4",
+            "rocm-7.1",
             "--os-version",
             "ubuntu-22.04",
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
             "--output-format",
             "image",
         ],
@@ -1313,13 +1313,13 @@ class TestCLI(unittest.TestCase):
         [
             "select_docker_image.py",
             "--accelerator-version",
-            "rocm-6.4",
+            "rocm-7.1",
             "--os-version",
             "ubuntu-22.04",
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
             "--output-format",
             "tag",
         ],
@@ -1340,13 +1340,13 @@ class TestCLI(unittest.TestCase):
         [
             "select_docker_image.py",
             "--accelerator-version",
-            "rocm-6.4",
+            "rocm-7.1",
             "--os-version",
             "ubuntu-22.04",
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
         ],
     )
     def test_cli_error_handling(self, mock_select):
@@ -1382,7 +1382,7 @@ class TestCLI(unittest.TestCase):
             "--python-version",
             "3.12",
             "--pytorch-version",
-            "2.9.0",
+            "2.10.0",
             "--image-name",
             "rocm/vllm-private:vllm_dev_base_mxfp4_20260122",
             "--vllm-version",

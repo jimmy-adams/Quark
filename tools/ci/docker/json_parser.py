@@ -506,21 +506,16 @@ def list_supported_images() -> None:
                 Image: ubuntu-22.04
                     Image type: devel, runtime, base
                     Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.7.1, 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
+                    PyTorch: 2.10.0, 2.11.0
+                    ONNX Runtime: 1.22.2, 1.23.2, 1.24.2
 
 
-            Accelerator: rocm 6.2.4
-                Image: rocm/dev-ubuntu-22.04:6.2.4-complete
-                    Image type: devel
+            Accelerator: rocm 7.1
+                Image: rocm/dev-ubuntu-22.04:7.1-complete
+                    Image type: base, devel, runtime
                     Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
-                Image: rocm/dev-ubuntu-22.04:6.2.4
-                    Image type: base, runtime
-                    Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
+                    PyTorch: 2.10.0, 2.11.0
+                    ONNX Runtime: 1.22.2, 1.23.2, 1.24.2
     ```
     """
     logger.info("Listing all supported images")

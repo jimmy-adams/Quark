@@ -27,7 +27,7 @@ on:
       torch_version:
         required: true
         type: string
-        default: "2.10.0"
+        default: "2.11.0"
         description: PyTorch version.
       transformers_version:
         required: true
@@ -37,7 +37,7 @@ on:
       accelerator_version:
         required: true
         type: string
-        default: "rocm-7.1"
+        default: "rocm-7.2"
         description: Accelerator version for the test environment.
       os_version:
         required: true

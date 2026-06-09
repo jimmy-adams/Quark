@@ -10,6 +10,7 @@ import torch.fx
 import torch.optim
 from PIL import Image
 
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
@@ -65,8 +66,8 @@ def main():
 
     can_quant = False
     try:
-        graph_model = torch.export.export_for_training(model.eval(), (input_sample,)).module()
-        print(f"Get graph module successfully. {model_name}")
+        graph_model = export_for_training(model.eval(), (input_sample,)).module()
+        logger.info("Get graph module successfully." + model_name)
         graph_out = graph_model(input_sample)
         if torch.allclose(output, graph_out, atol=1e-5):
             can_quant = True

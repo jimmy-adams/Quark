@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets
 
 # from torch._export import capture_pre_autograd_graph
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig, TQTSpec
@@ -429,7 +430,7 @@ def get_graph_module(float_model, example_inputs):
     """
     logger.info("Start to capture program...")
     try:
-        model = torch.export.export_for_training(float_model.eval(), example_inputs).module()
+        model = export_for_training(float_model.eval(), example_inputs).module()
         logger.info("Get graph module successfully.")
         return model
     except Exception as e:

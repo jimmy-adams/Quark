@@ -31,17 +31,17 @@ on:
         description: 'Accelerator variant of the wheel to build'
         type: choice
         required: true
-        default: 'rocm-7.1'
+        default: 'rocm-7.2'
         options:
           - cpu
           - cuda-12.8.1
           - rocm-6.4
-          - rocm-7.1
+          - rocm-7.2
       pytorch_version:
-        description: 'PyTorch pin for the wheel build (supported by tools/ci/install_torch.{sh,ps1}; e.g. 2.10.0, 2.9.1)'
+        description: 'PyTorch pin for the wheel build (supported by tools/ci/install_torch.{sh,ps1}; e.g. 2.11.0, 2.10.0)'
         type: string
         required: true
-        default: '2.10.0'
+        default: '2.11.0'
       python_version:
         description: 'Python interpreter version for the wheel build (e.g. 3.11, 3.12, 3.13). Drives both the docker image selection and the cp tag of the produced wheel.'
         type: string
@@ -72,7 +72,7 @@ on:
 concurrency:
   # Variant inputs in the group key let distinct cells run in parallel while
   # same-cell re-dispatches cancel-and-replace.
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.accelerator_version || 'rocm-7.1' }}-${{ inputs.pytorch_version || '2.10.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
   cancel-in-progress: true
 
 jobs:

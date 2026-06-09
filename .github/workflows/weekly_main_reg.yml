@@ -34,20 +34,20 @@ on:
         required: false
         default: 'true'
       torch_version:
-        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.10.0.'
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.11.0.'
         type: string
         required: false
-        default: '2.10.0'
+        default: '2.11.0'
       python_version:
         description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
         type: string
         required: false
         default: '3.13'
       accelerator_version:
-        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.1.'
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives BOTH the Docker image and the native wheel variant. Default rocm-7.2.'
         type: string
         required: false
-        default: 'rocm-7.1'
+        default: 'rocm-7.2'
 
 permissions:
   contents: write

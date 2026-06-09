@@ -171,7 +171,7 @@ jobs:
         id: docker-pull
         uses: ./.github/actions/docker_login_and_pull
         with:
-          docker-image: amd_quark:latest-rocm-6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu-22.04
+          docker-image: amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04
 
       - name: Select GPUs
         id: select_gpus

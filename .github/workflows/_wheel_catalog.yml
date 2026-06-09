@@ -70,18 +70,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { accel: cpu,       py: '3.11', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: cpu,       py: '3.12', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: cpu,       py: '3.13', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: cpu,       py: '3.11', torch: '2.10.0', os_version: Windows }
-          - { accel: cpu,       py: '3.12', torch: '2.10.0', os_version: Windows }
-          - { accel: cpu,       py: '3.13', torch: '2.10.0', os_version: Windows }
-          - { accel: rocm-7.1,  py: '3.11', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.1,  py: '3.12', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.1,  py: '3.13', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: cuda-12.8.1, py: '3.11', torch: '2.10.0', os_version: Windows }
-          - { accel: cuda-12.8.1, py: '3.12', torch: '2.10.0', os_version: Windows }
-          - { accel: cuda-12.8.1, py: '3.13', torch: '2.10.0', os_version: Windows }
+          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: Windows }
+          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: Windows }
+          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: Windows }
+          - { accel: rocm-7.2,  py: '3.11', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: rocm-7.2,  py: '3.12', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: rocm-7.2,  py: '3.13', torch: '2.11.0', os_version: ubuntu-22.04 }
+          - { accel: cuda-12.8.1, py: '3.11', torch: '2.11.0', os_version: Windows }
+          - { accel: cuda-12.8.1, py: '3.12', torch: '2.11.0', os_version: Windows }
+          - { accel: cuda-12.8.1, py: '3.13', torch: '2.11.0', os_version: Windows }
           # universal:true makes packaging.sh build a torch-less bare py3-none-any
           # wheel; torch 2.9.1 is still installed in the cell for the smoke test's
           # JIT-on-import path.

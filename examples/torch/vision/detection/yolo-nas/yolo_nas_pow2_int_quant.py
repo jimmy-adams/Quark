@@ -19,6 +19,7 @@ from torch.fx import GraphModule
 from torch.utils.data import DataLoader
 
 # from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
@@ -200,7 +201,7 @@ def main():
     yolo_nas.prep_model_for_conversion(input_size=[1, 3, 640, 640])
 
     # Using PyTorch API to get the Fx-Graph trainable model
-    graph_model = torch.export.export_for_training(yolo_nas.eval(), (dummy_input,)).module()
+    graph_model = export_for_training(yolo_nas.eval(), (dummy_input,)).module()
 
     INT8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.int8,

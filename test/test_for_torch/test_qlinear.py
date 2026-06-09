@@ -6,10 +6,10 @@
 import pytest
 import torch
 import torch.nn as nn
-from torch.export import export_for_training
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import AutoSmoothQuantConfig, Int8PerTensorSpec, QConfig, QLayerConfig

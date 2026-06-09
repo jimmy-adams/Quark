@@ -27,6 +27,8 @@ from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
+__all__ = ["_get_tensor_constant_from_node"]
+
 
 def _parse_version_safe(version_str: str) -> version.Version | None:
     """Return a parsed Version, or None if missing / invalid (e.g. 'N/A')."""
@@ -105,10 +107,15 @@ _compressed_tensors_available, _compressed_tensors_version = _is_package_availab
 )  # pragma: no cover
 _optimum_available, _ = _is_package_available("optimum")  # pragma: no cover
 _diffusers_available, _diffusers_version = _is_package_available("diffusers")  # pragma: no cover
+_torchao_available, _torchao_version = _is_package_available("torchao")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
     return _torch_available
+
+
+def is_torchao_available() -> bool:  # pragma: no cover
+    return _torchao_available
 
 
 def is_vllm_available() -> bool:  # pragma: no cover
@@ -215,6 +222,22 @@ def is_compressed_tensors_available() -> bool:  # pragma: no cover
     return _compressed_tensors_available
 
 
+# TODO: Remove this wrapper and use torch.export.export directly once we drop torch<=2.10 support.
+def export_for_training(
+    mod: Any,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any] | None = None,
+    *,
+    dynamic_shapes: dict[str, Any] | tuple[Any, ...] | list[Any] | None = None,
+) -> Any:  # pragma: no cover
+    import torch
+
+    if is_package_lower_or_equal("torch", "2.10.99"):
+        return torch.export.export_for_training(mod=mod, args=args, kwargs=kwargs, dynamic_shapes=dynamic_shapes)
+    else:
+        return torch.export.export(mod=mod, args=args, kwargs=kwargs, dynamic_shapes=dynamic_shapes)
+
+
 class UnavailableObject:
     def __init__(self, package_name: str, message: str | None = None):
         # Use object.__setattr__ to bypass our custom __setattr__
@@ -243,3 +266,13 @@ class UnavailableObject:
     def __getitem__(self, key: Any) -> None:
         """Raise error when using subscript notation"""
         self._raise_error()
+
+
+# torch.ao.quantization.pt2e was removed in torch==2.11 and migrated to torchao
+# TODO: Remove this conditional import once we drop torch<=2.10 support.
+if is_package_lower_or_equal("torch", "2.10.99"):  # pragma: no cover
+    from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
+elif is_torchao_available():  # pragma: no cover
+    from torchao.quantization.pt2e.utils import _get_tensor_constant_from_node  # type: ignore[import-not-found]
+else:  # pragma: no cover
+    _get_tensor_constant_from_node = UnavailableObject("torchao")  # type: ignore[assignment]

@@ -30,10 +30,10 @@ fi
 
 set_conda() {
     python_version=${1}       # e.g., 3.13 (not 3 nor 313)
-    conda_env_name=${2}       # e.g., quark_reg_py313_onnxruntime1222_torch290_transformers457 for python 3.13, onnxruntime 1.22.2, torch 2.9.0 and transformers 4.57
+    conda_env_name=${2}       # e.g., quark_reg_py313_onnxruntime1222_torch2100_transformers457 for python 3.13, onnxruntime 1.22.2, torch 2.10.0 and transformers 4.57
     workspace_root_dir=${3}   # e.g., /root/github/quark
     onnxruntime_version=${4}  # e.g., 1.22.2
-    torch_version=${5}        # e.g., 2.9.0
+    torch_version=${5}        # e.g., 2.10.0
     accelerator_version=${6}        # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
     transformers_version=${7} # e.g., 4.57
     conda_env_command=${8}    # e.g., one of "activate", "create" or "clone"

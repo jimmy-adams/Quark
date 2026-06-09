@@ -9,9 +9,9 @@ import logging.handlers
 
 import torch
 import torch.nn as nn
-from torch.export import export_for_training
 from torch.fx import GraphModule
 
+from quark.common.utils.import_utils import export_for_training
 from quark.common.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig

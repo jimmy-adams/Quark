@@ -49,10 +49,10 @@ Use after a step that selects the Docker image (e.g. `select-docker-image`). Pas
 |-------|----------|-------------|
 | `registry` | Yes | Docker registry URL (e.g. `Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local', 'registry.amd.com/dockerhub/library', 'docker.io')`). |
 | `image` | Yes | Docker image name (e.g. `amd_quark`). |
-| `tag` | Yes | Docker image tag (e.g. `latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`). |
-| `image-tag` | Yes | Normalized image tag without registry (e.g. `amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`). |
+| `tag` | Yes | Docker image tag (e.g. `latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04`). |
+| `image-tag` | Yes | Normalized image tag without registry (e.g. `amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04`). |
 | `is-public` | Yes | `true` or `false`. |
-| `full-image-tag` | Yes | Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04'). |
+| `full-image-tag` | Yes | Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04'). |
 | `registry-username` | No | Docker registry username (e.g. from secrets). Required for private images. |
 | `registry-password` | No | Docker registry password/token (e.g. from secrets). Required for private images. |
 

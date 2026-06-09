@@ -5,9 +5,9 @@
 
 import torch
 from torch import nn
-from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from torch.fx import GraphModule, Node
 
+from quark.common.utils.import_utils import _get_tensor_constant_from_node
 from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.graph.torch_utils import is_call_module_node
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d

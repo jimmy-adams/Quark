@@ -21,6 +21,7 @@ pytest-cov>=6.0.0
 # in CI on any torch-touching PR. See PR description for the full investigation.
 # Relax this upper bound once an upstream safetensors release lands the fix.
 safetensors>=0.5,<0.8
+torchao
 torchsummary
 trl>=0.28.0
 # transformers is NOT listed here - it's installed separately in CI with specific versions from workflow matrix

@@ -188,10 +188,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        accelerator-version: ["rocm-7.1"]   # to be aligned with images names
+        accelerator-version: ["rocm-7.2"]   # to be aligned with images names
         python-version: ["3.13"]            # The latest version
         onnxruntime-version: ["1.23.2"]     # The latest version
-        torch-version: ["2.10.0"]           # The latest version
+        torch-version: ["2.11.0"]           # The latest version
         transformers-version: ["5.2.0"]     # The latest version
         os-version: ["ubuntu-22.04"]
     runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}

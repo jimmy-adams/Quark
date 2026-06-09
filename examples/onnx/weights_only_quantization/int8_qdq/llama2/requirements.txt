@@ -9,7 +9,7 @@ opencv-python
 optimum~=1.21.3
 Pillow
 pycocotools
-torch>=2.7.0,<2.11
+torch>=2.7.0,<2.12
 torchvision>=0.22.1,<=0.23.0
 transformers~=4.43.4
 Ultralytics

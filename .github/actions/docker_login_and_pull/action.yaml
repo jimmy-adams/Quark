@@ -9,16 +9,16 @@ inputs:
     description: "Docker image name (e.g. `amd_quark`)."
     required: true
   tag:
-    description: "Docker image tag (e.g. `latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`)."
+    description: "Docker image tag (e.g. `latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04`)."
     required: true
   image-tag:
-    description: "Normalized image tag without registry (e.g. `amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`)."
+    description: "Normalized image tag without registry (e.g. `amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04`)."
     required: true
   is-public:
     description: "Whether the image is public ('true' or 'false')."
     required: true
   full-image-tag:
-    description: "Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04')."
+    description: "Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.22.2-ubuntu22.04')."
     required: true
   registry-username:
     description: "Docker registry username (e.g. from secrets). Required for private images."

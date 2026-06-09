@@ -54,7 +54,7 @@ jobs:
       run: |
         echo ${env:PATH}
         conda env list
-        pip install torch==2.10.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
+        pip install torch==2.11.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
         pip install -r requirements.txt
         pip install -r test\requirements.txt
         pip install build setuptools wheel
