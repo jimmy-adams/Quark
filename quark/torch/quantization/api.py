@@ -206,9 +206,6 @@ class ModelQuantizer:
         # Step4[optional]: Post calib optimization
         model = self._do_post_calib_optimization(model)
         realign_first_stage_block_scales_after_calibration(model)
-        # Release any observer state that was deferred during _calibrate_all_params
-        # because realign needed observer.amax. Safe to drop now.
-        self._release_remaining_observer_state(model)
 
         # Log warnings in case certain layers use static activation quantization but did not receive
         # calibration samples.
@@ -744,29 +741,6 @@ class ModelQuantizer:
                         elif module.bias is not None:
                             _ = module.get_quant_bias(module.bias)
 
-                # Drop calibration-only observer state (running min/max/amax) for
-                # this module's quantizers now that qparams have been baked into
-                # the quantizer buffers. Otherwise the per-quantizer state piles
-                # up across thousands of MoE-expert linears on a single GPU, which
-                # is the per-layer +3.85 GB residue observed in issue #5413.
-                # Skip first-stage quantizers in a SequentialQuantize whose next
-                # sibling has is_scale_quant=True: the realign step in
-                # post_calibration reads observer.amax for those and would see
-                # scalars instead of per-block tensors otherwise.
-                for q in (module._weight_quantizer, module._bias_quantizer):
-                    if q is None:
-                        continue
-                    if isinstance(q, ScaledFakeQuantize | NonScaledFakeQuantize):
-                        sub_pairs = [(q, None)]
-                    else:
-                        sub_pairs = [(q[i], q[i + 1] if i + 1 < len(q) else None) for i in range(len(q))]
-                    for sub, next_sub in sub_pairs:
-                        if next_sub is not None and getattr(next_sub, "is_scale_quant", False):
-                            continue
-                        observer = getattr(sub, "observer", None)
-                        if observer is not None and hasattr(observer, "release_calibration_state"):
-                            observer.release_calibration_state()
-
                 torch.cuda.empty_cache()
 
         # After all weights have been observed, synchronise scale/zero_point
@@ -777,21 +751,6 @@ class ModelQuantizer:
             sync_shared_scales(model, self._shared_layer_mapping)
 
         clear_memory()
-
-    def _release_remaining_observer_state(self, model: nn.Module) -> None:
-        """Drop observer calibration state for any quantizer where it was deferred
-        (first stages of SequentialQuantize whose sibling is_scale_quant). Safe to
-        call after realign_first_stage_block_scales_after_calibration has run.
-        """
-        for module in model.modules():
-            for q in (getattr(module, "_weight_quantizer", None), getattr(module, "_bias_quantizer", None)):
-                if q is None:
-                    continue
-                sub_quantizers = [q] if isinstance(q, ScaledFakeQuantize | NonScaledFakeQuantize) else q
-                for sub in sub_quantizers:
-                    observer = getattr(sub, "observer", None)
-                    if observer is not None and hasattr(observer, "release_calibration_state"):
-                        observer.release_calibration_state()
 
     def _do_post_calib_optimization(self, model: nn.Module) -> nn.Module:
         """

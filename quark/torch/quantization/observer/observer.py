@@ -66,18 +66,6 @@ class ObserverBase(BaseObserverBase, nn.Module):
     def reset_state(self) -> None:
         pass
 
-    def release_calibration_state(self) -> None:
-        """Free calibration-only buffers (e.g. running min/max/amax tensors) once
-        qparams have been baked into the parent quantizer.
-
-        Called by ModelQuantizer immediately after each module's weight/bias
-        calibration completes. Default impl is a no-op; subclasses that retain
-        per-call statistics on the device should override to drop them so the
-        accumulated state of thousands of MoE-expert quantizers does not pile
-        up on a single GPU during ``_calibrate_all_params``.
-        """
-        pass
-
     def record_observed_tokens(self, batch_tensor: torch.Tensor) -> None:
         """
         Recording the number of tokens observed during the
@@ -347,11 +335,6 @@ class UniformScalingObserver(ObserverBase):
         """Resets the min/max values."""
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
-
-    def release_calibration_state(self) -> None:
-        # min_val / max_val grow to scale-shaped tensors during calibration; once
-        # qparams are computed they are no longer read, so reset them to scalars.
-        self.reset_min_max_vals()
 
     # NOTE this class should not be instance, so we set to abs class
     @abstractmethod
@@ -819,13 +802,6 @@ class PerBlockMXObserver(ObserverBase):
             raise RuntimeError("PerBlockMXObserver has no attribute 'amax'.")
         self.amax = torch.tensor(0.0)
 
-    def release_calibration_state(self) -> None:
-        # amax accumulates a per-block float32 buffer the size of the input over
-        # all blocks (~1 MB per per-expert linear at NVFP4 + Qwen3.5 dimensions);
-        # once calculate_qparams has consumed it the data is dead, so drop it
-        # back to a scalar and let the allocator reclaim the slab.
-        self.amax = torch.tensor(0.0, dtype=torch.float32)
-
 
 class PerBlockMXBufferReuseObserver(PerBlockMXObserver):
     """Per-block MX observer using reusable device buffers for memory efficiency."""
@@ -1073,9 +1049,6 @@ class PerBlockBFPObserver(ObserverBase):
         """Resets the min/max values."""
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
-
-    def release_calibration_state(self) -> None:
-        self.amax = torch.tensor(0.0, dtype=torch.float32)
 
 
 class PerGroupMinMaxObserver(UniformScalingObserver):
