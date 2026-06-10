@@ -69,7 +69,7 @@ skill's content matches the current source:
 | `quark-onnx-quant-plan` | `quark/onnx/quantization/config/custom_config.py`, `quark/onnx/quantization/config/algorithm.py`, `quark/onnx/quantization/config/config.py`, `quark/onnx/calibration/methods.py`, `docs/source/onnx/user_guide_config_description.rst`, `docs/source/onnx/appendix_full_quant_config_features.rst` |
 | `quark-onnx-debug` | `quark/onnx/quantization/quantize.py`, `quark/onnx/quantization/api.py`, `quark/onnx/quantization/input_check.py`, `quark/onnx/calibration/calibrators.py`, `quark/onnx/operators/custom_ops/build_custom_ops.py`, `quark/onnx/quantizers/registry.py`, `docs/source/onnx/gpu_usage_guide.rst` |
 | `quark-onnx-result-validator` | `quark/onnx/quantization/api.py`, `quark/onnx/quantization/config/custom_config.py`, `quark/onnx/operators/custom_ops/__init__.py`, `examples/onnx/yolo_quantization/quantize_yolo.py` |
-| `quark-onnx-cnn-ptq-workflow` | `examples/onnx/yolo_quantization/quantize_yolo.py`, `tutorials/onnx/ryzen_ai/yolov8/`, `tutorials/onnx/ryzen_ai/resnet50/`, `docs/source/onnx/basic_usage_onnx.rst`, `docs/source/onnx/user_guide_config_description.rst`, `quark/onnx/quantization/config/custom_config.py` |
+| `quark-onnx-ptq-workflow` | `examples/onnx/yolo_quantization/quantize_yolo.py`, `tutorials/onnx/ryzen_ai/yolov8/`, `tutorials/onnx/ryzen_ai/resnet50/`, `docs/source/onnx/basic_usage_onnx.rst`, `docs/source/onnx/user_guide_config_description.rst`, `quark/onnx/quantization/config/custom_config.py` |
 | `quark-onnx-autosearch-pro` | `quark/onnx/quantization/auto_search/auto_search_pro.py`, `quark/onnx/quantization/auto_search/qconfig_mapping.py`, `quark/onnx/quantization/auto_search/config_generator.py`, `examples/onnx/auto_search/auto_search_pro_model.py`, `docs/source/onnx/user_guide_auto_search_pro.rst` |
 
 ### Key Facts to Verify
@@ -80,7 +80,7 @@ skill's content matches the current source:
    (`onnx`, `onnxruntime*`, `onnxslim`, `onnxscript`) versions cited by `quark-onnx-install` / `quark-install`.
 3. **Quantization presets** — check `quark/onnx/quantization/config/custom_config.py` for the
    preset list (`XINT8`, `A8W8`, `A16W8`, `BF16`, `BFP16`, `MX*`, `MXFP*`, weights-only INT4 …)
-   referenced by `quark-onnx-quant-plan` and `quark-onnx-cnn-ptq-workflow`.
+   referenced by `quark-onnx-quant-plan` and `quark-onnx-ptq-workflow`.
 4. **QConfig surface** — fields cited by skill decision tables: `global_config`, `algo_config`,
    `EnableNPUCnn`, `EnableNPUTransformer`, `use_external_data_format`, `exclude`,
    `calibration_method`, `OptimDevice`. Verify each still exists in `config.py` / `custom_config.py`.
@@ -95,7 +95,7 @@ skill's content matches the current source:
    `quark/onnx/operators/custom_ops/__init__.py`. The build pipeline in
    `build_custom_ops.py` still matches `quark-onnx-install` / `quark-onnx-debug` expectations.
 8. **Deployment-target gates** — `EnableNPUCnn=True`, `EnableNPUTransformer=True`, and the
-   `CPU` / `CUDA` / `ROCm` execution-provider gates referenced by `quark-onnx-cnn-ptq-workflow`
+   `CPU` / `CUDA` / `ROCm` execution-provider gates referenced by `quark-onnx-ptq-workflow`
    still match what `custom_config.py` accepts.
 9. **AutoSearchPro presets** — `ADVANCED_SEARCH`, `XINT8_SEARCH`, `A8W8_SEARCH`, `A16W8_SEARCH`
    cited by `quark-onnx-autosearch-pro` are still defined in
@@ -106,7 +106,7 @@ skill's content matches the current source:
 11. **Already-quantized detection** — the QDQ / `com.amd.quark` domain checks that intake uses
     to stop before re-quantizing still match `input_check.py`.
 12. **YOLOv8 example pin** — `examples/onnx/yolo_quantization/quantize_yolo.py` still matches
-    the `quark-onnx-cnn-ptq-workflow` worked example (`example-xint8-yolov8n.md`).
+    the `quark-onnx-ptq-workflow` worked example (`example-xint8-yolov8n.md`).
 
 ### Drift Classification
 

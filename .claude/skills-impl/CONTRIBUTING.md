@@ -22,7 +22,7 @@ The `<scope>` decision determines both the directory and the skill name infix:
 | Scope | Use when | Naming | Examples |
 |-------|----------|--------|----------|
 | `torch/` | Skill operates on PyTorch / HuggingFace safetensors models, uses `quark.torch`, `transformers`, `torch._dynamo`, etc. | `quark-torch-<verb>` | `quark-torch-ptq`, `quark-torch-debug` |
-| `onnx/` | Skill operates on `.onnx` graphs, uses `onnxruntime` or ONNX-specific quantization paths | `quark-onnx-<verb>` | `quark-onnx-cnn-ptq`, `quark-onnx-export` |
+| `onnx/` | Skill operates on `.onnx` graphs, uses `onnxruntime` or ONNX-specific quantization paths | `quark-onnx-<verb>` | `quark-onnx-ptq`, `quark-onnx-export` |
 | `shared/` | Skill is truly backend-agnostic — installs the `amd-quark` package itself, validates host env / paths, or governs the skill format. Should NOT import torch-only or onnx-only modules. | `quark-<verb>` (no infix) | `quark-install`, `quark-env-preflight`, `quark-skill-creator` |
 
 **`<scope>` applies to every layer including `meta/`.** Drift checks, sync, and smoke-tests target backend-specific upstream source files, so a torch-side `quark-torch-skill-sync` and an onnx-side `quark-onnx-skill-sync` are distinct skills. Only governance that operates on the skill format itself (e.g. `quark-skill-creator`) belongs in `meta/shared/`.

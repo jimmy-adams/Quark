@@ -1,5 +1,5 @@
 ---
-name: quark-onnx-cnn-ptq-workflow
+name: quark-onnx-ptq-workflow
 description: >
   End-to-end ONNX PTQ workflow for AMD Quark — from a `.onnx` file (and calibration data) to a
   quantized `.onnx` output. Use when the user wants a complete ONNX-to-ONNX PTQ pipeline: model
@@ -23,7 +23,7 @@ source_knowledge:
   - quark/onnx/quantization/config/custom_config.py
 ---
 
-# quark-onnx-cnn-ptq-workflow
+# quark-onnx-ptq-workflow
 
 > 📘 **Quick-start example — read this first.**
 > A fully worked end-to-end walkthrough is available at **[`example-xint8-yolov8n.md`](example-xint8-yolov8n.md)** (XINT8 quantization of YOLOv8n for AMD NPU CNN deployment, calibrated on COCO val2017). It is the fastest way to see exactly what this workflow produces — open it alongside this SKILL.md before running anything.

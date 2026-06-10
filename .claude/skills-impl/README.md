@@ -32,7 +32,7 @@ Every layer is subdivided by **backend scope**: `shared/`, `torch/`, `onnx/`. Sk
     │                                # quark-onnx-debug, quark-onnx-result-validator
     ├── l2-workflows/
     │   ├── torch/                   # quark-torch-llm-ptq-workflow
-    │   └── onnx/                    # quark-onnx-cnn-ptq-workflow (vision/CNN)
+    │   └── onnx/                    # quark-onnx-ptq-workflow (vision/CNN)
     ├── l3-recipes/
     │   └── onnx/                    # quark-onnx-autosearch-pro (AutoSearchPro / Optuna recipe)
     ├── meta/
@@ -63,7 +63,7 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 | Skill | Backend | Triggers on |
 |-------|---------|-------------|
 | `quark-torch-ptq` | torch | "quantize my model", "FP8", "INT4", full PTQ pipeline |
-| `quark-onnx-cnn-ptq` | onnx | "quantize my .onnx" (vision/CNN), "quantize yolov8/resnet50 with XINT8/A8W8/BFP16" |
+| `quark-onnx-ptq` | onnx | "quantize my .onnx" (vision/CNN), "quantize yolov8/resnet50 with XINT8/A8W8/BFP16" |
 | `quark-onnx-autosearch-pro` | onnx | "auto search", "tune quantization", "find best quant config", `ADVANCED_SEARCH` / `XINT8_SEARCH` / `A8W8_SEARCH` / `A16W8_SEARCH` presets |
 | `quark-torch-install` | torch | "install PyTorch", "torch version mismatch" |
 | `quark-onnx-install` | onnx | "install onnxruntime", "onnxruntime-gpu vs onnxruntime", "onnx version mismatch" |
@@ -87,7 +87,7 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 - `quark-torch-quant-plan` (L1/torch) — Torch scheme selection
 - `quark-onnx-quant-plan` (L1/onnx) — ONNX preset / calibration / algorithm selection (matches `quark.onnx` QConfig + `algo_config` surface)
 - `quark-torch-llm-ptq-workflow` (L2/torch) — Torch LLM PTQ orchestrator (backs `quark-torch-ptq`)
-- `quark-onnx-cnn-ptq-workflow` (L2/onnx) — ONNX-to-ONNX PTQ orchestrator for vision / CNN models (backs `quark-onnx-cnn-ptq`)
+- `quark-onnx-ptq-workflow` (L2/onnx) — ONNX-to-ONNX PTQ orchestrator for vision / CNN models (backs `quark-onnx-ptq`)
 - `quark-torch-skill-sync` / `quark-torch-doc-drift-check` / `quark-torch-eval-runner` (meta/torch) — Torch-side governance
 - `quark-onnx-skill-sync` / `quark-onnx-doc-drift-check` / `quark-onnx-eval-runner` (meta/onnx) — ONNX-side mirrors of the torch governance trio. `quark-onnx-doc-drift-check` is a read-only fact-checker for user-facing ONNX guidance (presets, calibration methods, custom-op names, QConfig fields, ORT install matrix, AutoSearchPro presets); `quark-onnx-skill-sync` audits the broader `quark/onnx/`, `examples/onnx/`, `tutorials/onnx/`, `docs/source/onnx/`, and `tools/ci/install_onnxruntime.sh` surface and is the only one of the three allowed to apply fixes; `quark-onnx-eval-runner` smoke-tests the ONNX skill family across the four contract categories (routing, planning, artifact, recovery) and includes a cross-backend isolation guard.
 - `quark-skill-creator` (meta/shared) — authoring assistant for new skills, enforces format contract

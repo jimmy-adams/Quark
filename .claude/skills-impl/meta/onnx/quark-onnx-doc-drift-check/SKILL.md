@@ -61,7 +61,7 @@ Schema: [`validation_report.schema.json`](../../../shared/contracts/validation_r
 Skills reference specific preset names in their decision tables. Verify each is still defined in
 `quark/onnx/quantization/config/custom_config.py`:
 
-**Critical presets to verify** (referenced by `quark-onnx-quant-plan`, `quark-onnx-cnn-ptq-workflow`,
+**Critical presets to verify** (referenced by `quark-onnx-quant-plan`, `quark-onnx-ptq-workflow`,
 `quark-onnx-autosearch-pro`):
 
 - `XINT8` (and the `EnableNPUCnn=True` companion flag)
@@ -132,7 +132,7 @@ Common EP names that must be consistent: `CPUExecutionProvider`, `CUDAExecutionP
 
 ### 8. Deployment-Target Gates Match
 
-`quark-onnx-cnn-ptq-workflow` lists a deployment-target compatibility table (CPU / CUDA / ROCm /
+`quark-onnx-ptq-workflow` lists a deployment-target compatibility table (CPU / CUDA / ROCm /
 AMD NPU CNN / AMD NPU Transformer). Verify the gating logic still matches what
 `custom_config.py` accepts (e.g. BFP16 forbidden on NPU CNN, XINT8 + `EnableNPUCnn=True`).
 
@@ -143,12 +143,12 @@ workflow actually produces:
 
 - `session_context.schema.json` — matches the ONNX `session_context.json` with `constraints.backend = "onnx"`?
 - `quant_plan.schema.json` — includes ONNX-specific fields used by `quark-onnx-quant-plan` (preset, calibration_method, algo_config, EnableNPUCnn, use_external_data_format, exclude_nodes)?
-- `run_manifest.schema.json` — matches `quark-onnx-cnn-ptq-workflow`'s manifest (generated script path, exact `python3` command, resolved `QConfig`)?
+- `run_manifest.schema.json` — matches `quark-onnx-ptq-workflow`'s manifest (generated script path, exact `python3` command, resolved `QConfig`)?
 
 ### 10. Examples Don't Contradict
 
 Check that the example invocation in `examples/onnx/yolo_quantization/quantize_yolo.py` and the
-walkthrough in `quark-onnx-cnn-ptq-workflow/example-xint8-yolov8n.md` still agree on:
+walkthrough in `quark-onnx-ptq-workflow/example-xint8-yolov8n.md` still agree on:
 
 - the `QConfig` field names used in the worked example,
 - the `ModelQuantizer(...).quantize_model(...)` argument order,
@@ -220,9 +220,9 @@ grep "requires-python" pyproject.toml
 ### CRITICAL: Algorithm config renamed
 
 - `AdaRoundConfig` in skills → now `AdaroundConfig` in `algorithm.py` (case change)
-- **Impact**: Generated scripts in `quark-onnx-cnn-ptq-workflow` and `quark-onnx-autosearch-pro` will
+- **Impact**: Generated scripts in `quark-onnx-ptq-workflow` and `quark-onnx-autosearch-pro` will
   fail at `from quark.onnx import AdaRoundConfig` (ImportError)
-- **Action**: Update the import + plan tables in `quark-onnx-cnn-ptq-workflow` and
+- **Action**: Update the import + plan tables in `quark-onnx-ptq-workflow` and
   `quark-onnx-autosearch-pro` SKILL.md, then re-validate the YOLOv8 worked example
 
 ### CRITICAL: ORT package pinning drift

@@ -31,7 +31,7 @@ User-facing skills:
 | Skill | Triggers on |
 |-------|-------------|
 | `quark-torch-ptq` | "quantize my model", "FP8", "INT4", full PTQ pipeline |
-| `quark-onnx-cnn-ptq` | "quantize my .onnx" (vision/CNN), "quantize yolov8/resnet50 with XINT8/A8W8/BFP16" |
+| `quark-onnx-ptq` | "quantize my .onnx" (vision/CNN), "quantize yolov8/resnet50 with XINT8/A8W8/BFP16" |
 | `quark-onnx-autosearch-pro` | "auto search", "tune quantization", "find best quant config", "ADVANCED_SEARCH / XINT8_SEARCH / A8W8_SEARCH / A16W8_SEARCH for my .onnx" |
 | `quark-env-preflight` | "check my environment", "what GPU do I have" |
 | `quark-install` | "install Quark", "pip install amd-quark" |
@@ -48,7 +48,7 @@ User-facing skills:
 
 When the user's task references a specific model artifact, pick the backend by file type:
 
-- **`.onnx` files** (with or without an adjacent `.onnx_data` external-weights file), `quantize_static` / `ModelQuantizer` usage, or any mention of ONNX Runtime execution providers → `quark-onnx-*` skills. For full PTQ pipelines on vision / CNN models → `quark-onnx-cnn-ptq`. For atomic steps: `quark-onnx-install`, `quark-onnx-debug`, `quark-onnx-model-intake`.
+- **`.onnx` files** (with or without an adjacent `.onnx_data` external-weights file), `quantize_static` / `ModelQuantizer` usage, or any mention of ONNX Runtime execution providers → `quark-onnx-*` skills. For full PTQ pipelines on vision / CNN models → `quark-onnx-ptq`. For atomic steps: `quark-onnx-install`, `quark-onnx-debug`, `quark-onnx-model-intake`.
 - **HuggingFace / safetensors / PyTorch checkpoints** (`config.json` + `*.safetensors` or `*.bin`, or a HF repo id like `Qwen/Qwen3-8B`), `transformers` / `torch` imports, or any mention of `quantize_quark.py` → `quark-torch-*` skills (`quark-torch-ptq`, `quark-torch-model-intake`, `quark-torch-export`, `quark-torch-debug`, `quark-torch-install`).
 
 If the model format is ambiguous (e.g., the user says "my model" without a path or repo id), ask before routing. Never silently mix backends — do not feed a `.onnx` file into `quark-torch-ptq`, and do not feed a HF repo id into `quark-onnx-debug`. The backend-neutral skills (`quark-env-preflight`, `quark-install`, `quark-workspace-validate`) apply to both flows and can run before backend selection.

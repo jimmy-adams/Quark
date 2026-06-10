@@ -72,7 +72,7 @@ Required characteristics:
 Examples:
 
 - `quark-torch-llm-ptq-workflow`
-- `quark-onnx-cnn-ptq-workflow`
+- `quark-onnx-ptq-workflow`
 
 ### L3 Recipes
 
@@ -116,7 +116,7 @@ The torch and onnx meta skills are governed independently — each set targets o
 
 - Use lowercase kebab-case for skill identifiers.
 - Prefix all skills with `quark-`.
-- **Backend-specific skills carry a backend infix**: `quark-<backend>-<verb>` (e.g. `quark-torch-ptq`, `quark-onnx-cnn-ptq`). Backend-agnostic shared skills use the bare form `quark-<verb>` (e.g. `quark-install`, `quark-env-preflight`).
+- **Backend-specific skills carry a backend infix**: `quark-<backend>-<verb>` (e.g. `quark-torch-ptq`, `quark-onnx-ptq`). Backend-agnostic shared skills use the bare form `quark-<verb>` (e.g. `quark-install`, `quark-env-preflight`).
 - Prefer verbs or action-bearing nouns after the prefix / backend infix: `quark-install`, `quark-torch-debug`.
 - Reserve `*-workflow` suffix for L2 orchestrators only.
 - Reserve `*-recipe` suffix for L3 recipes that target a specific deployment context.

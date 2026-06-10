@@ -9,7 +9,7 @@ description: >
   to "auto search", "tune quantization", "find best quant config", "sweep
   AdaRound/AdaQuant", "two-stage search", or pick `ADVANCED_SEARCH` / `XINT8_SEARCH` /
   `A8W8_SEARCH` / `A16W8_SEARCH` for an ONNX model. Not for single-shot PTQ
-  (use `quark-onnx-cnn-ptq`). Not for safetensors models
+  (use `quark-onnx-ptq`). Not for safetensors models
   (use `quark-torch-ptq`).
 layer: l3-recipes
 backend: onnx
@@ -160,7 +160,7 @@ warn if `n_trials` would be clamped.
 
 ## Step 3: Calibration + Evaluation Reader
 
-Reader patterns mirror `quark-onnx-cnn-ptq-workflow` Step 3 (vision:
+Reader patterns mirror `quark-onnx-ptq-workflow` Step 3 (vision:
 `ImageDataReader`; LLM: tokenizer-driven). AutoSearchPro wraps the reader
 with `CachedDataReader` — one pass over data is enough. For evaluator mode
 (built-in metric vs. custom `search_evaluator(onnx_path) -> float`) and
@@ -310,5 +310,5 @@ Runs ONLY after explicit Step 4 confirmation.
 
 - [`presets-reference.md`](presets-reference.md) — presets, custom-space
   rules, device gating, evaluator modes, samplers.
-- `quark-onnx-cnn-ptq` — single-shot PTQ alternative.
+- `quark-onnx-ptq` — single-shot PTQ alternative.
 - `quark-onnx-result-validator`, `quark-onnx-debug`, `quark-onnx-install`.

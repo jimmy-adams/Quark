@@ -37,7 +37,7 @@ Schema: [`session_context.schema.json`](../../../shared/contracts/session_contex
 ```json
 {
   "user_goal": "Quantize ./models/yolov8n.onnx with XINT8 and validate against the FP32 baseline",
-  "workflow": "quark-onnx-cnn-ptq-workflow",
+  "workflow": "quark-onnx-ptq-workflow",
   "constraints": {
     "backend": "onnx",
     "offline": false,
@@ -59,15 +59,15 @@ Set each `*_ref` field to the path of the corresponding artifact once its produc
 
 ## CRITICAL ROUTING RULE
 
-**Vision / CNN `.onnx` PTQ requests MUST route to `quark-onnx-cnn-ptq-workflow`.**
+**Vision / CNN `.onnx` PTQ requests MUST route to `quark-onnx-ptq-workflow`.**
 
 Signals: model name contains `yolo`, `resnet`, `mobilenet`, `efficientnet`, etc.; inputs are image tensors `[N, C, H, W]`; preset is `XINT8` / `A8W8` / `A16W8` / `BF16` / `BFP16`; user mentions mAP / Prec@1 / NPU CNN / Ryzen AI.
 
 Examples:
 
-- "quantize yolov8n.onnx with XINT8 for Ryzen AI" → `quark-onnx-cnn-ptq-workflow`
-- "quantize resnet50 .onnx with A8W8" → `quark-onnx-cnn-ptq-workflow`
-- "run ONNX PTQ on my image-classification model" → `quark-onnx-cnn-ptq-workflow`
+- "quantize yolov8n.onnx with XINT8 for Ryzen AI" → `quark-onnx-ptq-workflow`
+- "quantize resnet50 .onnx with A8W8" → `quark-onnx-ptq-workflow`
+- "run ONNX PTQ on my image-classification model" → `quark-onnx-ptq-workflow`
 
 **NEVER invoke `quark.onnx.ModelQuantizer.quantize_model(...)` directly** from within the router. Execution belongs inside the workflow, after a confirmed `quant_plan.json` and a generated script the user has reviewed (the workflow's 4-step flow: intake → plan → manifest+script → confirmed execution).
 
@@ -75,8 +75,8 @@ Examples:
 
 | User Intent | Target Skill | Why |
 |-------------|-------------|-----|
-| **Quantize a .onnx vision/CNN model** (YOLO / ResNet / MobileNet / …) | `quark-onnx-cnn-ptq-workflow` | Vision-specific: image data reader, CNN presets (XINT8 / A8W8 / BFP16), `EnableNPUCnn`, mAP / Prec@1 eval |
-| Full end-to-end ONNX PTQ: from `.onnx` to quantized `.onnx` | `quark-onnx-cnn-ptq-workflow` | Multi-step workflow orchestration |
+| **Quantize a .onnx vision/CNN model** (YOLO / ResNet / MobileNet / …) | `quark-onnx-ptq-workflow` | Vision-specific: image data reader, CNN presets (XINT8 / A8W8 / BFP16), `EnableNPUCnn`, mAP / Prec@1 eval |
+| Full end-to-end ONNX PTQ: from `.onnx` to quantized `.onnx` | `quark-onnx-ptq-workflow` | Multi-step workflow orchestration |
 | Install ONNX Runtime, fix CPU/GPU variant, missing CUDA/ROCm EP | `quark-onnx-install` | ONNX Runtime install is separate from Quark package install |
 | Install Quark, set up Quark dependencies | `quark-install` | Backend-neutral Quark package install (assumes ORT already set up) |
 | Inspect a `.onnx` model, check opset / IR / op-type histogram, NPU compatibility | `quark-onnx-model-intake` | Model facts are prerequisites for planning |
@@ -90,13 +90,13 @@ Examples:
 
 1. **Confirm the backend.** If the user mentions `.onnx`, `quantize_static`, `ModelQuantizer`, an ONNX Runtime execution provider, opset, or QDQ, treat the request as ONNX. If they mention HuggingFace, safetensors, `transformers`, `torch._dynamo`, or `quantize_quark.py`, hand off to `quark-torch-router` instead — never silently mix backends.
 
-2. **Extract the core intent.** Strip filler and figure out what the user actually needs. "I want to quantize yolov8n.onnx with XINT8 for CPU" → vision PTQ → `quark-onnx-cnn-ptq-workflow`.
+2. **Extract the core intent.** Strip filler and figure out what the user actually needs. "I want to quantize yolov8n.onnx with XINT8 for CPU" → vision PTQ → `quark-onnx-ptq-workflow`.
 
 3. **Check for L0 prerequisites.** Before routing to an L1 skill, check if downstream skills need facts that are missing:
    - If hardware / accelerator / execution-provider facts are needed but unknown → run `quark-env-preflight` first.
    - If the `.onnx` (and any sibling `.onnx_data`) path or output directory needs validation → run `quark-workspace-validate` first.
 
-4. **Pick the smallest fit.** If the user only wants to inspect a `.onnx` graph, route to `quark-onnx-model-intake` — do not start the full workflow. If they only want to install ORT, route to `quark-onnx-install`. But if they say "quantize my .onnx", use `quark-onnx-cnn-ptq-workflow`.
+4. **Pick the smallest fit.** If the user only wants to inspect a `.onnx` graph, route to `quark-onnx-model-intake` — do not start the full workflow. If they only want to install ORT, route to `quark-onnx-install`. But if they say "quantize my .onnx", use `quark-onnx-ptq-workflow`.
 
 5. **Handle ambiguity honestly.** If the goal is unclear, record the likely routes in `open_questions` and ask. Example: "I want to use Quark with my ONNX model" — does that mean inspect, plan, quantize end-to-end, or validate an already-quantized file?
 
@@ -127,7 +127,7 @@ Examples:
 ### Example 1: Clear vision PTQ request
 >
 > User: "Quantize ./models/yolov8n.onnx with XINT8 for Ryzen AI deployment, output to ./output/yolov8n-xint8.onnx"
-> Router: → `quark-onnx-cnn-ptq-workflow` (vision task family: YOLO + XINT8 + NPU CNN)
+> Router: → `quark-onnx-ptq-workflow` (vision task family: YOLO + XINT8 + NPU CNN)
 > Explain: "I'll quantize your YOLOv8 ONNX model with the vision PTQ workflow: 4 steps (intake → plan → generated script + manifest → confirmed execution)."
 
 ### Example 2: ONNX Runtime install request

@@ -34,7 +34,7 @@ Skills are grouped by **backend scope** (`shared` / `torch` / `onnx`) and **laye
 | `quark-onnx-model-intake` | L1 | Inspect a `.onnx` graph (opset, IR version, I/O shapes, op-type histogram, quantizable-op count, deployment-target compatibility). | "analyze my ONNX model", "what opset is this", "is my model NPU-compatible", "is my model larger than 2 GB" |
 | `quark-onnx-debug` | L1 | Diagnose ONNX-side failures: install, calibration, custom-op compile (BFP / MX / Extended), ORT provider mismatch, silent CPU fallback, OOM. | "quantize_static failed", "custom op library load failed", "CUDAExecutionProvider not available", any `quark.onnx` / `onnxruntime` stack trace |
 | `quark-onnx-result-validator` | L1 | Validate the quantized `model.onnx` (+ optional `model.onnx_data`): aux-file alignment, initializer MD5 byte-identity (inline `raw_data` + external byte ranges), metadata equality after stripping quant-only opsets/Quark domains, and fuzzy QDQ / `com.amd.quark` op-pattern summary. | "validate ONNX quantization result", "did QDQ insertion happen", "are the non-quantized weights byte-identical" |
-| `quark-onnx-cnn-ptq` | L2 | End-to-end ONNX-to-ONNX PTQ pipeline for vision/CNN models: intake → plan → calibration script → manifest → confirmed execution. | "quantize my .onnx", "quantize yolov8/resnet50 with XINT8/A8W8/BFP16/MXFP*", "weights-only INT4 for my .onnx LLM" |
+| `quark-onnx-ptq` | L2 | End-to-end ONNX-to-ONNX PTQ pipeline for vision/CNN models: intake → plan → calibration script → manifest → confirmed execution. | "quantize my .onnx", "quantize yolov8/resnet50 with XINT8/A8W8/BFP16/MXFP*", "weights-only INT4 for my .onnx LLM" |
 | `quark-onnx-autosearch-pro` | L3 | AutoSearchPro recipe — drives `quark.onnx.AutoSearchPro` (Optuna) to search activation/weight spec, calibration method, CLE, AdaRound / AdaQuant, FastFinetune params. Ships built-in presets `ADVANCED_SEARCH`, `XINT8_SEARCH`, `A8W8_SEARCH`, `A16W8_SEARCH`. | "auto search", "tune quantization", "find the best quant config", "two-stage search" |
 
 ## Notes and Tips When Calling Skills (ONNX backend)
@@ -49,15 +49,15 @@ The trigger for every `quark-onnx-*` skill is the input artifact, not the user's
 - the user explicitly mentions `onnxruntime`, `quantize_static`, `ModelQuantizer`, ORT execution providers, or a Quark ONNX custom op (`BFPQuantizeDequantize`, `MXQuantizeDequantize`, `Extended*`),
 - or the stack trace / log line names `quark.onnx`, `onnxruntime`, or `onnx`.
 
-If the user only says "quantize my model" with no path and no ONNX cue, **ask before routing**. Never feed a HuggingFace repo id or a `*.safetensors` checkpoint into `quark-onnx-cnn-ptq` / `quark-onnx-autosearch-pro` — those skills assume a real `.onnx` graph and will fail at intake. Conversely, do not feed a `.onnx` file into `quark-torch-ptq`.
+If the user only says "quantize my model" with no path and no ONNX cue, **ask before routing**. Never feed a HuggingFace repo id or a `*.safetensors` checkpoint into `quark-onnx-ptq` / `quark-onnx-autosearch-pro` — those skills assume a real `.onnx` graph and will fail at intake. Conversely, do not feed a `.onnx` file into `quark-torch-ptq`.
 
 ### 2. Pick the right ONNX layer: intake (L1) vs. workflow (L2) vs. recipe (L3)
 
 Match the skill layer to the request shape — escalating one layer at a time avoids both over- and under-orchestration:
 
 - **Single fact about a `.onnx` graph** (opset, op-type histogram, NPU compatibility, >2 GB external-data check, "does this already have QDQ") → `quark-onnx-model-intake` (L1).
-- **Full ONNX-to-ONNX PTQ pipeline** (intake → plan → calibration script → manifest → confirmed execution) for vision/CNN models or weights-only INT4 LLMs → `quark-onnx-cnn-ptq` (L2). It already chains the L1 atomic skills and inserts the mandatory confirm checkpoint before calibration.
-- **Quant config search** ("auto search", "tune", "find the best config", AdaRound/AdaQuant/FastFinetune sweeps, or any of the `ADVANCED_SEARCH` / `XINT8_SEARCH` / `A8W8_SEARCH` / `A16W8_SEARCH` presets) → `quark-onnx-autosearch-pro` (L3). It is a recipe, not a workflow — do not fall back to `quark-onnx-cnn-ptq` and hand-roll a sweep.
+- **Full ONNX-to-ONNX PTQ pipeline** (intake → plan → calibration script → manifest → confirmed execution) for vision/CNN models or weights-only INT4 LLMs → `quark-onnx-ptq` (L2). It already chains the L1 atomic skills and inserts the mandatory confirm checkpoint before calibration.
+- **Quant config search** ("auto search", "tune", "find the best config", AdaRound/AdaQuant/FastFinetune sweeps, or any of the `ADVANCED_SEARCH` / `XINT8_SEARCH` / `A8W8_SEARCH` / `A16W8_SEARCH` presets) → `quark-onnx-autosearch-pro` (L3). It is a recipe, not a workflow — do not fall back to `quark-onnx-ptq` and hand-roll a sweep.
 
 When the request spans more than one of these (e.g. "analyze my .onnx and then quantize it"), start at the L2 workflow — it owns the intake → plan → execute handoff and will reuse the L1 skills internally.
 

@@ -1,5 +1,5 @@
 ---
-name: quark-onnx-cnn-ptq
+name: quark-onnx-ptq
 description: >
   End-to-end ONNX PTQ workflow for AMD Quark — for `.onnx` input models (with optional sibling
   `.onnx_data` external-weights file). Use when the user wants a complete ONNX-to-ONNX pipeline:
@@ -10,4 +10,4 @@ description: >
   Not for HuggingFace / safetensors / PyTorch input models — use quark-torch-ptq instead.
 ---
 
-Read and follow the instructions in `.claude/skills-impl/l2-workflows/onnx/quark-onnx-cnn-ptq-workflow/SKILL.md`.
+Read and follow the instructions in `.claude/skills-impl/l2-workflows/onnx/quark-onnx-ptq-workflow/SKILL.md`.

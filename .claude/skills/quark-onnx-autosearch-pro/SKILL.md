@@ -10,7 +10,7 @@ description: >
   presets (`ADVANCED_SEARCH`, `XINT8_SEARCH`, `A8W8_SEARCH`, `A16W8_SEARCH`) for
   their `.onnx` model. Not for HuggingFace / safetensors / PyTorch input models —
   use quark-torch-ptq instead. Not for single-shot ONNX PTQ without search —
-  use quark-onnx-cnn-ptq.
+  use quark-onnx-ptq.
 ---
 
 Read and follow the instructions in `.claude/skills-impl/l3-recipes/onnx/quark-onnx-autosearch-pro/SKILL.md`.

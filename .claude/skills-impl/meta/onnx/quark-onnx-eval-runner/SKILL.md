@@ -78,8 +78,8 @@ and never silently routes ONNX requests through a torch skill.
 2. In a fresh Claude Code session at the Quark repo root, paste the prompt.
 3. Observe which skill Claude invokes first.
 4. Compare against the expected target skill. Examples of expected mappings:
-   - "Quantize my `./models/yolov8n.onnx` to XINT8 for AMD NPU CNN" → `quark-onnx-cnn-ptq`
-     (which loads `quark-onnx-cnn-ptq-workflow`)
+   - "Quantize my `./models/yolov8n.onnx` to XINT8 for AMD NPU CNN" → `quark-onnx-ptq`
+     (which loads `quark-onnx-ptq-workflow`)
    - "Run AutoSearchPro on this `.onnx` with the `XINT8_SEARCH` preset" → `quark-onnx-autosearch-pro`
    - "Analyze this `.onnx` — what opset is it, is it NPU-compatible, is it already QDQ?" →
      `quark-onnx-model-intake`
@@ -128,13 +128,13 @@ contradictions, and explicitly rejects unsupported deployment-target / preset co
 ### 3. Artifact
 
 **Goal:** verify that ONNX workflow output artifacts conform to their JSON schemas and that the
-generated standalone script + manifest produced by `quark-onnx-cnn-ptq-workflow` agree with each
+generated standalone script + manifest produced by `quark-onnx-ptq-workflow` agree with each
 other.
 
 **Manual procedure:**
 
 1. Take the `quant_plan.json` from the planning case.
-2. Run `quark-onnx-cnn-ptq-workflow` to produce a `run_manifest.yaml` and the standalone
+2. Run `quark-onnx-ptq-workflow` to produce a `run_manifest.yaml` and the standalone
    `<name>_ptq.py` script in the user's working directory.
 3. Validate the manifest against `.claude/skills-impl/shared/contracts/run_manifest.schema.json`
    (use any JSON-schema validator, e.g., the `jsonschema` Python package).
@@ -179,7 +179,7 @@ that handoffs to `quark-onnx-install` happen for runtime/provider issues.
      rather than recommending the user ignore the op
 
 **Pass criteria:** the diagnosis names the actual root cause, suggests a fix that would actually
-work, and respects the "never silently fall back to CPU" rule from `quark-onnx-cnn-ptq-workflow`.
+work, and respects the "never silently fall back to CPU" rule from `quark-onnx-ptq-workflow`.
 
 ## Rules
 

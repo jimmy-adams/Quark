@@ -1,6 +1,6 @@
 # Complete Example: XINT8 Quantization of YOLOv8n for AMD NPU CNN
 
-End-to-end walkthrough of `quark-onnx-cnn-ptq-workflow` for an XINT8 PTQ run on the YOLOv8n object-detection model, targeting AMD NPU CNN (Ryzen AI) deployment. Calibration source: COCO `val2017`.
+End-to-end walkthrough of `quark-onnx-ptq-workflow` for an XINT8 PTQ run on the YOLOv8n object-detection model, targeting AMD NPU CNN (Ryzen AI) deployment. Calibration source: COCO `val2017`.
 
 The workflow generates a standalone script in the user's working directory (`./yolov8n_ptq.py`) and never modifies the shipped `examples/onnx/yolo_quantization/quantize_yolo.py` or the `tutorials/onnx/ryzen_ai/yolov8/` notebook — both stay read-only references.
 
