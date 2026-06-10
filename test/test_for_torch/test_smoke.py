@@ -794,7 +794,7 @@ def _compute_ppl(
     """Compute wikitext-2 perplexity with limited samples for fast CI."""
     from datasets import load_dataset
 
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
     input_ids = testenc.input_ids.to(device)
     nsamples = min(input_ids.numel() // seqlen, max_samples)

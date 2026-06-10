@@ -33,7 +33,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> PConfig:
 
 
 def get_wikitext_dataset(model_dir: str, dev: torch.device, **kwargs: Any):
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer = AutoTokenizer.from_pretrained(
         model_dir,
         trust_remote_code=True,

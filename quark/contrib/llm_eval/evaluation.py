@@ -14,33 +14,49 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import evaluate  # type: ignore
-import nltk  # type: ignore
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
 from datasets import Dataset, load_dataset
-from lm_eval.evaluator import simple_evaluate
-from lm_eval.loggers import EvaluationTracker
-from lm_eval.models.huggingface import HFLM
-from lm_eval.tasks import TaskManager
-from lm_eval.utils import (
-    handle_non_serializable,
-    make_table,
-    simple_parse_args_string,
-)
-
-from quark.common.utils.import_utils import is_package_lower_or_equal
-
-if is_package_lower_or_equal("lm_eval", "0.4.11"):
-    from lm_eval.utils import load_yaml_config
-else:
-    from lm_eval.tasks._yaml_loader import load_yaml as load_yaml_config
-
 from tqdm import tqdm
 from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer  # type: ignore[attr-defined]
 
+from quark.common.utils.import_utils import UnavailableObject, is_package_lower_or_equal
 from quark.common.utils.log import ScreenLogger
+
+try:
+    import nltk  # type: ignore
+except ModuleNotFoundError:
+    nltk = UnavailableObject("nltk")
+
+
+try:  # pragma: no cover
+    from lm_eval.evaluator import simple_evaluate
+    from lm_eval.loggers import EvaluationTracker
+    from lm_eval.models.huggingface import HFLM
+    from lm_eval.tasks import TaskManager
+    from lm_eval.utils import (
+        handle_non_serializable,
+        make_table,
+        simple_parse_args_string,
+    )
+
+    if is_package_lower_or_equal("lm_eval", "0.4.11"):
+        from lm_eval.utils import load_yaml_config
+    else:
+        from lm_eval.tasks._yaml_loader import load_yaml as load_yaml_config
+
+except ModuleNotFoundError:
+    simple_evaluate = UnavailableObject("lm-eval")
+    EvaluationTracker = UnavailableObject("lm-eval")
+    HFLM = UnavailableObject("lm-eval")
+    TaskManager = UnavailableObject("lm-eval")
+    handle_non_serializable = UnavailableObject("lm-eval")
+    make_table = UnavailableObject("lm-eval")
+    simple_parse_args_string = UnavailableObject("lm-eval")
+    load_yaml_config = UnavailableObject("lm-eval")
+
 
 if TYPE_CHECKING:
     from lm_eval.api.model import T
@@ -58,7 +74,7 @@ def eval_model(
     output_dir: Path | str = "metrics_output_dir",
     multimodal: bool = False,
 ) -> None:
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(  # type: ignore
         args.model_dir,
         trust_remote_code=True,

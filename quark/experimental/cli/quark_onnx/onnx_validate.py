@@ -32,7 +32,7 @@ from .helper_utils import AverageMeter, load_dataloader
 
 class TextDataset(Dataset):
     def __init__(self, tokenizer, block_size=512):
-        testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+        testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
         text = ""
         for i in testdata:
             text += i["text"]
@@ -58,7 +58,7 @@ def load_and_cache_examples(args, tokenizer):
 
 def evaluate_wikitext_onnx(args, model, tokenizer):
     # Loop to handle MNLI double evaluation (matched, mis-matched)
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     test_data = ""
     for i in testdata:
         test_data += i["text"]

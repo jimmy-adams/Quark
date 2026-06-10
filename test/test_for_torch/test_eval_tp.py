@@ -236,7 +236,7 @@ def test_eval_tp(
     model.tensor_parallel(tp_mesh)
 
     logger.info("\n[TP-INFO]: Evaluating ...")
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer = AutoTokenizer.from_pretrained(
         MODEL_DIR,
         trust_remote_code=True,

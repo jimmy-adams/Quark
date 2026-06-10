@@ -85,7 +85,7 @@ def prepare_model(
             model = import_model_from_safetensors(model, model_dir=import_model_dir, multi_device=False)
         model_obj = model
 
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer = get_tokenizer(
         model_dir, max_seq_len=seq_len, model_type=model_type, trust_remote_code=trust_remote_code
     )

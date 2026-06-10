@@ -216,7 +216,7 @@ def run(
         accelerator.print(f"\n[QUARK-INFO]: Evaluating ({dtype})... ")
         if accelerator.is_main_process:
             accelerator.print("\n[QUARK-INFO]: Evaluating PPL (wikitext-2)... ")
-            testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+            testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
             test_text = (
                 testdata["text"][: eval_args.max_eval_samples]
                 if eval_args.max_eval_samples is not None

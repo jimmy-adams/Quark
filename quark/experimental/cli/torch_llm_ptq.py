@@ -278,7 +278,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             logger.info("Evaluating ...")
             # Prepare test data for perplexity evaluation
             if args.evaluation_dataset == "wikitext":
-                testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+                testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
                 testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")  # type: ignore[operator]
                 ppl = ppl_eval(model, testenc, main_device)
             elif (

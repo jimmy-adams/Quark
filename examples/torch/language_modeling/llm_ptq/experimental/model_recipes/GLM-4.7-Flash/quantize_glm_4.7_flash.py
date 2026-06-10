@@ -486,7 +486,7 @@ def main(args: argparse.Namespace) -> None:
 
     if args.do_evaluation:
         logger.info("Evaluating PPL...")
-        testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+        testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
         if args.num_eval_data != -1:
             text = "\n\n".join(testdata["text"][: args.num_eval_data])
         else:

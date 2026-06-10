@@ -163,7 +163,7 @@ def get_llm_model(model_name="facebook/opt-125m", multi_gpu=False):
 
 
 def get_wikitext_dataset(model_name: str = "facebook/opt-125m", dev: torch.device = None) -> list[torch.Tensor]:
-    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     tokenizer = AutoTokenizer.from_pretrained(
         model_name,
         trust_remote_code=True,

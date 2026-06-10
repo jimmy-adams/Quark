@@ -109,7 +109,7 @@ Init Prune Config & Calibration/Test Dataset
 
     # Init the Calibration/Test dataset (Fake code)
     def get_wikitext_dataset(data_dir, tokenizer):
-        testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+        testdata = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
         testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
         return testenc
 

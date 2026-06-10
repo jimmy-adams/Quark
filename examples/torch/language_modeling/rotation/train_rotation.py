@@ -190,7 +190,7 @@ def main(args: argparse.Namespace) -> None:
 
     DATASET_TO_PARAMS = {
         "pileval": {"path": "mit-han-lab/pile-val-backup", "split": "validation"},
-        "wikitext": {"path": "wikitext", "name": "wikitext-2-raw-v1", "split": "train"},
+        "wikitext": {"path": "Salesforce/wikitext", "name": "wikitext-2-raw-v1", "split": "train"},
     }
 
     dataset = datasets.load_dataset(**DATASET_TO_PARAMS[args.training_dataset])
@@ -209,7 +209,7 @@ def main(args: argparse.Namespace) -> None:
 
     eval_dataset = eval_dataset.map(f)
 
-    wikitext_data = datasets.load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    wikitext_data = datasets.load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     wikitext_data = tokenizer("\n\n".join(wikitext_data["text"]), return_tensors="pt")
 
     template = LLMTemplate.get(model_type)
