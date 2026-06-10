@@ -29,7 +29,7 @@ on:
       build_matrix:
         required: true
         type: string
-        description: "JSON for strategy.matrix.include. Each entry pairs os_version (the build target: ubuntu-22.04 / manylinux-2.28 -> docker image base via select_docker_image_for_ci.py; Windows -> native Windows build, no docker) with runner_labels (JSON-list string for fromJSON(runs-on) — matrix values must be scalars). os_version also drives step-level gates, artifact naming, and the job name."
+        description: "JSON for strategy.matrix.include. Each entry pairs os_version (the build target: manylinux-2.28 -> manylinux docker image via select_docker_image_for_ci.py + auditwheel repair to manylinux_2_28_x86_64; Windows -> native Windows build, no docker. Linux always builds manylinux) with runner_labels (JSON-list string for fromJSON(runs-on) — matrix values must be scalars). os_version also drives step-level gates, artifact naming, and the job name."
       source_subdir:
         required: false
         type: string
@@ -188,8 +188,8 @@ jobs:
         echo "build_type=${build_type}" >> "${GITHUB_ENV}"
     # YAML folded scalar (``>-``) joins lines with spaces; keep each
     # ``&&``-chained sub-command and its args on one source line, or a
-    # more-indented continuation inserts a literal newline that bash treats as
-    # a command terminator.
+    # more-indented continuation inserts a literal newline that bash treats as a
+    # command terminator.
     - name: Build wheel with docker (Linux)
       if: matrix.os_version != 'Windows'
       uses: ./.github/actions/docker_run_with_gpu
@@ -200,7 +200,7 @@ jobs:
           bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
           && source tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ACCELERATOR_VERSION }}
           && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate
-          && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0 ${{ inputs.universal_wheel && 'universal' || '0' }}'
+          && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0 ${{ inputs.universal_wheel && 'universal' || '0' }} manylinux_2_28_x86_64'
         volumes: |
           /scratch:/scratch
         env-vars: |

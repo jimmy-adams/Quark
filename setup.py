@@ -285,28 +285,27 @@ def get_extensions():
     logger.info("\n".join(config_lines))
 
     # Shared per-artifact source builders prevent pre-compilation/JIT source drift.
-    extensions = [
-        make_setuptools_extension(
-            name=HW_EMULATION_C_MODULE,
-            sources=torch_ops_sources(use_cuda=use_cuda),
-            include_paths=torch_include_paths(),
-            extra_defines=[TORCH_TARGET_VERSION_DEFINE],
-            use_cuda=use_cuda,
-            debug=debug_mode,
-        ),
-        make_setuptools_extension(
-            name=ONNX_CUSTOM_OPS_C_MODULE,
-            sources=onnx_ops_sources(use_cuda=use_cuda),
-            include_paths=stable_abi_include_paths(),
-            # ORT headers stay out of include_dirs to skip hipify rewriting;
-            # see ``_jit_compile_stable_abi`` for the same workaround.
-            extra_isolated_includes=ort_include_paths(),
-            extra_defines=[TORCH_TARGET_VERSION_DEFINE],
-            extra_windows_defines=[ORT_WINDOWS_DEFINE],
-            use_cuda=use_cuda,
-            debug=debug_mode,
-        ),
-    ]
+    torch_hw_emulation_ext = make_setuptools_extension(
+        name=HW_EMULATION_C_MODULE,
+        sources=torch_ops_sources(use_cuda=use_cuda),
+        include_paths=torch_include_paths(),
+        extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+        use_cuda=use_cuda,
+        debug=debug_mode,
+    )
+    onnx_custom_ops_ext = make_setuptools_extension(
+        name=ONNX_CUSTOM_OPS_C_MODULE,
+        sources=onnx_ops_sources(use_cuda=use_cuda),
+        include_paths=stable_abi_include_paths(),
+        # ORT headers stay out of include_dirs to skip hipify rewriting;
+        # see ``_jit_compile_stable_abi`` for the same workaround.
+        extra_isolated_includes=ort_include_paths(),
+        extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+        extra_windows_defines=[ORT_WINDOWS_DEFINE],
+        use_cuda=use_cuda,
+        debug=debug_mode,
+    )
+    extensions = [torch_hw_emulation_ext, onnx_custom_ops_ext]
 
     # GPU builds bind ``_C``'s ORT custom ops to the GPU EP, leaving CPU
     # inference sessions unable to bind them, so ship a torch-free CPU-EP
@@ -324,6 +323,44 @@ def get_extensions():
                 debug=debug_mode,
             )
         )
+
+    # ORT custom-op visibility on Linux: the manylinux gcc-toolset defaults to
+    # -fvisibility=hidden, which breaks the ONNX custom ops two ways:
+    #   1. RegisterCustomOps / RegisterCustomOpsAltName go hidden, so ORT's
+    #      dlsym("RegisterCustomOps") returns null (hipify also elides the
+    #      source-level visibility attributes on rocm). --export-dynamic-symbol
+    #      re-exports them at link time regardless.
+    #   2. ORT dispatches each custom-op kernel to its node via RTTI (typeid)
+    #      across the _C.so / libonnxruntime.so boundary; hidden visibility makes
+    #      the kernels' typeinfo local, so the compare never matches and every
+    #      com.amd.quark op fails NOT_IMPLEMENTED at run time. -fvisibility=default
+    #      exports the typeinfo so dispatch resolves.
+    # ubuntu-22.04's system gcc defaults to public visibility (flags are a no-op
+    # there). The CPU-EP companion ships the same ops and needs the same
+    # treatment; Windows MSVC exports via /EXPORT: (cpu-only here), so these
+    # Linux-only flags don't apply.
+    def _apply_ort_visibility_flags(ext, ext_use_cuda):
+        # The rocm build hipifies all sources through hipcc (the "nvcc" arm), so
+        # -fvisibility=default must reach that arm too or the kernels' typeinfo
+        # stays hidden and only rocm fails. hipcc takes the flag bare; nvcc needs
+        # -Xcompiler.
+        ext.extra_compile_args["cxx"].append("-fvisibility=default")
+        if ext_use_cuda:
+            if ROCM_HOME is not None:
+                ext.extra_compile_args["nvcc"].append("-fvisibility=default")
+            else:
+                ext.extra_compile_args["nvcc"].append("-Xcompiler=-fvisibility=default")
+        ext.extra_link_args.extend([
+            "-Wl,--export-dynamic-symbol=RegisterCustomOps",
+            "-Wl,--export-dynamic-symbol=RegisterCustomOpsAltName",
+        ])
+
+    if platform.system() != "Windows":
+        # The hw-emulation ext carries no ORT custom ops, so skip it; the companion
+        # is always built cpu-only (use_cuda=False).
+        _apply_ort_visibility_flags(onnx_custom_ops_ext, use_cuda)
+        for ext in extensions[2:]:
+            _apply_ort_visibility_flags(ext, False)
 
     return extensions
 

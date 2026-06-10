@@ -3,7 +3,7 @@
 
 name: (Reusable) Quark wheel catalog
 
-# Single source of truth for the wheel catalog matrix (12 native + 1 universal
+# Single source of truth for the wheel catalog matrix (15 native + 1 universal
 # wheel, one cell per call). Calls the publish core directly to stay within
 # GitHub's 4-level reusable-workflow nesting cap.
 
@@ -49,10 +49,12 @@ on:
         required: false
         default: false
       onnxruntime_version:
+        # Keep in sync with what the scheduled docker build publishes
+        # ({1.24.2, 1.25.1}); a pin with no published manylinux base image 404s.
         description: 'ONNX Runtime pin for the docker image lookup, applied to every cell'
         type: string
         required: false
-        default: '1.23.2'
+        default: '1.25.1'
       transformers_version:
         description: 'Transformers pin installed into the conda env by install_quark.sh, applied to every cell'
         type: string
@@ -70,27 +72,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: ubuntu-22.04 }
-          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: ubuntu-22.04 }
-          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: ubuntu-22.04 }
+          # Linux platform wheels ship as manylinux_2_28 (auditwheel-repaired in
+          # packaging.sh) so they import on consumer distros below the build
+          # image's glibc. Windows wheels are native; the universal wheel is
+          # py3-none-any (no platform tag, so the build image is irrelevant).
+          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
           - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: Windows }
           - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: Windows }
           - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: Windows }
-          - { accel: rocm-7.1,  py: '3.11', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.1,  py: '3.12', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.1,  py: '3.13', torch: '2.10.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.2,  py: '3.11', torch: '2.11.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.2,  py: '3.12', torch: '2.11.0', os_version: ubuntu-22.04 }
-          - { accel: rocm-7.2,  py: '3.13', torch: '2.11.0', os_version: ubuntu-22.04 }
+          # ROCm wheel rows pair each ROCm version with the torch its manylinux
+          # build image carries: rocm-7.1 -> 2.10.0, rocm-7.2 -> 2.11.0
+          # (install_torch.sh has no 2.10.0 wheel for rocm7.2).
+          - { accel: rocm-7.1,  py: '3.11', torch: '2.10.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.1,  py: '3.12', torch: '2.10.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.1,  py: '3.13', torch: '2.10.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: cuda-12.8.1, py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: cuda-12.8.1, py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
+          - { accel: cuda-12.8.1, py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
           - { accel: cuda-12.8.1, py: '3.11', torch: '2.11.0', os_version: Windows }
           - { accel: cuda-12.8.1, py: '3.12', torch: '2.11.0', os_version: Windows }
           - { accel: cuda-12.8.1, py: '3.13', torch: '2.11.0', os_version: Windows }
-          # universal:true builds a torch-less bare py3-none-any wheel, so the
-          # torch pin never reaches the artifact. Omit torch here; pytorch_version
-          # below falls back to the catalog's standard pin, which is mapping-backed
-          # and already pulled for the platform cpu cells. torch is still installed
-          # in the cell for the smoke test's JIT-on-import path.
-          - { accel: cpu,       py: '3.13', os_version: ubuntu-22.04, universal: true }
+          # universal:true makes packaging.sh build a torch-less bare py3-none-any
+          # wheel, so the torch pin never reaches the artifact. Omit torch here;
+          # pytorch_version below falls back to the standard catalog pin, which is
+          # still installed in the cell for the smoke test's JIT-on-import path.
+          - { accel: cpu,       py: '3.13', os_version: manylinux-2.28, universal: true }
     uses: ./.github/workflows/_wheel_publish_common.yml
     with:
       accelerator_version: ${{ matrix.accel }}

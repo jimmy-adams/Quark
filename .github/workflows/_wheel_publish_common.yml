@@ -22,17 +22,17 @@ on:
         description: 'ONNX Runtime pin for the docker image lookup'
         type: string
         required: false
-        default: '1.23.2'
+        default: '1.25.1'
       transformers_version:
         description: 'Transformers pin installed into the conda env by install_quark.sh'
         type: string
         required: false
         default: '5.2.0'
       os_version:
-        description: 'Build target OS: "Windows" (native) or a Linux docker base (e.g. ubuntu-22.04; must match docker_image_mapping.yaml).'
+        description: 'Build target OS: "Windows" (native) or "manylinux-2.28" (Linux; manylinux docker + auditwheel repair). Linux always builds manylinux.'
         type: string
         required: false
-        default: 'ubuntu-22.04'
+        default: 'manylinux-2.28'
       overwrite_wheel:
         description: 'Overwrite the wheel in the repository if it already exists'
         type: boolean
@@ -100,19 +100,33 @@ jobs:
         # Resolve runner_labels from (accelerator, os_version) as a
         # JSON-list-string (matrix values must be scalars; runs-on recovers the
         # array via fromJSON). Invalid pairs error early: rocm has no Windows
-        # wheel and there is no Linux-CUDA runner pool.
+        # wheel. CUDA builds run on the CUDA fleet keyed by major version
+        # (cuda-12.x -> CUDA-12, cuda-13.x -> CUDA-13) on both OSes; Windows
+        # cells pin the Windows label alongside the CUDA fleet label.
         if [[ "${OS_VERSION}" == "Windows" ]]; then
           case "${ACCELERATOR_VERSION}" in
-            cpu|cuda-*) runner_labels='[\"Windows\"]' ;;
-            rocm-*)     echo "No Windows build target for ${ACCELERATOR_VERSION} (no Windows ROCm wheel)" >&2; exit 1 ;;
-            *)          echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
+            cpu)       runner_labels='[\"Windows\"]' ;;
+            cuda-13*)     runner_labels='[\"Windows\",\"CUDA-13\"]' ;;
+            cuda-1[012]*) runner_labels='[\"Windows\",\"CUDA-12\"]' ;;  # CUDA 10/11/12 on the CUDA-12 fleet
+            cuda-[1-9]*)  runner_labels='[\"Windows\",\"CUDA-12\"]' ;;  # CUDA <10 rebuilt on the CUDA-12 fleet
+            cuda-*)       echo "No Windows runner pool for ${ACCELERATOR_VERSION} (only CUDA-12/CUDA-13 fleets exist)" >&2; exit 1 ;;
+            rocm-*)    echo "No Windows build target for ${ACCELERATOR_VERSION} (no Windows ROCm wheel)" >&2; exit 1 ;;
+            *)         echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
           esac
         else
+          # Pin Linux + X64 on every Linux pool; the CUDA / ROCm fleet labels
+          # are shared with other OSes, so the OS+arch pair keeps the build on
+          # a Linux x64 host.
           case "${ACCELERATOR_VERSION}" in
-            cpu)      runner_labels='[\"Ubuntu\"]' ;;
-            rocm-*)   runner_labels='[\"ROCm\"]' ;;
-            cuda-*)   echo "No Linux runner pool for ${ACCELERATOR_VERSION} (no Linux-CUDA fleet)" >&2; exit 1 ;;
-            *)        echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
+            cpu)       runner_labels='[\"Linux\",\"X64\"]' ;;
+            rocm-7*)        runner_labels='[\"Linux\",\"X64\",\"ROCm-7\"]' ;;
+            rocm-[1-6]*)    runner_labels='[\"Linux\",\"X64\",\"ROCm-7\"]' ;;  # ROCm <7 rebuilt on the ROCm-7 fleet (only ROCm pool)
+            rocm-*)         echo "No Linux runner pool for ${ACCELERATOR_VERSION} (max supported is ROCm-7)" >&2; exit 1 ;;
+            cuda-13*)      runner_labels='[\"Linux\",\"X64\",\"CUDA-13\"]' ;;
+            cuda-1[012]*)  runner_labels='[\"Linux\",\"X64\",\"CUDA-12\"]' ;;  # CUDA 10/11/12 on the CUDA-12 fleet
+            cuda-[1-9]*)   runner_labels='[\"Linux\",\"X64\",\"CUDA-12\"]' ;;  # CUDA <10 rebuilt on the CUDA-12 fleet
+            cuda-*)        echo "No Linux runner pool for ${ACCELERATOR_VERSION} (only CUDA-12/CUDA-13 fleets exist)" >&2; exit 1 ;;
+            *)         echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
           esac
         fi
         build_matrix="[{\"os_version\":\"${OS_VERSION}\",\"runner_labels\":\"${runner_labels}\"}]"
@@ -140,10 +154,10 @@ jobs:
       universal_wheel: ${{ inputs.universal_wheel }}
     secrets: inherit
 
-  # Publish always runs on [Ubuntu] regardless of build OS: JFrog upload is
-  # platform-agnostic and the Ubuntu pool trusts the AMD root CA (Windows wheels
-  # must publish from Linux). Only matrix.os_version is used here (artifact-name
-  # matching); runner_labels is ignored.
+  # Publish runs on [Ubuntu] even for Windows-built wheels: the Ubuntu pool
+  # trusts the AMD root CA (and JFrog upload is platform-agnostic). runs-on is
+  # hardcoded, so the matrix's runner_labels is unused here -- only os_version
+  # is (artifact-name matching).
   publish_binaries:
     # The universal wheel is accelerator/torch/py-agnostic, so its tags carry no
     # meaning -- collapse the name to just the OS + 'universal' instead.

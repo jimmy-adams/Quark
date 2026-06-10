@@ -32,6 +32,15 @@ on:
         required: true
         type: string
         description: "Version for the new Docker image e.g., YYYYMMDD."
+      image-family:
+        required: false
+        type: choice
+        options:
+          - all
+          - manylinux
+          - ubuntu
+        default: all
+        description: "Image family to build (workflow_dispatch only). 'ubuntu' covers the ubuntu base/devel/runtime images; 'manylinux' covers the manylinux-2.28 wheel-build images. Scheduled runs always build all."
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.accelerator-version }}-${{ inputs.os-version }}-${{ inputs.python-version }}-${{ inputs.pytorch-version }}-${{ inputs.onnxruntime-version }}
@@ -106,6 +115,8 @@ jobs:
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
   build-docker-images:
+    # Scheduled runs build everything; dispatch can scope to a family.
+    if: ${{ github.event_name == 'schedule' || inputs.image-family == 'all' || inputs.image-family == 'ubuntu' }}
     needs: parse_workflow_inputs
     strategy:
       fail-fast: false
@@ -133,6 +144,75 @@ jobs:
       pytorch-version: ${{ matrix.pytorch-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       image-name: "amd_quark"
+      image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
+      tag-as-latest: true
+      transformers-version: "5.2.0"
+
+    secrets:
+      XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
+      XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
+      XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
+      QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+
+  build-manylinux-images:
+    if: ${{ github.event_name == 'schedule' || inputs.image-family == 'all' || inputs.image-family == 'manylinux' }}
+    needs: parse_workflow_inputs
+    strategy:
+      fail-fast: false
+      matrix:
+        accelerator-version: [cpu, cuda-12.8]
+        python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
+        pytorch-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_pytorch_version) }}
+        onnxruntime-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_onnxruntime_version) }}
+    uses: ./.github/workflows/_docker_build_and_publish.yml
+    with:
+      accelerator-version: ${{ matrix.accelerator-version }}
+      image-type: "base"
+      os-version: "manylinux-2.28"
+      python-version: ${{ matrix.python-version }}
+      pytorch-version: ${{ matrix.pytorch-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      # Published under ``amd_quark-manylinux-build`` rather than
+      # ``amd_quark-manylinux`` because the original path's
+      # ``latest-rocm7.1-base-manylinux2.28`` tag in xcoartifactory is
+      # stuck (registry refuses overwrites; confirmed by manual push
+      # test). Sidestep with a fresh image name until an admin clears
+      # the old tag.
+      image-name: "amd_quark-manylinux-build"
+      image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
+      tag-as-latest: true
+      transformers-version: "5.2.0"
+
+    secrets:
+      XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
+      XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
+      XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
+      QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+
+  # Separate manylinux job for ROCm: each ROCm version pins a different torch
+  # (install_torch.sh publishes 2.10.0 for rocm7.1 but only 2.11.0+ for
+  # rocm7.2), so the (accelerator, torch) pairing lives in the matrix and we
+  # fan out over python x onnxruntime per pair.
+  build-manylinux-rocm-images:
+    if: ${{ github.event_name == 'schedule' || inputs.image-family == 'all' || inputs.image-family == 'manylinux' }}
+    needs: parse_workflow_inputs
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
+        onnxruntime-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_onnxruntime_version) }}
+        rocm-target:
+          - { accelerator-version: "rocm-7.1", pytorch-version: "2.10.0" }
+          - { accelerator-version: "rocm-7.2", pytorch-version: "2.11.0" }
+    uses: ./.github/workflows/_docker_build_and_publish.yml
+    with:
+      accelerator-version: ${{ matrix.rocm-target.accelerator-version }}
+      image-type: "base"
+      os-version: "manylinux-2.28"
+      python-version: ${{ matrix.python-version }}
+      pytorch-version: ${{ matrix.rocm-target.pytorch-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      image-name: "amd_quark-manylinux-build"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
       tag-as-latest: true
       transformers-version: "5.2.0"

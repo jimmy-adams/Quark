@@ -52,12 +52,19 @@ if [[ -z "${package_dir}" ]]; then
     exit 1
 fi
 mkdir -p ${package_dir}
-# Absolute path so the doc build (which cd's around) can reuse this wheel.
-package_dir_abs="$(cd "${package_dir}" && pwd)"
 
 skip_doc_build=${8:-"0"}
 
 build_universal=${9:-"0"}
+
+# Platform tag for auditwheel repair (e.g. manylinux_2_28_x86_64), set when
+# building inside the pytorch/manylinux2_28-builder image so the linux_x86_64
+# wheel is retagged for broad-distro portability; empty (Windows / local) ->
+# no repair. The build runs in the active conda env (the workspace's torch/ort
+# were installed by set_conda before this script), so manylinux compliance
+# comes from the image's old-glibc system toolchain + auditwheel, not a
+# dedicated interpreter.
+platform_tag=${10:-""}
 
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
 # protobuf-protoc-bin / mypy-protobuf are PEP 517 build-system requires (see
@@ -98,6 +105,42 @@ wheel_file=$(ls ${package_dir}/*.whl)
 base_name=$(basename ${wheel_file} .whl)
 tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
 
+# `python -m build` tags native wheels linux_x86_64, which PyPI rejects and pip
+# won't treat as portable. auditwheel "repairs" the wheel to a manylinux tag
+# (${platform_tag}): it checks the binary's glibc/symbol deps stay within that
+# baseline, rewrites the platform tag, and vendors non-excluded shared libs in.
+# We exclude libtorch/libc10 and the ONNX custom-op's ORT symbols -- both are
+# runtime deps (torch/lib, already-loaded onnxruntime), so vendoring them would
+# just add a second, divergent copy. Pure-python wheels skip this (no native code).
+if [[ -n "${platform_tag}" && "${wheel_file}" != *-py3-none-any.whl ]]; then
+    # auditwheel + patchelf aren't in the conda quark-env (it carries only
+    # build deps), so install them on demand for the repair.
+    pip install auditwheel patchelf
+    audit_excludes=(--exclude 'libtorch*' --exclude 'libc10*' --exclude 'libonnxruntime*')
+    case "${accelerator_version%%-*}" in
+        rocm) audit_excludes+=(--exclude 'libamdhip64*' --exclude 'libhsa-runtime64*' --exclude 'libelf*') ;;
+        cuda) audit_excludes+=(--exclude 'libcuda*' --exclude 'libcudart*' --exclude 'libcublas*' --exclude 'libcudnn*' --exclude 'libnvrtc*' --exclude 'libnvjitlink*') ;;
+    esac
+    echo "Running auditwheel repair -> ${platform_tag} (excludes: ${audit_excludes[*]})"
+    repaired_dir=$(mktemp -d -p "${package_dir}" auditwheel.XXXXXX)
+    # --only-plat: emit exactly ${platform_tag} instead of auditwheel's default dual
+    # tag (detected-lower-floor + requested), keeping the filename consistent
+    # with torch's manylinux_2_28 wheels.
+    auditwheel repair --only-plat --plat "${platform_tag}" "${audit_excludes[@]}" -w "${repaired_dir}" "${wheel_file}"
+    repaired_wheel=$(ls "${repaired_dir}"/*.whl 2>/dev/null | head -1)
+    if [[ -z "${repaired_wheel}" ]]; then
+        echo "ERROR: auditwheel repair produced no wheel under ${repaired_dir}" >&2
+        exit 1
+    fi
+    rm -f "${wheel_file}"
+    mv "${repaired_wheel}" "${package_dir}/"
+    rm -rf "${repaired_dir}"
+    wheel_file=$(ls ${package_dir}/*.whl)
+    base_name=$(basename ${wheel_file} .whl)
+    tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
+    echo "Repaired manylinux wheel: ${wheel_file}"
+fi
+
 if [[ "${skip_doc_build}" == "1" ]]
 then
     echo "Skipping documentation build during Quark packaging. Only wheel a file will be generated!"
@@ -115,12 +158,19 @@ else
         mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
     fi
 
+    # Install the just-built wheel (the auditwheel-repaired manylinux wheel, or
+    # the py3-none-any universal wheel) so Sphinx autoapi/autodoc can import
+    # quark -- the conda env carries torch even for the torch-less universal
+    # wheel -- then build docs in this same conda env. Installing the built
+    # wheel rather than re-running ``python -m build`` keeps ${package_dir}
+    # holding only that wheel -- a rebuild would drop a second, differently
+    # tagged wheel and the later wheel-filename glob could pick the wrong one.
+    # The subshell isolates build_docs.sh's directory changes so ${package_dir}
+    # stays relative-safe.
     echo "Compiling Sphinx documentation..."
-    # Pass the just-built wheel dir (${package_dir_abs}) so the docs build reuses
-    # it for its quark install instead of rebuilding from source -- avoids a
-    # redundant build and, for the universal cell, a second +torch-tagged wheel
-    # colliding with the bare one.
-    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${accelerator_version} ${package_dir_abs})
+    pip uninstall -y amd-quark amd-quark-nightly || true
+    pip install "${package_dir}"/*.whl
+    (cd "${workspace_root_dir}" && source ./docs/build_docs.sh)
     echo "Documentation build succeeded..."
 
     target_dir=${tar_base_name}

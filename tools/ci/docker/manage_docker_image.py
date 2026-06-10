@@ -569,6 +569,10 @@ def main():
             delete_remote_image(args.docker_registry, args.delete)
     else:
         logger.debug("Operation: build/push images")
+        # Full-identity tag for every os family. Manylinux now bakes the
+        # matrix-pinned python/torch/onnxruntime into quark-env (see
+        # Dockerfile.manylinux), so it shares this tag format instead of its
+        # old flat per-accelerator tag.
         tag = f"{args.image_name}:{args.image_version}-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
         latest_tag = f"{args.image_name}:latest-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
         logger.debug(f"Generated image tag: {tag}")

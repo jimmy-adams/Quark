@@ -32,18 +32,18 @@ on:
         required: true
         default: '3.13'
       onnxruntime_version:
-        # rocm-6.4 image row only has ort 1.22.2; other accels use 1.23.2.
+        # rocm-6.4 image row only has ort 1.22.2; other accels use 1.25.1.
         description: 'ONNX Runtime pin; must match the resolved accelerator row in docker_image_mapping.yaml.'
         type: string
         required: true
-        default: '1.23.2'
+        default: '1.25.1'
       os_version:
-        description: 'Build target OS for the wheel build: ubuntu-22.04 (Linux docker) or Windows (native).'
+        description: 'Build target OS for the wheel build: manylinux-2.28 (Linux; manylinux docker + auditwheel repair -> manylinux_2_28_x86_64 tag) or Windows (native). Linux always builds manylinux.'
         type: choice
         required: true
-        default: 'ubuntu-22.04'
+        default: 'manylinux-2.28'
         options:
-          - ubuntu-22.04
+          - manylinux-2.28
           - Windows
       overwrite_wheel:
         description: 'Overwrite the wheel in the repository'
@@ -71,12 +71,12 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.branch_name || 'release/0.9' }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.branch_name || 'release/0.9' }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.25.1' }}
   cancel-in-progress: true
 
 env:
   PYTHON_VERSION: 3.13          # The latest version
-  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  ONNXRUNTIME_VERSION: 1.25.1   # The latest version
   PYTORCH_VERSION: 2.11.0       # The latest version
   TRANSFORMERS_VERSION: 5.2.0   # The latest version
   ACCELERATOR_VERSION: rocm-7.2

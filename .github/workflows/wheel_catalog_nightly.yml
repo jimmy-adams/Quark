@@ -3,6 +3,10 @@
 #
 # Tracked in GHE issue #5612.
 
+# NOTE: nightly_main_reg.yml and onnx_main_reg.yml trigger off this name via
+# their `workflow_run.workflows` filter (this is the cron-scheduled nightly
+# publish). If you rename this workflow, update the name string in both of those
+# workflows or the nightly regressions stop firing.
 name: Publish Quark wheel catalog (nightly)
 
 on:
@@ -26,12 +30,12 @@ on:
         description: 'ONNX Runtime pin for the docker image lookup, applied to every cell. Must match a value in each resolved accelerator row of docker_image_mapping.yaml.'
         type: string
         required: true
-        default: '1.23.2'
+        default: '1.25.1'  # Latest version
       transformers_version:
         description: 'Transformers pin installed into the conda env by install_quark.sh, applied to every cell.'
         type: string
         required: true
-        default: '5.2.0'
+        default: '5.2.0'  # Latest version
       narrow_to_ci_arches:
         description: 'Narrow each wheel build to the CI fleet GPU arches. Leave off for torch full fan-out (max coverage). No effect on cpu builds.'
         type: boolean
@@ -55,7 +59,7 @@ jobs:
       # and a null skip_tests is rejected by the reusable's boolean input; only
       # an explicit dispatch defers to the checkbox.
       skip_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests }}
-      onnxruntime_version: ${{ inputs.onnxruntime_version || '1.23.2' }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version || '1.25.1' }}
       transformers_version: ${{ inputs.transformers_version || '5.2.0' }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches || false }}
     secrets: inherit

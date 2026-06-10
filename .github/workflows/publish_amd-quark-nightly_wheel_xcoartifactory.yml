@@ -1,9 +1,6 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-# NOTE: nightly_main_reg.yml and onnx_main_reg.yml trigger off this name via
-# their `workflow_run.workflows` filter. If you rename this workflow, update
-# the name string in both of those workflows or the nightly regressions stop firing.
 name: Publish Quark wheel (nightly)
 
 run-name: >-
@@ -50,18 +47,18 @@ on:
       onnxruntime_version:
         # rocm-6.4 only ships ort ``1.22.2`` (its docker row isn't rebuilt
         # against newer ort), so a rocm-6.4 dispatch must pin 1.22.2; other
-        # accels use the default 1.23.2.
-        description: 'ONNX Runtime pin for the docker image lookup (e.g. 1.23.2, 1.22.2). Must match a value in the resolved accelerator row of docker_image_mapping.yaml.'
+        # accels use the default 1.25.1.
+        description: 'ONNX Runtime pin for the docker image lookup (e.g. 1.25.1, 1.22.2). Must match a value in the resolved accelerator row of docker_image_mapping.yaml.'
         type: string
         required: true
-        default: '1.23.2'
+        default: '1.25.1'
       os_version:
-        description: 'Build target OS: ubuntu-22.04 (Linux docker) or Windows (native).'
+        description: 'Build target OS: manylinux-2.28 (Linux; manylinux docker + auditwheel repair -> manylinux_2_28_x86_64 tag) or Windows (native). Linux always builds manylinux.'
         type: choice
         required: true
-        default: 'ubuntu-22.04'
+        default: 'manylinux-2.28'
         options:
-          - ubuntu-22.04
+          - manylinux-2.28
           - Windows
       narrow_to_ci_arches:
         description: 'Narrow the wheel build to the CI fleet GPU arches from .github/actions/get_gpu_build_arch_policy/action.yml. Leave off for torch full fan-out (max coverage). No effect on cpu builds.'
@@ -72,7 +69,7 @@ on:
 concurrency:
   # Variant inputs in the group key let distinct cells run in parallel while
   # same-cell re-dispatches cancel-and-replace.
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.23.2' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.accelerator_version || 'rocm-7.2' }}-${{ inputs.pytorch_version || '2.11.0' }}-${{ inputs.python_version || '3.13' }}-${{ inputs.onnxruntime_version || '1.25.1' }}
   cancel-in-progress: true
 
 jobs:

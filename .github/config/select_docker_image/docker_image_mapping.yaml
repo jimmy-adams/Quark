@@ -20,6 +20,65 @@ description: Mapping of accelerator version, OS, Python, PyTorch, ONNX Runtime, 
 
 mappings:
   ##############################################################################
+  # Manylinux 2.28 Build Images (#5612)
+  ##############################################################################
+  - accelerator_version: rocm-7.1
+    os_version: manylinux-2.28
+    python_version: "3.13, 3.12, 3.11"
+    pytorch_version: "2.10.0"
+    onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
+    transformers_version: null
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark-manylinux-build
+    tag: "latest-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    is_public: false
+    description: Private Quark manylinux 2.28 image for ROCm 7.1
+
+  # rocm-7.2 ships torch 2.11.0 (install_torch.sh has no 2.10.0 wheel path for
+  # rocm7.2); keep it as its own entry rather than widening the rocm-7.1 row.
+  - accelerator_version: rocm-7.2
+    os_version: manylinux-2.28
+    python_version: "3.13, 3.12, 3.11"
+    pytorch_version: "2.11.0"
+    onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
+    transformers_version: null
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark-manylinux-build
+    tag: "latest-rocm7.2-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    is_public: false
+    description: Private Quark manylinux 2.28 image for ROCm 7.2
+
+  # Selector is cuda-12.8.1 (matches the catalog / ubuntu naming), but the
+  # published image tag stays cuda12.8: the manylinux2_28-builder base
+  # (pytorch/manylinux2_28-builder:cuda12.8-<sha>) and the build matrix in
+  # docker_build_and_publish_for_ci.yml carry no patch suffix, so the tag the
+  # build job emits is cuda12.8. accelerator_version and tag are independent
+  # fields, so they're allowed to differ here.
+  - accelerator_version: cuda-12.8.1
+    os_version: manylinux-2.28
+    python_version: "3.13, 3.12, 3.11"
+    pytorch_version: "2.11.0, 2.10.0, 2.9.1, 2.9.0"
+    onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
+    transformers_version: null
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark-manylinux-build
+    tag: "latest-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    is_public: false
+    description: Private Quark manylinux 2.28 image for CUDA 12.8
+
+  - accelerator_version: cpu
+    os_version: manylinux-2.28
+    python_version: "3.13, 3.12, 3.11"
+    pytorch_version: "2.11.0, 2.10.0, 2.9.1, 2.9.0"
+    onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
+    transformers_version: null
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark-manylinux-build
+    tag: "latest-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    is_public: false
+    description: Private Quark manylinux 2.28 image for CPU
+
+  ##############################################################################
   # ROCm 7.x Images
   ##############################################################################2
   - accelerator_version: rocm-7.1                   # required
