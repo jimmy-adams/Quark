@@ -7,7 +7,7 @@ onnxscript
 onnxslim>=0.1.84
 pandas
 plotly
-protobuf
+protobuf>=7.35.0
 psutil
 pydantic
 rich
