@@ -1397,7 +1397,7 @@ def test_scale_type_float8_e8m0fnu_round_trips_and_yields_torch_dtype() -> None:
     """
     from quark.torch.quantization.config.config import QTensorConfig
     from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
-    from quark.torch.quantization.observer import PerBlock2DMinMAXObserver
+    from quark.torch.quantization.observer import PerBlock2DMinMaxObserver
 
     spec = QTensorConfig(
         dtype=Dtype.fp8_e4m3,
@@ -1405,7 +1405,7 @@ def test_scale_type_float8_e8m0fnu_round_trips_and_yields_torch_dtype() -> None:
         block_size=[128, 128],
         round_method=RoundType.half_even,
         scale_type=ScaleType.float8_e8m0fnu,
-        observer_cls=PerBlock2DMinMAXObserver,
+        observer_cls=PerBlock2DMinMaxObserver,
         is_dynamic=False,
     )
     serialized = spec.to_dict()
@@ -1431,7 +1431,7 @@ def _make_quark_source_qc_with_per_layer_e8m0(module_name: str) -> dict[str, obj
         "group_size": None,
         "block_size": [128, 128],
         "is_dynamic": False,
-        "observer_cls": "PerBlock2DMinMAXObserver",
+        "observer_cls": "PerBlock2DMinMaxObserver",
         "qscheme": "per_block",
         "round_method": "half_even",
         "scale_type": "float8_e8m0fnu",

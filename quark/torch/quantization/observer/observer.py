@@ -1126,14 +1126,23 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         return _scale, _zero_point
 
 
-class PerBlock2DMinMAXObserver(UniformScalingObserver):
-    """
-    Compatibility observer for 2D block-style min/max quantization configs.
+class PerBlock2DMinMaxObserver(UniformScalingObserver):
+    """Placeholder observer for 2D per-block quantization (e.g. FP8 per_block with block_size=[128, 128]).
 
-    This observer reuses ``UniformScalingObserver`` behavior so legacy or
-    external configs using ``"PerBlock2DMinMAXObserver"`` can be loaded
-    without falling back to ``PlaceholderObserver``.
+    Currently Quark does not perform per_block calibration on tensors at runtime.
+    This class exists so that ``QTensorConfig`` with ``qscheme=per_block`` can reference
+    a valid observer_cls (used during export config generation for pre-quantized layers).
+
+    If per_block calibration is needed in the future, implement ``forward()`` to divide
+    the input into 2D blocks of shape ``(block_size[0], block_size[1])`` and compute
+    per-block min/max statistics.
     """
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        raise NotImplementedError(
+            "PerBlock2DMinMaxObserver does not support calibration yet. "
+            "It is currently only used as a config placeholder for pre-quantized layer export."
+        )
 
 
 class PerTensorHistogramObserver(UniformScalingObserver):

@@ -104,6 +104,18 @@ class PackMethod:
                 raise NotImplementedError(
                     f"Packed shape inference for per group quantization with `ch_axis={quantization_spec.ch_axis}` is not implemented in Quark. Please open an issue."
                 )
+        elif quantization_spec.qscheme == QSchemeType.per_block:
+            block_size = quantization_spec.block_size
+            if block_size is None or len(block_size) != len(shape_list):
+                raise ValueError(
+                    f"per_block quantization requires block_size with one entry per tensor dim; got block_size={block_size} for shape {shape_list}."
+                )
+            if any(dim % blk != 0 for dim, blk in zip(shape_list, block_size, strict=False)):
+                raise ValueError(
+                    f"per_block tensor dims {shape_list} must each be divisible by block_size {block_size}."
+                )
+            scale_shape = tuple(dim // blk for dim, blk in zip(shape_list, block_size, strict=False))
+            zero_point_shape = () if quantization_spec.symmetric else scale_shape
 
         return scale_shape, zero_point_shape
 

@@ -1717,6 +1717,20 @@ def dequantize_fp8(
         return dequantize_fp8_per_tensor_with_scale(inputs, scale)
     elif qscheme == QSchemeType.per_channel.value:
         return dequantize_fp8_per_channel_with_scale(inputs, scale, axis)
+    elif qscheme == QSchemeType.per_block.value:
+        # The unified dispatch carries only axis/group_size; recover block
+        # dimensions from scale shape (the impl drives math from scale.shape).
+        if scale is None:
+            raise ValueError("per_block FP8 dequantization requires a scale tensor")
+        if inputs.dim() != 2 or scale.dim() != 2:
+            raise ValueError(
+                f"per_block FP8 dequantization expects 2D inputs and scale, "
+                f"got inputs.shape={tuple(inputs.shape)}, scale.shape={tuple(scale.shape)}"
+            )
+        M, N = inputs.shape
+        num_block_rows, num_block_cols = scale.shape
+        block_size = (M // num_block_rows, N // num_block_cols)
+        return dequantize_fp8_per_block_impl(inputs, scale, block_size)
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 

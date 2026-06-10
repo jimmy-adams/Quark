@@ -374,17 +374,18 @@ def test_kimi_k25_nvfp4_quantization_and_export() -> None:
 
 
 def test_decompress_weight_calls_compressor_decompress() -> None:
-    """Verify _decompress_weight uses the compressed-tensors decompress(state_dict, scheme) API.
-
-    This catches API mismatches like calling the removed decompress_weight() method.
-    """
+    """Verify _decompress_weight delegates to the compressor's ``decompress`` and returns its weight."""
     fake_weight = torch.randn(4, 8)
     fake_scale = torch.ones(4, 1)
     compressed_data = {"weight": fake_weight, "weight_scale": fake_scale}
 
-    class FakeScheme:
+    class FakeQuantizationArgs:
         pass
 
+    class FakeScheme:
+        weights = FakeQuantizationArgs()
+
+    fake_scheme = FakeScheme()
     sentinel = torch.randn(4, 8)
     with patch("quark.torch.quantization.inverse_quantizer.BaseCompressor.load_from_registry") as mock_load:
         mock_compressor = mock_load.return_value
@@ -393,8 +394,8 @@ def test_decompress_weight_calls_compressor_decompress() -> None:
         result = CompressedLinearInverseQuantizer._decompress_weight(
             compression_format="float-quantized",
             compressed_data=compressed_data,
-            quantization_scheme=FakeScheme(),
+            quantization_scheme=fake_scheme,
         )
 
-    mock_compressor.decompress.assert_called_once()
+    mock_compressor.decompress.assert_called_once_with(state_dict=compressed_data, scheme=fake_scheme)
     assert torch.equal(result, sentinel)

@@ -156,6 +156,18 @@ class MXFP4Scheme(QuantizationScheme):
         return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
+class MXFP4WeightOnlyScheme(QuantizationScheme):
+    """Scheme for weight-only MXFP4 quantization (e.g. gpt-oss source format)."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+        return QLayerConfig(weight=spec)
+
+
 class MXFP6E3M2Scheme(QuantizationScheme):
     """Scheme for MXFP6E3M2 quantization."""
 
@@ -347,6 +359,7 @@ class QuantizationSchemeCollection:
 
         # OCP MXFP quantization schemes
         self._schemes["mxfp4"] = MXFP4Scheme()
+        self._schemes["mxfp4_weight_only"] = MXFP4WeightOnlyScheme()
         self._schemes["mxfp6_e3m2"] = MXFP6E3M2Scheme()
         self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
         self._schemes["mxfp4_mxfp6_e2m3"] = MXFP4_MXFP6E2M3Scheme()

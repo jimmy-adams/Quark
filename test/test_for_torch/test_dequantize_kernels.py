@@ -7,12 +7,15 @@
 
 from __future__ import annotations
 
+import pytest
 import torch
 
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import (
+    dequantize_fp8,
     dequantize_fp8_per_block_impl,
     dequantize_int_per_group_affine,
 )
+from quark.torch.quantization.config.type import QSchemeType
 
 
 # =============================================================================
@@ -66,3 +69,37 @@ def test_int_per_group_identity() -> None:
     result = dequantize_int_per_group_affine(inputs, scale, zp, axis=1, group_size=8)
     assert result.shape == (4, 16)
     assert torch.allclose(result, inputs.float())
+
+
+# =============================================================================
+# dequantize_fp8 dispatcher: per_block branch
+# =============================================================================
+def test_dequantize_fp8_per_block_dispatch() -> None:
+    """The per_block branch derives block_size from scale.shape and dequantizes ``input * scale``."""
+    M, N = 4, 8
+    # Distinct, fp8-exact input values per block so the test catches an impl that
+    # ignores the input and returns the scale alone.
+    inputs = torch.empty(M, N)
+    inputs[:, :4] = 1.0
+    inputs[:, 4:] = 2.0
+    inputs = inputs.to(torch.float8_e4m3fn)
+    scale = torch.tensor([[2.0, 4.0]])  # 1 row-block × 2 col-blocks → block_size (4, 4)
+    result = dequantize_fp8(inputs, scale=scale, qscheme=QSchemeType.per_block.value, quant_dtype="fp8_e4m3")
+    assert result.shape == (M, N)
+    assert torch.allclose(result[:, :4], torch.full((M, 4), 2.0))  # 1.0 * 2.0
+    assert torch.allclose(result[:, 4:], torch.full((M, 4), 8.0))  # 2.0 * 4.0
+
+
+def test_dequantize_fp8_per_block_requires_scale() -> None:
+    """per_block without scale → ValueError."""
+    inputs = torch.ones(4, 8).to(torch.float8_e4m3fn)
+    with pytest.raises(ValueError, match="requires a scale tensor"):
+        dequantize_fp8(inputs, scale=None, qscheme=QSchemeType.per_block.value, quant_dtype="fp8_e4m3")
+
+
+def test_dequantize_fp8_per_block_rejects_non_2d() -> None:
+    """per_block requires both inputs and scale to be 2D."""
+    inputs = torch.ones(2, 4, 8).to(torch.float8_e4m3fn)
+    scale = torch.ones(1, 2)
+    with pytest.raises(ValueError, match="expects 2D inputs and scale"):
+        dequantize_fp8(inputs, scale=scale, qscheme=QSchemeType.per_block.value, quant_dtype="fp8_e4m3")

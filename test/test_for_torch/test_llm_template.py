@@ -122,6 +122,7 @@ def test_supported_schemes():
         "mxfp4",
         "mxfp4_mxfp6_e2m3",
         "mxfp4_fp8",
+        "mxfp4_weight_only",
         "mxfp6_e3m2",
         "mxfp6_e2m3",
         "mx6",
