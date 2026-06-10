@@ -41,12 +41,27 @@ runs:
       id: docker_pull
       shell: bash
       run: |
-        python .github/scripts/docker_login_and_pull.py \
-          --registry "${{ inputs.registry }}" \
-          --image "${{ inputs.image }}" \
-          --tag "${{ inputs.tag }}" \
-          --image-tag "${{ inputs.image-tag }}" \
-          --is-public "${{ inputs.is-public }}" \
-          --full-image-tag "${{ inputs.full-image-tag }}" \
-          --registry-username "${{ inputs.registry-username }}" \
-          --registry-password "${{ inputs.registry-password }}" \
+        run_login_and_pull() {
+          python .github/scripts/docker_login_and_pull.py \
+            --registry "${{ inputs.registry }}" \
+            --image "${{ inputs.image }}" \
+            --tag "${{ inputs.tag }}" \
+            --image-tag "${{ inputs.image-tag }}" \
+            --is-public "${{ inputs.is-public }}" \
+            --full-image-tag "${{ inputs.full-image-tag }}" \
+            --registry-username "${{ inputs.registry-username }}" \
+            --registry-password "${{ inputs.registry-password }}"
+        }
+
+        # The Artifactory server (xcoartifactory.xilinx.com) is periodically
+        # restarted by its admins, which closes all authenticated sessions. A
+        # stale credential cached on the (persistent, rootless) runner can then
+        # make the next login hang or fail. On failure, drop the cached
+        # credential with `docker logout` (which only clears the registry entry
+        # in the Docker config and does NOT touch the rootless Docker context /
+        # daemon settings) and retry once with a clean login.
+        if ! run_login_and_pull; then
+          echo "::warning::docker login+pull for ${{ inputs.registry }} failed; clearing cached credentials and retrying"
+          docker logout "${{ inputs.registry }}" || true
+          run_login_and_pull
+        fi
