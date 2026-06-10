@@ -1345,20 +1345,20 @@ def test_wfp4_afp8_import(weight_format: str, model_id: str):
 @pytest.mark.parametrize(
     "model_id", [pytest.param(model_name, id=f"model_id:{key}") for key, model_name in TEST_MODELS.items()]
 )
-def test_rocfp4_export_import(weight_format: str, model_id: str):
+def test_amdfp4_export_import(weight_format: str, model_id: str):
     """
     Test Features:
         Import Format:            Json-safetensors
-        Quantization Method:      rocfp4
+        Quantization Method:      amdfp4
     """
     from quark.torch import LLMTemplate
 
     # Load model to get config
     model = AutoModelForCausalLM.from_pretrained(model_id)
 
-    # Get template and config for rocfp4 scheme
+    # Get template and config for amdfp4 scheme
     template = LLMTemplate(model_type=model.config.model_type)
-    quant_config = template.get_config("rocfp4", exclude_layers=["lm_head"])
+    quant_config = template.get_config("amdfp4", exclude_layers=["lm_head"])
 
     with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False)

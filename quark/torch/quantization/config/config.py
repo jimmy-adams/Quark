@@ -1329,8 +1329,8 @@ class FP4PerGroupSpec(DataTypeSpec):
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "rocFP4 per group quantization with E5M3 scale format",
-        "RocFP4Spec",
+        "amdfp4 per group quantization with E5M3 scale format",
+        "AmdFP4Spec",
         r"""
         ch_axis=-1,
         group_size=16,
@@ -1338,14 +1338,14 @@ class FP4PerGroupSpec(DataTypeSpec):
     """,
     )
 )
-class RocFP4Spec(DataTypeSpec):
+class AmdFP4Spec(DataTypeSpec):
     ch_axis: int
     group_size: int
     is_dynamic: bool = True
 
     def __post_init__(self) -> None:
         if self.group_size not in [16, 32]:
-            raise ValueError(f"rocFP4 group_size must be 16 or 32, got group_size={self.group_size}.")
+            raise ValueError(f"amdfp4 group_size must be 16 or 32, got group_size={self.group_size}.")
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(

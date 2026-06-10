@@ -171,7 +171,7 @@ Model Analysis:
    | Best accuracy | `fp8` or `ptpc_fp8` | `smoothquant` (optional) |
    | Smallest model | `int4_wo_32` | `awq` or `gptq` |
    | CPU deployment | `int8` | none |
-   | AMD MI300X/MI355X | `fp8` or `rocfp4` | none |
+   | AMD MI300X/MI355X | `fp8` or `amdfp4` | none |
    | NVIDIA H100 | `fp8` | none |
    | GGUF export | `uint4_wo_32` | `awq` |
 

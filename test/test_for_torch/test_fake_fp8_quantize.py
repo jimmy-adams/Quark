@@ -11,7 +11,7 @@ import torch
 import quark.torch.kernel
 from quark.common.data_type import BaseFP8_E5M3
 from quark.common.utils.testing_utils import local_test_only, require_torch_cuda, torch_device
-from quark.torch.quantization.config.config import OCP_MXFP4Spec, RocFP4Spec
+from quark.torch.quantization.config.config import AmdFP4Spec, OCP_MXFP4Spec
 from quark.torch.quantization.tensor_quantize import DynamicScaledFakeQuantize
 
 E5M3_MAX = BaseFP8_E5M3.max_value
@@ -375,10 +375,10 @@ def test_e5m3_latency():
     input_tensor = torch.randn(M, K, dtype=dtype, device=torch_device)
     weight = torch.randn(K, N, dtype=dtype, device=torch_device)
 
-    # Setup rocFP4 quantizer with is_dynamic=True, group_size=16
-    rocfp4_spec = RocFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True)
-    rocfp4_qtensor_config = rocfp4_spec.to_quantization_spec()
-    rocfp4_fake_quantize = DynamicScaledFakeQuantize(rocfp4_qtensor_config, torch_device)
+    # Setup amdfp4 quantizer with is_dynamic=True, group_size=16
+    amdfp4_spec = AmdFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True)
+    amdfp4_qtensor_config = amdfp4_spec.to_quantization_spec()
+    amdfp4_fake_quantize = DynamicScaledFakeQuantize(amdfp4_qtensor_config, torch_device)
 
     # Setup OCP_MXFP4 quantizer with is_dynamic=True
     ocp_mxfp4_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=True)
@@ -389,9 +389,9 @@ def test_e5m3_latency():
     def bf16_gemm(x, w):
         return torch.matmul(x, w)
 
-    # With input QDQ using rocFP4
-    def bf16_gemm_with_rocfp4_qdq(x, w):
-        x_qdq = rocfp4_fake_quantize(x)
+    # With input QDQ using amdfp4
+    def bf16_gemm_with_amdfp4_qdq(x, w):
+        x_qdq = amdfp4_fake_quantize(x)
         return torch.matmul(x_qdq, w)
 
     # With input QDQ using OCP_MXFP4
@@ -402,9 +402,9 @@ def test_e5m3_latency():
     # Benchmark BF16 GEMM
     mean_bf16, median_bf16 = do_bench(bf16_gemm, {"x": input_tensor, "w": weight}, num_runs, num_warmup)
 
-    # Benchmark with rocFP4 input QDQ
-    mean_rocfp4, median_rocfp4 = do_bench(
-        bf16_gemm_with_rocfp4_qdq, {"x": input_tensor, "w": weight}, num_runs, num_warmup
+    # Benchmark with amdfp4 input QDQ
+    mean_amdfp4, median_amdfp4 = do_bench(
+        bf16_gemm_with_amdfp4_qdq, {"x": input_tensor, "w": weight}, num_runs, num_warmup
     )
 
     # Benchmark with OCP_MXFP4 input QDQ
@@ -413,7 +413,7 @@ def test_e5m3_latency():
     )
 
     print(f"\nBF16 GEMM: mean={mean_bf16:.3f}ms, median={median_bf16:.3f}ms")
-    print(f"BF16 GEMM with input QDQ (rocFP4): mean={mean_rocfp4:.3f}ms, median={median_rocfp4:.3f}ms")
-    print(f"  Overhead: {((mean_rocfp4 - mean_bf16) / mean_bf16 * 100):.2f}%")
+    print(f"BF16 GEMM with input QDQ (amdfp4): mean={mean_amdfp4:.3f}ms, median={median_amdfp4:.3f}ms")
+    print(f"  Overhead: {((mean_amdfp4 - mean_bf16) / mean_bf16 * 100):.2f}%")
     print(f"BF16 GEMM with input QDQ (OCP_MXFP4): mean={mean_ocp_mxfp4:.3f}ms, median={median_ocp_mxfp4:.3f}ms")
     print(f"  Overhead: {((mean_ocp_mxfp4 - mean_bf16) / mean_bf16 * 100):.2f}%")

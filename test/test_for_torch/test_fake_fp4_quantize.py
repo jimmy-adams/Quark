@@ -324,14 +324,14 @@ def test_fp4_per_group_scale(scale_format):
 @pytest.mark.parametrize(
     "scheme,group_size",
     [
-        ("rocfp4_global16", 16),
-        ("rocfp4_global32", 32),
+        ("amdfp4_global16", 16),
+        ("amdfp4_global32", 32),
     ],
 )
-def test_rocfp4_global_scale_scheme(scheme, group_size):
-    """Test ROCFP4 global scale schemes with FP8 E5M3 scale quantization.
+def test_amdfp4_global_scale_scheme(scheme, group_size):
+    """Test amdfp4 global scale schemes with FP8 E5M3 scale quantization.
 
-    This test verifies that the ROCFP4 global scale schemes are correctly configured
+    This test verifies that the amdfp4 global scale schemes are correctly configured
     with FP4 per-group quantization and FP8 E5M3 per-tensor scale quantization.
     """
     # Use a tiny model for fast testing
@@ -411,7 +411,7 @@ def test_rocfp4_global_scale_scheme(scheme, group_size):
 
 @pytest.mark.parametrize("group_size", [16, 32])
 def test_real_quantize_float8_e5m3_global_scale(group_size):
-    """rocfp4_global: real_quantize_float8_e5m3 stores round_e5m3(block_scale /
+    """amdfp4_global: real_quantize_float8_e5m3 stores round_e5m3(block_scale /
     global scale), so dequantizing and multiplying the global scale back recovers
     block_scale.
     """

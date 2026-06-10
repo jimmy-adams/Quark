@@ -13,6 +13,7 @@ from quark.torch.export.main_export.quant_config_parser import get_layer_quant_c
 from quark.torch.quantization.config.algo_configs import get_algo_config, get_supported_algorithm_types
 from quark.torch.quantization.config.config import (
     AlgoConfig,
+    AmdFP4Spec,
     BFP16Spec,
     FP4PerGroupSpec,
     FP8E4M3PerChannelSpec,
@@ -27,7 +28,6 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP6E3M2Spec,
     QConfig,
     QLayerConfig,
-    RocFP4Spec,
     ScaleQuantSpec,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
@@ -207,9 +207,9 @@ class MXFP4_MXFP6E2M3Scheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
-class RocFP4Scheme(QuantizationScheme):
+class AmdFP4Scheme(QuantizationScheme):
     """
-    Scheme for rocFP4 quantization with E5M3 scale format.
+    Scheme for amdfp4 quantization with E5M3 scale format.
 
     Supports only ``group_size=16`` or ``group_size=32``.
     """
@@ -219,8 +219,8 @@ class RocFP4Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QLayerConfig:
-        weight_spec = RocFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=False).to_quantization_spec()
-        input_spec = RocFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=True).to_quantization_spec()
+        weight_spec = AmdFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=False).to_quantization_spec()
+        input_spec = AmdFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=True).to_quantization_spec()
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
@@ -301,7 +301,7 @@ class FP4Block16ScaleE4M3Scheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
-class ROCFP4GlobalScaleScheme(QuantizationScheme):
+class AmdFP4GlobalScaleScheme(QuantizationScheme):
     """Scheme for FP4 per-group quantization with FP8 E5M3 global scale quantization for both weights and activations.
 
     Uses FP4 per-group with FP8 E5M3 per-tensor global scale quantization.
@@ -365,9 +365,9 @@ class QuantizationSchemeCollection:
         self._schemes["mxfp4_mxfp6_e2m3"] = MXFP4_MXFP6E2M3Scheme()
         self._schemes["mxfp4_fp8"] = MXFP4_FP8Scheme()
 
-        # rocFP4 quantization schemes
-        self._schemes["rocfp4"] = RocFP4Scheme(group_size=16)
-        self._schemes["rocfp4_g32"] = RocFP4Scheme(group_size=32)
+        # amdfp4 quantization schemes
+        self._schemes["amdfp4"] = AmdFP4Scheme(group_size=16)
+        self._schemes["amdfp4_g32"] = AmdFP4Scheme(group_size=32)
 
         # MX6 quantization schemes
         self._schemes["mx6"] = MX6Scheme()
@@ -380,8 +380,8 @@ class QuantizationSchemeCollection:
         self._schemes["nvfp4"] = FP4Block16ScaleE4M3Scheme()
         # Legacy alias kept for backward compatibility with saved configs / older scripts.
         self._schemes["fp4_block16_scale_e4m3"] = self._schemes["nvfp4"]
-        self._schemes["rocfp4_global16"] = ROCFP4GlobalScaleScheme(group_size=16)  # E5M3 global scale, group_size=16
-        self._schemes["rocfp4_global32"] = ROCFP4GlobalScaleScheme(group_size=32)  # E5M3 global scale, group_size=32
+        self._schemes["amdfp4_global16"] = AmdFP4GlobalScaleScheme(group_size=16)  # E5M3 global scale, group_size=16
+        self._schemes["amdfp4_global32"] = AmdFP4GlobalScaleScheme(group_size=32)  # E5M3 global scale, group_size=32
 
         # TODO: add later the following (names to be defined) that do not involve a global scale:
         # fp4_block16, with E8M0 scale.

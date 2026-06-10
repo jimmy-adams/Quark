@@ -92,8 +92,8 @@ Schema: [`quant_plan.schema.json`](../../../shared/contracts/quant_plan.schema.j
 
 | Scheme | Description | Use Case |
 |--------|-------------|----------|
-| `rocfp4` | RocFP4, group size 16 | AMD MI300X optimized |
-| `rocfp4_g32` | RocFP4, group size 32 | AMD MI300X, less overhead |
+| `amdfp4` | amdfp4, group size 16 | AMD MI300X optimized |
+| `amdfp4_g32` | amdfp4, group size 32 | AMD MI300X, less overhead |
 
 ### Other
 
@@ -132,7 +132,7 @@ Help the user choose based on their priorities:
 **"I want the smallest model"** → `int4_wo_32` with `awq` or `gptq`
 **"I need CPU deployment"** → `int8` (the only scheme that works well on CPU)
 **"I need GGUF format"** → `uint4_wo_32` with `awq`, export as GGUF
-**"I'm on AMD MI300X"** → `rocfp4` for best hardware utilization
+**"I'm on AMD MI300X"** → `amdfp4` for best hardware utilization
 **"I'm on NVIDIA H100/Blackwell"** → `fp8` or `nvfp4`
 **"I want to experiment"** → `mxfp4` for aggressive compression research
 

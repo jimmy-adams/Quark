@@ -25,7 +25,7 @@ else:
 
     def _raise_import_error_when_used(*args, **kwargs):  # type: ignore[no-untyped-def]
         raise ImportError(
-            "Failed to import rocFP4 quantization kernels for Triton: Please ensure triton is installed correctly."
+            "Failed to import amdfp4 quantization kernels for Triton: Please ensure triton is installed correctly."
         )
 
     fp8_e5m3_qdq_triton = _raise_import_error_when_used

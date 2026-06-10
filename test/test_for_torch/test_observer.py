@@ -11,10 +11,10 @@ from quark.common.data_type import BaseFP4, BaseFP8_E4M3, BaseFP8_E5M3
 from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer
 from quark.torch.quantization import Int8PerTensorSpec, OCP_MXFP8E4M3Spec, QTensorConfig, Uint4PerTensorSpec
 from quark.torch.quantization.config.config import (
+    AmdFP4Spec,
     FP4PerGroupSpec,
-    RocFP4Spec,
 )
-from quark.torch.quantization.config.template import FP4Block16ScaleE4M3Scheme, ROCFP4GlobalScaleScheme
+from quark.torch.quantization.config.template import AmdFP4GlobalScaleScheme, FP4Block16ScaleE4M3Scheme
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerBlockBFPObserver,
@@ -400,15 +400,15 @@ def test_PerChannelPowOf2MinMSEObserver():
             count += 1
 
 
-def test_rocfp4_observer():
+def test_amdfp4_observer():
     # Seed the RNG so this test is deterministic. Without a seed the result
     # depends on whatever ran before in the same pytest invocation, which
     # makes the |ratio - quant_max| tolerance below flake roughly 1 run in 10.
     torch.manual_seed(0)
 
-    rocfp4_spec = RocFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True).to_quantization_spec()
+    amdfp4_spec = AmdFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True).to_quantization_spec()
 
-    observer = _create_mx_observer(rocfp4_spec)
+    observer = _create_mx_observer(amdfp4_spec)
 
     x_orig = torch.rand(10, 32) * 10.0
 
@@ -423,8 +423,8 @@ def test_rocfp4_observer():
     ratio = observer.amax / scale
 
     assert scale.shape == observer.amax.shape
-    # RocFP4Spec uses scale_format="e5m3" + round_method=half_even (see
-    # quark/torch/quantization/config/config.py::RocFP4Spec). fp8_e5m3 has
+    # AmdFP4Spec uses scale_format="e5m3" + round_method=half_even (see
+    # quark/torch/quantization/config/config.py::AmdFP4Spec). fp8_e5m3 has
     # 3 mantissa bits + implicit 1 -> 4 significant bits -> ULP ~= 12.5%
     # between adjacent representable scales. Round-to-nearest-even can
     # therefore shift the stored scale by up to +/- 6.25% relative to the
@@ -438,10 +438,10 @@ def test_rocfp4_observer():
     assert torch.all(zero_point == 0)
 
 
-def test_rocfp4_global_nvfp4():
-    """Test observer for ROCFP4 global scale scheme with FP8 E5M3 scale quantization.
+def test_amdfp4_global_nvfp4():
+    """Test observer for amdfp4 global scale scheme with FP8 E5M3 scale quantization.
 
-    This test verifies the two-stage quantization for ROCFP4 global scale schemes:
+    This test verifies the two-stage quantization for amdfp4 global scale schemes:
     - 1st stage: FP4 per-group quantization producing float32 scales
     - 2nd stage: FP8 E5M3 per-tensor quantization of those float32 scales
     """
@@ -449,10 +449,10 @@ def test_rocfp4_global_nvfp4():
     group_size = 16
 
     # Create two-stage quantization spec (FP4 + FP8 E5M3 scale quantization)
-    quant_spec_list_rocfp4_global = ROCFP4GlobalScaleScheme(group_size=group_size).config.input_tensors
+    quant_spec_list_amdfp4_global = AmdFP4GlobalScaleScheme(group_size=group_size).config.input_tensors
     quant_spec_list_nvfp4 = FP4Block16ScaleE4M3Scheme().config.input_tensors
 
-    quantizer_rocfp4_global = FakeQuantizeBase.get_fake_quantize(quant_spec_list_rocfp4_global)
+    quantizer_amdfp4_global = FakeQuantizeBase.get_fake_quantize(quant_spec_list_amdfp4_global)
     quantizer_nvfp4 = FakeQuantizeBase.get_fake_quantize(quant_spec_list_nvfp4)
 
     shape = (1024, 256)
@@ -461,26 +461,26 @@ def test_rocfp4_global_nvfp4():
     x_orig = x_orig.reshape(shape[0], shape[1] * group_size)
 
     # Enable observer to collect statistics
-    quantizer_rocfp4_global.enable_observer()
+    quantizer_amdfp4_global.enable_observer()
     quantizer_nvfp4.enable_observer()
 
     # Run the quantizer on the input
-    x_quantized_rocfp4_global = quantizer_rocfp4_global(x_orig)
+    x_quantized_amdfp4_global = quantizer_amdfp4_global(x_orig)
     x_quantized_nvfp4 = quantizer_nvfp4(x_orig)
 
-    quantizer_rocfp4_global[0].observer(x_orig)
+    quantizer_amdfp4_global[0].observer(x_orig)
     quantizer_nvfp4[0].observer(x_orig)
 
-    scale_f32, _ = quantizer_rocfp4_global[0].observer.calculate_qparams()
+    scale_f32, _ = quantizer_amdfp4_global[0].observer.calculate_qparams()
     scale_f32_nvfp4, _ = quantizer_nvfp4[0].observer.calculate_qparams()
 
     assert torch.equal(scale_f32, scale_f32_nvfp4)
 
-    rocfp4_global_scale = quantizer_rocfp4_global[1].scale
+    amdfp4_global_scale = quantizer_amdfp4_global[1].scale
     nvfp4_global_scale = quantizer_nvfp4[1].scale
 
     assert nvfp4_global_scale == x_orig.abs().max() / (BaseFP4.max_value * BaseFP8_E4M3.max_value)
-    assert rocfp4_global_scale == x_orig.abs().max() / (BaseFP4.max_value * BaseFP8_E5M3.max_value)
+    assert amdfp4_global_scale == x_orig.abs().max() / (BaseFP4.max_value * BaseFP8_E5M3.max_value)
 
     # Reference per-block FP4 quantization, with FP32 scales with group_size=16.
     quant_spec_fp4_per_group_16 = QTensorConfig(
@@ -505,20 +505,20 @@ def test_rocfp4_global_nvfp4():
     loss_fn = torch.nn.L1Loss()
 
     l1_ref = loss_fn(x_orig, x_quantized_fp4_ref).item()
-    l1_rocfp4_global = loss_fn(x_orig, x_quantized_rocfp4_global).item()
+    l1_amdfp4_global = loss_fn(x_orig, x_quantized_amdfp4_global).item()
     l1_nvfp4 = loss_fn(x_orig, x_quantized_nvfp4).item()
 
-    assert torch.equal(quantizer_rocfp4_global[0].scale, quantizer_nvfp4[0].scale)
+    assert torch.equal(quantizer_amdfp4_global[0].scale, quantizer_nvfp4[0].scale)
 
     # Feed the raw amax (not scale_f32) to the second-stage quantizer, matching
     # what SequentialQuantize.forward does internally. The second-stage observer
     # has quant_max_first_level = FP4_max set, so it expects amax and computes
     # global_scale = amax / (FP4_max * FP8_max) in a single division.
-    amax = quantizer_rocfp4_global[0].observer.amax
+    amax = quantizer_amdfp4_global[0].observer.amax
     fp4_scale_qdq_e4m3 = quantizer_nvfp4[1](amax.clone())
-    fp4_scale_qdq_e5m3 = quantizer_rocfp4_global[1](amax.clone())
+    fp4_scale_qdq_e5m3 = quantizer_amdfp4_global[1](amax.clone())
 
-    scale_f32_scaled_e5m3 = scale_f32 / quantizer_rocfp4_global[1].scale
+    scale_f32_scaled_e5m3 = scale_f32 / quantizer_amdfp4_global[1].scale
     scale_f32_scaled_e4m3 = scale_f32 / quantizer_nvfp4[1].scale
 
     assert torch.allclose(scale_f32_scaled_e5m3.max(), torch.tensor(BaseFP8_E5M3.max_value))
@@ -534,11 +534,11 @@ def test_rocfp4_global_nvfp4():
     assert not torch.equal(amax, fp4_scale_qdq_e5m3)
     assert torch.equal(fp4_scale_qdq_e4m3, fp4_scale_qdq_e5m3)
 
-    assert l1_rocfp4_global == l1_nvfp4
-    assert l1_ref < l1_rocfp4_global
+    assert l1_amdfp4_global == l1_nvfp4
+    assert l1_ref < l1_amdfp4_global
     assert l1_ref < l1_nvfp4
 
-    fp4_scale = quantizer_rocfp4_global[0].scale
+    fp4_scale = quantizer_amdfp4_global[0].scale
     assert fp4_scale is not None
     assert fp4_scale.dtype == torch.float32
 
@@ -546,7 +546,7 @@ def test_rocfp4_global_nvfp4():
     assert fp4_scale.shape == (shape[0], shape[1])
 
     # Verify second level scale
-    fp8_scale = quantizer_rocfp4_global[1].scale
+    fp8_scale = quantizer_amdfp4_global[1].scale
     assert fp8_scale is not None
     assert fp8_scale.dtype == torch.float32
     assert fp8_scale.numel() == 1

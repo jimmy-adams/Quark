@@ -130,10 +130,10 @@ def test_supported_schemes():
         "int8",
         "nvfp4",
         "fp4_block16_scale_e4m3",  # legacy alias of nvfp4
-        "rocfp4",
-        "rocfp4_g32",
-        "rocfp4_global16",
-        "rocfp4_global32",
+        "amdfp4",
+        "amdfp4_g32",
+        "amdfp4_global16",
+        "amdfp4_global32",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
