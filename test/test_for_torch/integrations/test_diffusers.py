@@ -153,6 +153,51 @@ def test_diffusers_export_quantized_model(tmpdir: str):
     assert "global_quant_config" in qc
 
 
+@requires_diffusers
+def test_on_the_fly_quantizer_rejects_activation_config():
+    """The on-the-fly load path rejects activation-quantized configs early.
+
+    ``_process_model_before_weight_loading`` with ``pre_quantized=False``
+    must raise ``NotImplementedError`` for a config that declares
+    activation quantizers, directing the user to the offline workflow.
+    """
+    from quark.integrations.diffusers import QuarkDiffusersQuantizer, QuarkQuantizationConfig
+
+    weight_spec = Int8PerTensorSpec(
+        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+    ).to_quantization_spec()
+    w8a8 = QConfig(global_quant_config=QLayerConfig(weight=weight_spec, input_tensors=weight_spec))
+
+    quantizer = QuarkDiffusersQuantizer(QuarkQuantizationConfig(w8a8.to_dict()), pre_quantized=False)
+    model = _make_tiny_unet()
+
+    with pytest.raises(NotImplementedError, match="weight-only"):
+        quantizer._process_model_before_weight_loading(model)
+
+
+@requires_diffusers
+def test_on_the_fly_quantizer_weight_only_quantizes_in_place():
+    """The on-the-fly load path quantizes a vanilla UNet with a weight-only config."""
+    from quark.integrations.diffusers import QuarkDiffusersQuantizer, QuarkQuantizationConfig
+
+    weight_spec = Int8PerTensorSpec(
+        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+    ).to_quantization_spec()
+    weight_only = QConfig(global_quant_config=QLayerConfig(weight=weight_spec))
+
+    quantizer = QuarkDiffusersQuantizer(QuarkQuantizationConfig(weight_only.to_dict()), pre_quantized=False)
+    model = _make_tiny_unet()
+
+    # Simulate the from_pretrained sequence: before-load (no transform for
+    # the on-the-fly path) then after-load (quantize in place).
+    quantizer._process_model_before_weight_loading(model)
+    quantizer._process_model_after_weight_loading(model)
+
+    assert any(isinstance(m, QuantMixin) for m in model.modules()), (
+        "on-the-fly weight-only quantization should produce QuantMixin modules"
+    )
+
+
 def _quantize_tiny_unet(model: "UNet2DModel") -> tuple["UNet2DModel", QConfig]:
     """Quantize a tiny UNet with weight-only INT8 and return (model, config)."""
     weight_spec = Int8PerTensorSpec(

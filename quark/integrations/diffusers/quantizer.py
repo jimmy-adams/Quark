@@ -21,6 +21,7 @@ from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.utils.diffusers import qconfig_needs_activation_calibration, quantize_diffusion_model_in_place
 
 from .quantization_config import QuarkQuantizationConfig
 
@@ -54,7 +55,20 @@ class QuarkDiffusersQuantizer(DiffusersQuantizer):
         quant_config_dict = self.quantization_config.quant_config_dict  # type: ignore
         qconfig = QConfig.from_dict(quant_config_dict)
 
-        process_model_transformation(model, qconfig)
+        if self.pre_quantized:
+            # Reload path: swap in quantized modules for the state dict to populate.
+            process_model_transformation(model, qconfig)
+        else:
+            # On-the-fly path: quantize after loading; reject configs needing calibration.
+            if qconfig_needs_activation_calibration(qconfig):
+                raise NotImplementedError(
+                    "On-the-fly Quark quantization at load time is limited to weight-only "
+                    "configurations. The provided QConfig declares activation (input or "
+                    "output) quantizers, which require calibration data. Quantize offline "
+                    "with quark.torch.utils.diffusers.get_calib_dataloader and "
+                    "quark.torch.ModelQuantizer, export with quark.torch.export_safetensors, "
+                    "then reload."
+                )
 
         model.quant_config = qconfig  # type: ignore
         model.config.quantization_config = self.quantization_config  # type: ignore
@@ -89,8 +103,14 @@ class QuarkDiffusersQuantizer(DiffusersQuantizer):
             module._buffers[tensor_name] = new_value
 
     def _process_model_after_weight_loading(self, model: ModelMixin, **kwargs: Any) -> ModelMixin:
-        # This hook is called by diffusers' from_pretrained after the state
-        # dict has been loaded.  Two post-load fixups are required:
+        # Called by from_pretrained after the state dict has been loaded.
+        if not self.pre_quantized:
+            # On-the-fly: weights are populated, so quantize and freeze in place.
+            qconfig = model.quant_config  # type: ignore[attr-defined]
+            quantize_diffusion_model_in_place(model, qconfig)
+            return model
+
+        # Reload path post-load fixups:
         #
         # 1. freeze() replaces FakeQuantize modules with FrozenFakeQuantize,
         #    making the model inference-ready and compatible with torch.compile.
