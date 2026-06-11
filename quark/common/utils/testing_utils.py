@@ -394,23 +394,6 @@ class PatchEverywhere:
                 setattr(module, self.attribute_name, self.originals[key])
 
 
-def slow(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """
-    Decorator marking a test as slow.
-
-    Slow tests are skipped by default. Set RUN_SLOW=1 to run them.
-    """
-    run_slow = os.environ.get("RUN_SLOW", "0") == "1"
-
-    @functools.wraps(fn)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        if not run_slow:
-            pytest.skip("Skipping slow test; set RUN_SLOW=1 to enable.")
-        return fn(*args, **kwargs)
-
-    return wrapper
-
-
 def slow_test(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
     """Marks the test as slow and skip it if QUARK_TEST_WITH_SLOW env var is not set.
 
