@@ -1410,19 +1410,19 @@ jobs:
             - model_name: runwayml/stable-diffusion-v1-5
               controlnet_id: lllyasviel/control_v11p_sd15_canny
               config: float
-              qcfile: ""
+              quant_scheme: ""
             - model_name: runwayml/stable-diffusion-v1-5
               controlnet_id: lllyasviel/control_v11p_sd15_canny
               config: w_fp8_a_fp8
-              qcfile: models/runwayml/stable-diffusion-v1-5_w_fp8_a_fp8.json
+              quant_scheme: w_fp8_a_fp8
             - model_name: stabilityai/stable-diffusion-xl-base-1.0
               controlnet_id: ""
               config: float
-              qcfile: ""
+              quant_scheme: ""
             - model_name: stabilityai/stable-diffusion-xl-base-1.0
               controlnet_id: ""
               config: w_int8_a_int8
-              qcfile: models/stabilityai/stable-diffusion-xl-base-1.0_unet.json
+              quant_scheme: w_int8_a_int8
           EOF
           python3 -c "import yaml; yaml.safe_load(open('diffusers_matrix.yaml'))" || exit 1
           {

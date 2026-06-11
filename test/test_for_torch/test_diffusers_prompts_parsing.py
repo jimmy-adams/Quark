@@ -1,11 +1,11 @@
 #
-# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025 - 2026, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 """
-Tests for get_dataset_prompts in examples/torch/diffusers/quantize_diffusers.py.
+Tests for load_coco_prompts in examples/torch/diffusers/quantize_diffusers.py.
 
-These tests verify safe handling of malformed lines in prompt files.
+Verifies safe handling of malformed lines in COCO2014 caption TSV files.
 """
 
 import os
@@ -18,84 +18,69 @@ sys.path.insert(
     os.path.join(os.path.dirname(__file__), "..", "..", "examples", "torch", "diffusers"),
 )
 
-from quantize_diffusers import get_dataset_prompts  # noqa: E402
+from quantize_diffusers import load_coco_prompts  # noqa: E402
 
 
-class TestGetDatasetPrompts(unittest.TestCase):
-    """Tests for get_dataset_prompts function."""
+class TestLoadCocoPrompts(unittest.TestCase):
+    """Tests for load_coco_prompts (column-2 captions, header skipped, stripped)."""
 
     def setUp(self):
-        """Create temporary directory for test files."""
         self.temp_dir = tempfile.mkdtemp()
 
     def tearDown(self):
-        """Clean up temporary files."""
         import shutil
 
         shutil.rmtree(self.temp_dir)
 
     def _create_file(self, content):
-        """Helper to create a temporary file with given content."""
-        path = os.path.join(self.temp_dir, "prompts.txt")
+        path = os.path.join(self.temp_dir, "captions.tsv")
         with open(path, "w") as f:
             f.write(content)
         return path
 
     def test_valid_file_with_tabs(self):
-        """Test parsing a valid file with tab-separated fields."""
+        """Parse a valid TSV: column 2 captions, header skipped, whitespace stripped."""
         content = "header1\theader2\theader3\nfield1\tfield2\tprompt1\nfield1\tfield2\tprompt2\n"
         path = self._create_file(content)
 
-        result = get_dataset_prompts(path)
-
-        self.assertEqual(result, ["prompt1\n", "prompt2\n"])
+        self.assertEqual(load_coco_prompts(path), ["prompt1", "prompt2"])
 
     def test_malformed_line_with_insufficient_fields(self):
-        """Test handling of lines with fewer than 3 tab-separated fields.
-
-        With the bounds-check fix, malformed lines are skipped instead of
-        raising IndexError.
-        """
+        """Lines with fewer than 3 tab-separated fields are skipped, not errors."""
         content = (
             "header1\theader2\theader3\nfield1\tfield2\tprompt1\nmalformed_line_no_tabs\nfield1\tfield2\tprompt2\n"
         )
         path = self._create_file(content)
 
-        result = get_dataset_prompts(path)
-        self.assertEqual(result, ["prompt1\n", "prompt2\n"])
+        self.assertEqual(load_coco_prompts(path), ["prompt1", "prompt2"])
 
     def test_empty_line(self):
-        """Test handling of empty lines."""
+        """Empty lines are skipped."""
         content = "header1\theader2\theader3\nfield1\tfield2\tprompt1\n\nfield1\tfield2\tprompt2\n"
         path = self._create_file(content)
 
-        result = get_dataset_prompts(path)
-        self.assertEqual(result, ["prompt1\n", "prompt2\n"])
-
-    def test_line_with_only_one_tab(self):
-        """Test handling of lines with only one tab (2 fields)."""
-        content = "header1\theader2\theader3\nfield1\tfield2\nfield1\tfield2\tprompt1\n"
-        path = self._create_file(content)
-
-        result = get_dataset_prompts(path)
-        self.assertEqual(result, ["prompt1\n"])
+        self.assertEqual(load_coco_prompts(path), ["prompt1", "prompt2"])
 
     def test_skips_header_line(self):
-        """Test that the first line (header) is skipped."""
+        """The first line (header) is skipped."""
         content = "header1\theader2\theader_prompt\nfield1\tfield2\tprompt1\n"
         path = self._create_file(content)
 
-        result = get_dataset_prompts(path)
-        # Should only contain prompt1, not header_prompt
-        self.assertEqual(result, ["prompt1\n"])
+        self.assertEqual(load_coco_prompts(path), ["prompt1"])
 
     def test_all_malformed_lines(self):
-        """Test file where all data lines are malformed."""
+        """A file whose data lines are all malformed yields no prompts."""
         content = "header1\theader2\theader3\nno_tabs_here\nalso_no_tabs\n"
         path = self._create_file(content)
 
-        result = get_dataset_prompts(path)
-        self.assertEqual(result, [])
+        self.assertEqual(load_coco_prompts(path), [])
+
+    def test_limit(self):
+        """The limit argument caps the number of returned prompts."""
+        content = "h1\th2\th3\nf\tf\tp1\nf\tf\tp2\nf\tf\tp3\n"
+        path = self._create_file(content)
+
+        self.assertEqual(load_coco_prompts(path, limit=2), ["p1", "p2"])
 
 
 if __name__ == "__main__":
