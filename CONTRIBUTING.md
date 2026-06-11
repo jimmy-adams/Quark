@@ -208,13 +208,6 @@ QUARK_BUILD_DISABLE_JIT_FALLBACK=1 python -c "import quark"
 python -c "import quark"
 ```
 
-**`QUARK_REPO_ROOT` Environment Variable:**
-
-`quark.common.utils.testing_utils.find_repo_root()` walks up from its own `__file__` looking for a `pyproject.toml` / `setup.py` marker. That fails for wheel installs — no marker exists above `site-packages/` — so set `QUARK_REPO_ROOT` to short-circuit the walk-up. CI sets it automatically via `_ci_build_and_unittest.yml`.
-
-* **Values**: Absolute path to a directory containing `pyproject.toml` or `setup.py`
-* **Default**: Unset (walks up from `__file__`)
-
 ##### CI Verbosity Control
 
 All CI workflows set `QUARK_CI_VERBOSE=0` to reduce log noise. This environment variable controls two things:

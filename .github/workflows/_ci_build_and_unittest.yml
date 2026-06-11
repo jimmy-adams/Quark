@@ -206,12 +206,6 @@ jobs:
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
-        # QUARK_REPO_ROOT: every leg here installs a wheel (prebuilt or built
-        # from source), so quark imports from site-packages and find_repo_root()
-        # can't walk up from __file__ to the marker -- set it unconditionally to
-        # the checkout. Keep such notes as YAML comments here, not inside the
-        # env-vars block below -- block scalars pass '#' lines through verbatim
-        # and an apostrophe in the text breaks the action's xargs-based line trim.
         env-vars: |
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           HF_HOME=/group/amdneuralopt/huggingface/
@@ -224,7 +218,6 @@ jobs:
           QUARK_LOG_LEVEL=info
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
-          QUARK_REPO_ROOT=${{ github.workspace }}
           ${{ inputs.include-slow-tests == '1' && 'QUARK_TEST_WITH_SLOW=1' || '' }}
           ${{ steps.gpu-arch.outputs.env-assignment }}
     - name: Prepare code coverage files for upload as artifact

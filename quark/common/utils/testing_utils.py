@@ -74,17 +74,18 @@ TEST_WITH_EXTENSIVE = os.getenv("QUARK_EXTENSIVE_TEST", "0") == "1"
 def find_repo_root(start_path: Path | None = None) -> Path:
     """Find the repository root directory by looking for marker files.
 
-    Resolution when ``start_path`` is not provided:
+    Resolution when ``start_path`` is not provided, tried in order:
 
-    1. ``QUARK_REPO_ROOT`` env var, if it points at a dir with a marker
-       file. Needed for wheel installs (no marker above ``site-packages/``).
-    2. Walk up from this module's ``__file__`` (works for editable installs).
+    1. Walk up from this module's ``__file__`` (works for editable installs).
+    2. Walk up from the current working directory. Wheel installs import
+       ``quark`` from ``site-packages`` -- no marker above it -- but the test
+       suite runs from the repo checkout, so the CWD still resolves the root.
 
-    An explicit ``start_path`` skips (1) and goes straight to walk-up.
+    An explicit ``start_path`` skips the fallbacks and walks up from it alone.
 
     Args:
-        start_path: Starting path for search. If None, uses
-            ``QUARK_REPO_ROOT`` if set, else this file's location.
+        start_path: Starting path for search. If None, the fallbacks above
+            are tried in order.
 
     Returns:
         Path to repository root.
@@ -97,21 +98,18 @@ def find_repo_root(start_path: Path | None = None) -> Path:
         >>> repo_root = find_repo_root()
         >>> assert (repo_root / "pyproject.toml").exists()
     """
-    if start_path is None:
-        env_root = os.environ.get("QUARK_REPO_ROOT")
-        if env_root:
-            root = Path(env_root).resolve()
-            if (root / "pyproject.toml").exists() or (root / "setup.py").exists():
-                return root
-            # Fall through to walk-up if the env var points somewhere invalid.
-        start_path = Path(__file__).resolve()
-    elif not isinstance(start_path, Path):
-        start_path = Path(start_path).resolve()
+    if start_path is not None:
+        starts = [start_path if isinstance(start_path, Path) else Path(start_path)]
+    else:
+        starts = [Path(__file__), Path.cwd()]
 
-    # Traverse up from the starting location
-    for parent in start_path.parents:
-        if (parent / "pyproject.toml").exists() or (parent / "setup.py").exists():
-            return parent
+    for start in starts:
+        start = start.resolve()
+        # Include ``start`` itself: the CWD fallback is already a directory
+        # that may be the root, whereas ``parents`` alone would skip it.
+        for candidate in (start, *start.parents):
+            if (candidate / "pyproject.toml").exists() or (candidate / "setup.py").exists():
+                return candidate
 
     raise RuntimeError("Could not find repository root (no pyproject.toml or setup.py found)")
 

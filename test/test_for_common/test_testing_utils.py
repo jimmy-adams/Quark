@@ -540,39 +540,25 @@ class TestFindRepoRoot:
         assert repo_root is not None
         assert (repo_root / "quark").exists()
 
-    def test_find_repo_root_env_var(self, tmp_path, monkeypatch):
-        """QUARK_REPO_ROOT short-circuits the walk-up when set and valid."""
-        from quark.common.utils.testing_utils import find_repo_root
+    def test_find_repo_root_cwd_fallback(self, tmp_path, monkeypatch):
+        """When the __file__ walk-up misses, the CWD walk-up resolves the root.
 
-        (tmp_path / "pyproject.toml").write_text("")
-        monkeypatch.setenv("QUARK_REPO_ROOT", str(tmp_path))
+        Simulates a wheel install (no marker above the module) by pointing the
+        __file__-derived start at a markerless tree, then running from a tree
+        that does carry a marker.
+        """
+        from quark.common.utils import testing_utils
 
-        assert find_repo_root() == tmp_path.resolve()
+        markerless = tmp_path / "site-packages" / "quark" / "common"
+        markerless.mkdir(parents=True)
+        monkeypatch.setattr(testing_utils, "__file__", str(markerless / "testing_utils.py"))
 
-    def test_find_repo_root_env_var_invalid_ignored(self, tmp_path, monkeypatch):
-        """An invalid QUARK_REPO_ROOT (no marker file) is ignored, not returned."""
-        import contextlib
+        repo = tmp_path / "checkout"
+        repo.mkdir()
+        (repo / "pyproject.toml").write_text("")
+        monkeypatch.chdir(repo)
 
-        from quark.common.utils.testing_utils import find_repo_root
-
-        # No marker in tmp_path: must fall through to walk-up (which may
-        # succeed or raise — either is fine, just never return tmp_path).
-        monkeypatch.setenv("QUARK_REPO_ROOT", str(tmp_path))
-        with contextlib.suppress(RuntimeError):
-            assert find_repo_root() != tmp_path.resolve()
-
-    def test_find_repo_root_env_var_ignored_with_explicit_start_path(self, tmp_path, monkeypatch):
-        """Caller-supplied start_path overrides QUARK_REPO_ROOT."""
-        from quark.common.utils.testing_utils import find_repo_root
-
-        # Explicit start_path bypasses the env var (predictable override).
-        (tmp_path / "pyproject.toml").write_text("")
-        monkeypatch.setenv("QUARK_REPO_ROOT", str(tmp_path))
-
-        repo_root = find_repo_root(__file__)
-        # Walks up from this test file → real repo root, not tmp_path.
-        assert repo_root != tmp_path.resolve()
-        assert (repo_root / "quark").exists()
+        assert testing_utils.find_repo_root() == repo.resolve()
 
 
 class TestAddRepoRootToSysPathUtil:
