@@ -133,7 +133,7 @@ install_quark_runtime() {
     quark_wheel="$(ls -t "${workspace_root_dir}"/output_whl/amd_quark-*.whl 2>/dev/null | head -n 1 || true)"
 
     # Quark 0.12+ ships PyTorch C++ extensions, so the wheel is tagged for a
-    # specific CPython ABI (e.g. cp313-cp313-linux_x86_64). The quant stage
+    # specific CPython ABI (e.g. cp313-cp313-manylinux_2_28_x86_64). The quant stage
     # builds against env.PYTHON_VERSION (currently 3.13) but the vLLM eval
     # image ships its own Python (e.g. 3.12 for rocm/vllm-dev:nightly_main_*).
     # If we silently `pip install` a cp313 wheel into a cp312 interpreter,

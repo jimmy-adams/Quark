@@ -190,14 +190,19 @@ quark_wheel_local_tag() {
 
 quark_wheel_platform_tag() {
     # Build the wheel platform tag from python version + OS, e.g.
-    #   3.13 + linux   -> cp313-cp313-linux_x86_64
+    #   3.13 + linux   -> cp313-cp313-manylinux_2_28_x86_64
     #   3.13 + windows -> cp313-cp313-win_amd64
+    # Linux native wheels are auditwheel-repaired to a manylinux tag in
+    # tools/packaging.sh (so they import on consumer distros), NOT the raw
+    # linux_x86_64 that `python -m build` emits. This MUST match the --plat value
+    # passed in .github/workflows/_wheel_build.yml (currently manylinux_2_28_x86_64);
+    # bump both together if the build's manylinux baseline changes.
     local py=${1}
     local os=${2,,}
     if [[ -z "${py}" ]]; then echo "ERROR_PY"; return 1; fi
     local cp="cp${py//./}"   # 3.13 -> cp313
     case "${os}" in
-        linux|ubuntu*) echo "${cp}-${cp}-linux_x86_64" ;;
+        linux|ubuntu*) echo "${cp}-${cp}-manylinux_2_28_x86_64" ;;
         win|windows|win_amd64) echo "${cp}-${cp}-win_amd64" ;;
         *) echo "ERROR_OS"; return 1 ;;
     esac
@@ -314,8 +319,8 @@ install_quark_from_artifactory() {
     if [[ "${package_name}" == "amd-quark-nightly" ]]; then
         # The nightly index hosts MANY variants of the SAME version, e.g.
         #   amd_quark_nightly-0.12.devYYYYMMDD+cu128.torch2.10-...-win_amd64.whl   (CUDA)
-        #   amd_quark_nightly-0.12.devYYYYMMDD+rocm71.torch2.10-...-linux_x86_64.whl (ROCm)
-        #   amd_quark_nightly-0.12.devYYYYMMDD+torch2.10-...-linux_x86_64.whl      (CPU build)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+rocm71.torch2.10-...-manylinux_2_28_x86_64.whl (ROCm)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+torch2.10-...-manylinux_2_28_x86_64.whl      (CPU build)
         #   amd_quark_nightly-0.12.devYYYYMMDD-py3-none-any.whl                    (universal)
         # We DEFAULT to the universal wheel (it ships no precompiled _C and
         # JIT-builds the kernel against the host's torch/GPU at import), but a
