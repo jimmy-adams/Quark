@@ -11,7 +11,8 @@ name: 'Get GPU build architecture policy'
 description: 'Resolves PYTORCH_ROCM_ARCH / TORCH_CUDA_ARCH_LIST for Quark source builds to the hardcoded list of GPU architectures covered by the CI fleet.'
 
 # CI ROCm fleet: MI210 / MI250 (gfx90a), MI300 / MI300X / MI325 (gfx942).
-# CI CUDA fleet: V100 (sm_70). Add new SDK majors as runners come online.
+# CI CUDA fleet: V100 (sm_70) on cuda-12.x; H200 (sm_90) on cuda-13.x.
+# CUDA 13 nvcc dropped sm_70, so cuda-13 must not pin 7.0.
 inputs:
   accelerator-version:
     description: 'cpu, cuda-X.Y, or rocm-X.Y (matches matrix.accelerator-version / env.ACCELERATOR_VERSION)'
@@ -32,9 +33,10 @@ runs:
       shell: bash
       run: |
         case "${{ inputs.accelerator-version }}" in
-          rocm-*) assignment="PYTORCH_ROCM_ARCH=gfx90a;gfx942" ;;
-          cuda-*) assignment="TORCH_CUDA_ARCH_LIST=7.0" ;;
-          *)      assignment="" ;;
+          rocm-*)   assignment="PYTORCH_ROCM_ARCH=gfx90a;gfx942" ;;
+          cuda-13*) assignment="TORCH_CUDA_ARCH_LIST=9.0" ;;
+          cuda-*)   assignment="TORCH_CUDA_ARCH_LIST=7.0" ;;
+          *)        assignment="" ;;
         esac
 
         if [[ -n "${assignment}" ]]; then
@@ -52,9 +54,10 @@ runs:
       run: |
         $accel = '${{ inputs.accelerator-version }}'
         $assignment = switch -Regex ($accel) {
-          '^rocm-' { 'PYTORCH_ROCM_ARCH=gfx90a;gfx942' }
-          '^cuda-' { 'TORCH_CUDA_ARCH_LIST=7.0' }
-          default  { '' }
+          '^rocm-'   { 'PYTORCH_ROCM_ARCH=gfx90a;gfx942' }
+          '^cuda-13' { 'TORCH_CUDA_ARCH_LIST=9.0' }
+          '^cuda-'   { 'TORCH_CUDA_ARCH_LIST=7.0' }
+          default    { '' }
         }
         if ($assignment) { Add-Content -Path $env:GITHUB_ENV -Value $assignment }
         Add-Content -Path $env:GITHUB_OUTPUT -Value "env_assignment=$assignment"
