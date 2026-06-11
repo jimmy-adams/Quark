@@ -47,7 +47,7 @@ class TestProfiler(unittest.TestCase):
         p2 = GlobalProfiler()
         self.assertIs(p1, p2)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "0"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "0"}, clear=True)
     def test_disabled_by_env(self):
         profiler = GlobalProfiler()
         self.assertFalse(profiler.enabled)
@@ -56,7 +56,7 @@ class TestProfiler(unittest.TestCase):
 
         self.assertEqual(len(profiler.records), 0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_enabled_usage_flow(self):
         # Mock psutil to ensure it returns predictable values
         mock_process = MagicMock()
@@ -104,7 +104,7 @@ class TestProfiler(unittest.TestCase):
                 self.assertTrue("step: step_1" in content or 'step: "step_1"' in content)
                 self.assertIn("cpu_memory_mb: 10.0", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_psutil_missing(self):
         # Simulate psutil initialization failure
         with patch("quark.common.profiler.utils.psutil.Process", side_effect=Exception("psutil not available")):
@@ -114,7 +114,7 @@ class TestProfiler(unittest.TestCase):
             profiler._checkpoint("test")
             self.assertEqual(len(profiler.records), 0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_peak_memory_linux(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -143,7 +143,7 @@ class TestProfiler(unittest.TestCase):
             self.assertIn("peak_memory_mb:", content)
             self.assertIn("10.0", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_peak_memory_windows(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -167,7 +167,7 @@ class TestProfiler(unittest.TestCase):
                 self.assertIn("peak_memory_mb:", content)
                 self.assertIn("20.0", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_tracking(self):
         mock_parent = MagicMock()
         mock_parent.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -200,7 +200,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_with_no_children(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -221,7 +221,7 @@ class TestProfiler(unittest.TestCase):
             profiler._checkpoint("no_children")
             self.assertEqual(profiler.records[1]["cpu_memory_mb"], 10.0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_recursive(self):
         mock_parent = MagicMock()
         mock_parent.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -250,7 +250,7 @@ class TestProfiler(unittest.TestCase):
 
             mock_parent.children.assert_called_with(recursive=True)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_changes_over_time(self):
         mock_parent = MagicMock()
         mock_parent.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -281,7 +281,7 @@ class TestProfiler(unittest.TestCase):
             profiler._checkpoint("child_terminated")
             self.assertEqual(profiler.records[2]["cpu_memory_mb"], 10.0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_access_denied_is_skipped(self):
         import psutil
 
@@ -312,7 +312,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_no_such_process_is_skipped(self):
         import psutil
 
@@ -343,7 +343,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_all_children_inaccessible(self):
         import psutil
 
@@ -376,7 +376,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_metric_definitions_in_output(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -409,7 +409,7 @@ class TestProfiler(unittest.TestCase):
                 self.assertIn("# - relative_time_secs:", content)
                 self.assertIn("# - cpu_memory_mb:", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_register_custom_checkpoint_metric(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -452,7 +452,7 @@ class TestProfiler(unittest.TestCase):
             profiler._checkpoint("step_2")
             self.assertEqual(profiler.records[2]["custom_counter"], 2)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_register_custom_summary_metric(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -492,7 +492,7 @@ class TestProfiler(unittest.TestCase):
                 self.assertIn("custom_summary", content)
                 self.assertIn("test_value", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_default_metrics_registered(self):
         mock_process = MagicMock()
         mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
@@ -522,7 +522,7 @@ class TestProfiler(unittest.TestCase):
             self.assertIn("cpu_memory_mb", checkpoint_names)
             self.assertIn("gpu_memory_mb", checkpoint_names)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1", "CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1", "CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_gpu_memory_tracking(self):
         # Test GPU memory tracking when GPU is available
         mock_process = MagicMock()
@@ -552,7 +552,7 @@ class TestProfiler(unittest.TestCase):
                 content = f.read()
                 self.assertIn("peak_gpu_memory_mb:", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_gpu_memory_not_available(self):
         # Test that GPU metrics are None when GPU is not available
         mock_process = MagicMock()
@@ -575,7 +575,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1", "CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1", "CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_gpu_peak_memory_tracking(self):
         # Test that GPU peak memory is tracked across multiple checkpoints
         mock_process = MagicMock()
@@ -638,7 +638,7 @@ class TestProfiler(unittest.TestCase):
         GlobalProfiler.log_torch_memory("test_tag")
         GlobalProfiler.log_torch_memory()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_get_global_profiler(self):
         # Test that GlobalProfiler returns the singleton instance
         mock_process = MagicMock()
@@ -662,7 +662,7 @@ class TestProfiler(unittest.TestCase):
             # Should use the first output path
             self.assertEqual(profiler1.output_path, self.output_file)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_scope_context_manager(self):
         # Test the scope() context manager
         mock_process = MagicMock()
@@ -689,7 +689,7 @@ class TestProfiler(unittest.TestCase):
             self.assertEqual(profiler.records[1]["step"], "Test Operation Start")
             self.assertEqual(profiler.records[2]["step"], "Test Operation End")
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_nested_scopes(self):
         # Test nested scope() context managers
         mock_process = MagicMock()
@@ -717,7 +717,7 @@ class TestProfiler(unittest.TestCase):
             self.assertEqual(profiler.records[3]["step"], "Inner End")
             self.assertEqual(profiler.records[4]["step"], "Outer End")
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_profile_scope_decorator(self):
         # Test the profile_scope decorator
         mock_process = MagicMock()
@@ -750,7 +750,7 @@ class TestProfiler(unittest.TestCase):
             self.assertEqual(profiler.records[1]["step"], "Test Function Start")
             self.assertEqual(profiler.records[2]["step"], "Test Function End")
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_profile_step_constants(self):
         # Test using ProfileStep constants
         mock_process = MagicMock()
@@ -774,7 +774,7 @@ class TestProfiler(unittest.TestCase):
             self.assertEqual(profiler.records[1]["step"], "Model Loading Start")
             self.assertEqual(profiler.records[2]["step"], "Model Loading End")
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_real_time_file_streaming(self):
         # Test that checkpoints are written to file in real-time
         mock_process = MagicMock()
@@ -817,7 +817,7 @@ class TestProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "0"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "0"}, clear=True)
     def test_disabled_profiler_scope_no_op(self):
         # Test that scope() is a no-op when profiler is disabled
         profiler = GlobalProfiler()
@@ -829,7 +829,7 @@ class TestProfiler(unittest.TestCase):
         # Should have no records
         self.assertEqual(len(profiler.records), 0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_relative_time_metric(self):
         # Test that relative time is calculated correctly
         mock_process = MagicMock()
@@ -860,7 +860,7 @@ class TestProfiler(unittest.TestCase):
             self.assertGreater(profiler.records[1]["relative_time_secs"], 0.0)
             self.assertLess(profiler.records[1]["relative_time_secs"], 1.0)  # Should be less than 1 second
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_total_time_metric(self):
         # Test that total_quantization_time_seconds is calculated correctly
         mock_process = MagicMock()
@@ -897,7 +897,7 @@ class TestProfiler(unittest.TestCase):
                 self.assertGreater(total_time, 0.0)
                 self.assertLess(total_time, 1.0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_user_defined_scope_with_user_msg(self):
         """Test ProfileStep.USER_DEFINED with custom user_msg parameter."""
         mock_process = MagicMock()
@@ -937,7 +937,7 @@ class TestProfiler(unittest.TestCase):
                 # Verify USER_DEFINED constant itself doesn't appear
                 self.assertNotIn('step: "User-Defined Start"', content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_profile_scope_decorator_with_user_msg(self):
         """Test @profile_scope decorator with user_msg parameter."""
         mock_process = MagicMock()
@@ -1294,7 +1294,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
             patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=disk_summary_return),
         ]
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_checkpoint_metrics_present_when_available(self):
         """disk_read_mb and disk_write_mb keys appear in checkpoint records when disk I/O is available."""
         _, patches = self._base_patches(
@@ -1307,7 +1307,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
             self.assertIn("disk_read_mb", profiler.records[0])
             self.assertIn("disk_write_mb", profiler.records[0])
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_checkpoint_metrics_absent_when_unavailable(self):
         """disk_read_mb and disk_write_mb are absent from records when disk I/O is unavailable."""
         _, patches = self._base_patches(disk_io_available=False)
@@ -1317,7 +1317,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
             self.assertNotIn("disk_read_mb", profiler.records[0])
             self.assertNotIn("disk_write_mb", profiler.records[0])
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_values_increase_over_checkpoints(self):
         """disk_read_mb and disk_write_mb grow as I/O counters advance between checkpoints."""
         mock_process = MagicMock()
@@ -1358,7 +1358,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
             self.assertEqual(profiler.records[2]["disk_read_mb"], 10.0)
             self.assertEqual(profiler.records[2]["disk_write_mb"], 4.0)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_summary_metrics_in_yaml_output(self):
         """total_disk_read_mb and total_disk_write_mb appear with correct values in the YAML file."""
         _, patches = self._base_patches(
@@ -1376,7 +1376,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
         self.assertIn("total_disk_read_mb: 3.0", content)
         self.assertIn("total_disk_write_mb: 1.0", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_summary_absent_when_unavailable(self):
         """total_disk_read_mb and total_disk_write_mb value lines are not written when disk I/O is unavailable.
 
@@ -1397,7 +1397,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
         self.assertIsNone(re.search(r"^total_disk_read_mb:", content, re.MULTILINE))
         self.assertIsNone(re.search(r"^total_disk_write_mb:", content, re.MULTILINE))
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_metric_definitions_in_yaml_output(self):
         """The YAML output contains definitions for all four disk I/O metrics."""
         _, patches = self._base_patches()
@@ -1413,7 +1413,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
         self.assertIn("# - total_disk_read_mb:", content)
         self.assertIn("# - total_disk_write_mb:", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_default_disk_io_metrics_registered(self):
         """GlobalProfiler registers disk I/O metrics in both checkpoint_metrics and summary_metrics by default."""
         _, patches = self._base_patches()
@@ -1428,7 +1428,7 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
         self.assertIn("total_disk_read_mb", summary_names)
         self.assertIn("total_disk_write_mb", summary_names)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_disk_io_baseline_captured_at_init(self):
         """GlobalProfiler stores the baseline disk I/O counters returned by init_disk_io_profiling."""
         mock_process = MagicMock()
@@ -1695,7 +1695,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
             patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ]
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_peak_cache_dir_metric_registered_in_summary_metrics(self):
         """PeakCacheDirDiskUsageMbMetric is registered in GlobalProfiler.summary_metrics by default."""
         _, patches = self._base_patches()
@@ -1705,7 +1705,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
         summary_names = [m.name for m in profiler.summary_metrics]
         self.assertIn("peak_cache_dir_disk_usage_mb", summary_names)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_start_cache_dir_monitoring_creates_and_starts_monitor(self):
         """start_cache_dir_monitoring() creates a CacheDirDiskMonitor and calls start() on it."""
         from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
@@ -1723,7 +1723,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
 
         mock_monitor.start.assert_called_once()
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "0"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "0"}, clear=True)
     def test_start_cache_dir_monitoring_is_noop_when_disabled(self):
         """start_cache_dir_monitoring() is a no-op when profiling is disabled."""
         profiler = GlobalProfiler(output_path=self.output_file)
@@ -1734,7 +1734,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
 
         self.assertEqual(profiler._cache_dir_monitors, [])
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_start_cache_dir_monitoring_tracks_multiple_monitors(self):
         """start_cache_dir_monitoring() starts a monitor for each created cache directory."""
         from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
@@ -1762,7 +1762,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
         second_monitor.start.assert_called_once()
         self.assertEqual(profiler._cache_dir_monitors, [first_monitor, second_monitor])
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_stop_writes_highest_peak_cache_dir_metric_to_yaml(self):
         """stop() writes the highest peak_cache_dir_disk_usage_mb to the YAML file."""
         from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
@@ -1794,7 +1794,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
             content = f.read()
         self.assertIn("peak_cache_dir_disk_usage_mb: 2048.0", content)
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_stop_omits_peak_cache_dir_metric_when_no_monitor(self):
         """stop() omits peak_cache_dir_disk_usage_mb from YAML when no cache dir was monitored."""
         import re
@@ -1808,7 +1808,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
             content = f.read()
         self.assertIsNone(re.search(r"^peak_cache_dir_disk_usage_mb:", content, re.MULTILINE))
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_stop_omits_metric_when_peak_is_zero(self):
         """stop() omits peak_cache_dir_disk_usage_mb when all monitor peaks are 0."""
         import re
@@ -1834,7 +1834,7 @@ class TestPeakCacheDirIntegration(unittest.TestCase):
             content = f.read()
         self.assertIsNone(re.search(r"^peak_cache_dir_disk_usage_mb:", content, re.MULTILINE))
 
-    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    @patch.dict("os.environ", {"QUARK_PROFILING": "1"}, clear=True)
     def test_metric_definition_in_yaml(self):
         """The YAML output contains a definition comment for peak_cache_dir_disk_usage_mb."""
         _, patches = self._base_patches()

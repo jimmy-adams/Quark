@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 import subprocess
 import unittest
 from unittest.mock import MagicMock, patch
@@ -180,7 +179,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_rocm_single_gpu(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -202,7 +201,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"HIP_VISIBLE_DEVICES": "1,2"}, clear=True)
+    @patch.dict("os.environ", {"HIP_VISIBLE_DEVICES": "1,2"}, clear=True)
     def test_rocm_multiple_gpus_hip_visible(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -221,7 +220,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {}, clear=True)
+    @patch.dict("os.environ", {}, clear=True)
     def test_rocm_no_env_var_uses_current_device(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -238,7 +237,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_rocm_subprocess_timeout(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -251,7 +250,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_rocm_subprocess_error(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -264,7 +263,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_rocm_file_not_found(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -277,7 +276,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_rocm_parsing_error(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -294,7 +293,7 @@ class TestGetGPUMemoryROCm(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0, 1, 2"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0, 1, 2"}, clear=True)
     def test_rocm_spaces_in_device_list(self, mock_run, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -321,7 +320,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_cuda_single_gpu(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -343,7 +342,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0,1,2"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0,1,2"}, clear=True)
     def test_cuda_multiple_gpus(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -360,7 +359,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {}, clear=True)
+    @patch.dict("os.environ", {}, clear=True)
     def test_cuda_no_env_var_uses_current_device(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -381,7 +380,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_cuda_subprocess_timeout(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -394,7 +393,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_cuda_subprocess_error(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -407,7 +406,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_cuda_file_not_found(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -420,7 +419,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_cuda_parsing_error(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -436,7 +435,7 @@ class TestGetGPUMemoryCUDA(unittest.TestCase):
 
     @patch("quark.common.profiler.utils.torch")
     @patch("quark.common.profiler.utils.subprocess.run")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0,1"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0,1"}, clear=True)
     def test_cuda_empty_lines_ignored(self, mock_run, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -526,7 +525,7 @@ class TestInitGPUProfiling(unittest.TestCase):
         self.assertFalse(result)
 
     @patch("quark.common.profiler.utils.torch")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0"}, clear=True)
     def test_init_gpu_rocm_with_cuda_visible(self, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -536,7 +535,7 @@ class TestInitGPUProfiling(unittest.TestCase):
         self.assertTrue(result)
 
     @patch("quark.common.profiler.utils.torch")
-    @patch.dict(os.environ, {"HIP_VISIBLE_DEVICES": "1,2"}, clear=True)
+    @patch.dict("os.environ", {"HIP_VISIBLE_DEVICES": "1,2"}, clear=True)
     def test_init_gpu_rocm_with_hip_visible(self, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -546,7 +545,7 @@ class TestInitGPUProfiling(unittest.TestCase):
         self.assertTrue(result)
 
     @patch("quark.common.profiler.utils.torch")
-    @patch.dict(os.environ, {}, clear=True)
+    @patch.dict("os.environ", {}, clear=True)
     def test_init_gpu_rocm_no_env_var(self, mock_torch):
         mock_torch.version.hip = "5.7.0"
         mock_torch.version.cuda = None
@@ -557,7 +556,7 @@ class TestInitGPUProfiling(unittest.TestCase):
         self.assertTrue(result)
 
     @patch("quark.common.profiler.utils.torch")
-    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "0,1"}, clear=True)
+    @patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0,1"}, clear=True)
     def test_init_gpu_cuda_with_visible_devices(self, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
@@ -567,7 +566,7 @@ class TestInitGPUProfiling(unittest.TestCase):
         self.assertTrue(result)
 
     @patch("quark.common.profiler.utils.torch")
-    @patch.dict(os.environ, {}, clear=True)
+    @patch.dict("os.environ", {}, clear=True)
     def test_init_gpu_cuda_no_env_var(self, mock_torch):
         mock_torch.version.hip = None
         mock_torch.version.cuda = "12.1"
