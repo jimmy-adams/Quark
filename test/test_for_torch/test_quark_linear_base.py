@@ -146,7 +146,7 @@ def test_apply_export_state_dict_mappings_no_override():
 
     destination = {"prefix.weight_quantizer.scale": torch.tensor(1.0), "prefix.weight": torch.randn(4, 4)}
 
-    with patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
+    with patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
         apply_export_state_dict_mappings(module, destination, prefix="prefix.")
 
     assert "prefix.weight_quantizer.scale" in destination
@@ -163,7 +163,7 @@ def test_apply_export_state_dict_mappings_with_override():
     destination = {"prefix.weight_quantizer.scale": scale_val, "prefix.weight": torch.randn(4, 4)}
 
     with (
-        patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
+        patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
         patch(
             "quark.torch.export.utils._fix_state_dict_key_on_save",
             side_effect=lambda k: (k.replace("weight_quantizer.scale", "weight_scale"), True),
@@ -185,7 +185,7 @@ def test_apply_export_state_dict_mappings_awq_mode():
     destination = {"prefix.weight": weight_val}
 
     with (
-        patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
+        patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
         patch(
             "quark.torch.export.utils._fix_state_dict_key_on_save",
             side_effect=lambda k: (k, True),
@@ -211,7 +211,7 @@ def test_apply_export_state_dict_mappings_mx_fp4():
 
     destination: dict[str, torch.Tensor] = {"prefix.weight": module.weight.clone()}
 
-    with patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
+    with patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
         apply_export_state_dict_mappings(module, destination, prefix="prefix.")
 
     assert "prefix.weight" in destination
@@ -230,7 +230,7 @@ def test_apply_export_state_dict_mappings_mx_non_fp4():
 
     destination: dict[str, torch.Tensor] = {"prefix.weight": module.weight.clone()}
 
-    with patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
+    with patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
         apply_export_state_dict_mappings(module, destination, prefix="prefix.")
 
     assert "prefix.weight" in destination
@@ -244,7 +244,7 @@ def test_fix_loaded_state_dict_mismatch_no_override():
     module = Mock()
     state_dict = {"layer.weight_scale": torch.tensor(1.0)}
 
-    with patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
+    with patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", False):
         result = fix_loaded_state_dict_mismatch(module, state_dict, prefix="layer.")
 
     assert result is state_dict
@@ -260,7 +260,7 @@ def test_fix_loaded_state_dict_mismatch_with_override():
     remapped_dict = {"layer.weight_quantizer.scale": torch.tensor(1.0)}
 
     with (
-        patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
+        patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
         patch(
             "quark.torch.export.utils._fix_loaded_weights_key_mismatch",
             return_value=remapped_dict,
@@ -280,7 +280,7 @@ def test_fix_loaded_state_dict_mismatch_awq_mode():
     state_dict = {"layer.scales": torch.tensor(1.0)}
 
     with (
-        patch("quark.torch.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
+        patch("quark.torch.export.utils.QPARAMSLINEAR_OVERRIDES_STATE_DICT", True),
         patch(
             "quark.torch.export.utils._fix_loaded_weights_key_mismatch",
             return_value=state_dict,

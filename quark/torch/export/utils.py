@@ -28,7 +28,7 @@ from quark.torch.export.constants import (
 )
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer, get_real_quantizer
 from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.inverse_quantizer import (
@@ -39,7 +39,13 @@ from quark.torch.quantization.inverse_quantizer import (
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.utils import TPDeviceManager, e4m3fn_to_e4m3fnuz, getattr_recursive, setattr_recursive
+from quark.torch.utils import (
+    QPARAMSLINEAR_OVERRIDES_STATE_DICT,
+    TPDeviceManager,
+    e4m3fn_to_e4m3fnuz,
+    getattr_recursive,
+    setattr_recursive,
+)
 from quark.torch.utils.llm import preprocess_for_quantization
 
 if is_accelerate_available():
@@ -624,9 +630,6 @@ def _fix_state_dict_key_on_save(key: str) -> tuple[str, bool]:
 
 def apply_export_state_dict_mappings(module: Any, destination_local: dict[str, torch.Tensor], prefix: str) -> None:
     """Apply shared key remapping and special export payload handling."""
-    from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer
-    from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
-
     if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
         for key in list(destination_local.keys()):
             new_key = _fix_state_dict_key_on_save(key)[0]
@@ -660,8 +663,6 @@ def apply_export_state_dict_mappings(module: Any, destination_local: dict[str, t
 
 def fix_loaded_state_dict_mismatch(module: Any, state_dict: dict[str, Any], prefix: str) -> dict[str, Any]:
     """Apply shared key mismatch fixes before loading into a module."""
-    from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
-
     if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
         state_dict = _fix_loaded_weights_key_mismatch(
             state_dict,
