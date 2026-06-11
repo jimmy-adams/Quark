@@ -49,9 +49,15 @@ AMD Quark 0.12 is tested against PyTorch 2.10 and 2.11, and compatible with upst
 
   The `torch>=2.2` floor on the universal wheel matches Quark's existing source-code prerequisite (`CONTRIBUTING.md`, `docs/source/install.rst`, `pyproject.toml`'s build-time `torch>=2.2.0`).
 
-#### Shapeshifter (formerly ONNX Adapter)
+### Quark Shapeshifter (formerly Quark ONNX Adapter)
 
-##### Deprecations and breaking changes
+#### New Features
+
+- Added support for Quark ONNX post-processing workflows, including Q/DQ cleanup, scale alignment, bfloat16 adaptation, and XINT8/NPU simulation.
+- Added support for Quark Torch workflows through PyTorch model transformation passes, including dropout removal and model tracing.
+- Added automatic pass discovery and registration for official passes in `quark/shapeshifter/passes/` and optional community passes in `quark/contrib/shapeshifter_community_passes/`. Shapeshifter validates pass types so that each workflow contains either ONNX passes or PyTorch passes, but not both.
+
+#### Deprecations and breaking changes
 
 - The `quark-cli onnx-adapter` command is deprecated and will be removed in a future release. Please use `quark-cli shapeshifter` instead. Both commands are functionally identical during this release to provide backward compatibility.
 
