@@ -1,0 +1,63 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: "Fetch prebuilt Quark wheel"
+# NB: GHA evaluates ${{ }} inside description: blocks too — avoid literal expression syntax here.
+description: "Download a wheel artifact uploaded by _wheel_build.yml in the same workflow run and resolve the absolute path of the .whl inside it. Same-run only on actions/download-artifact@v3."
+
+inputs:
+  artifact-name:
+    description: "Name of the artifact uploaded by `_wheel_build.yml`."
+    required: true
+  download-dir:
+    description: "Download target directory (relative or absolute). Defaults to <github.workspace>/_quark_wheel."
+    required: false
+    default: ""
+
+outputs:
+  path:
+    description: "Absolute path to the resolved .whl file."
+    value: ${{ steps.resolve.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - id: dest
+      shell: bash
+      env:
+        DOWNLOAD_DIR: ${{ inputs.download-dir }}
+        DEFAULT_DIR: ${{ github.workspace }}/_quark_wheel
+      run: |
+        set -euo pipefail
+        dir="${DOWNLOAD_DIR:-$DEFAULT_DIR}"
+        echo "dir=${dir}" >> "${GITHUB_OUTPUT}"
+    - name: Download prebuilt wheel artifact
+      # Pinned to the same major as _wheel_build.yml's upload step
+      # (GHE 3.12 only ships @v3). @v3 has no cross-workflow download,
+      # but pr_wheel_testing.yml keeps producer and consumers in the same
+      # run, so same-run download suffices.
+      uses: actions/download-artifact@v3
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.dest.outputs.dir }}
+    - id: resolve
+      # _wheel_build.yml writes to output_whl/; older / alternative
+      # producers may drop the wheel at the artifact root — probe both.
+      shell: bash
+      env:
+        WHEEL_DIR: ${{ steps.dest.outputs.dir }}
+      run: |
+        set -euo pipefail
+        wheel=""
+        for candidate in "${WHEEL_DIR}/output_whl"/*.whl "${WHEEL_DIR}"/*.whl; do
+          if [[ -f "${candidate}" ]]; then
+            wheel="${candidate}"
+            break
+          fi
+        done
+        if [[ -z "${wheel}" ]]; then
+          echo "ERROR: no wheel found under ${WHEEL_DIR}" >&2
+          exit 1
+        fi
+        echo "path=${wheel}" >> "${GITHUB_OUTPUT}"
+        echo "Using prebuilt wheel: ${wheel}"

@@ -1,0 +1,58 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: "Resolve prebuilt Quark wheel"
+# NB: GHA evaluates ${{ }} inside description: blocks too — avoid literal expression syntax here.
+description: "Single-step wrapper around compute_wheel_artifact_name + fetch_prebuilt_wheel for every prebuilt-wheel consumer (test / doc / lint / regression legs). When enabled is false it no-ops with empty outputs, so callers drop the per-step if: guards and install from source instead."
+
+inputs:
+  enabled:
+    description: "When 'true', resolve and fetch the prebuilt wheel; otherwise no-op (outputs stay empty so the caller falls back to a from-source install). Pass the caller's use-prebuilt-wheel boolean directly."
+    required: false
+    default: "false"
+  accelerator-version:
+    description: "e.g. `rocm-7.2`, `cpu`."
+    required: false
+  python-version:
+    description: "e.g. `3.13`."
+    required: false
+  torch-version:
+    description: "e.g. `2.11.0`."
+    required: false
+  onnxruntime-version:
+    description: "e.g. `1.25.1`."
+    required: false
+
+outputs:
+  path:
+    description: "Absolute path to the resolved .whl (empty when enabled=false)."
+    value: ${{ steps.fetch.outputs.path }}
+  dir:
+    description: "Directory containing the resolved .whl (empty when enabled=false)."
+    value: ${{ steps.dir.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute prebuilt wheel artifact name
+      if: ${{ inputs.enabled == 'true' }}
+      id: name
+      uses: ./.github/actions/compute_wheel_artifact_name
+      with:
+        accelerator-version: ${{ inputs.accelerator-version }}
+        python-version: ${{ inputs.python-version }}
+        torch-version: ${{ inputs.torch-version }}
+        onnxruntime-version: ${{ inputs.onnxruntime-version }}
+    - name: Fetch prebuilt wheel
+      if: ${{ inputs.enabled == 'true' }}
+      id: fetch
+      uses: ./.github/actions/fetch_prebuilt_wheel
+      with:
+        artifact-name: ${{ steps.name.outputs.name }}
+    - name: Resolve wheel directory
+      if: ${{ inputs.enabled == 'true' }}
+      id: dir
+      shell: bash
+      env:
+        WHEEL_PATH: ${{ steps.fetch.outputs.path }}
+      run: echo "dir=$(dirname "${WHEEL_PATH}")" >> "${GITHUB_OUTPUT}"

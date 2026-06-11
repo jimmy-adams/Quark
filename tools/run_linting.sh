@@ -107,7 +107,7 @@ else
     log_info "  conda env: <not set>"
 fi
 
-log_info "Installing lint dependencies with 'pip install -e .[lint]'..."
+log_info "Installing lint dependencies with 'pip install .[lint]'..."
 pip install .[lint]
 
 log_info "Pre-commit version:"

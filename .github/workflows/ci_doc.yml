@@ -3,18 +3,12 @@
 
 name: Lint, build and deploy Quark docs
 
+# Reusable workflow. The push / pull_request / workflow_dispatch entry point
+# lives in pr_wheel_testing.yml, which calls this on push and PRs to main/release and
+# forwards the Jupyter-build inputs below from its own workflow_dispatch.
+# Concurrency and event filtering are owned by the caller.
 on:
-  push:
-    branches:
-      - 'release/**'
-      - 'main'
-  pull_request:
-    branches:
-      - 'release/**'
-      - 'main'
-    types: [opened, ready_for_review, reopened, synchronize]
-
-  workflow_dispatch:
+  workflow_call:
     inputs:
       include-jupyter-notebook-build:
         description: 'Force build ALL Jupyter notebooks regardless of modification status (equivalent to include-jupyter-notebook-build label)'
@@ -26,6 +20,35 @@ on:
         type: boolean
         required: false
         default: false
+      use-prebuilt-wheel:
+        description: 'Install Quark from the wheel uploaded by _wheel_build.yml in the same run instead of building from source. Caller sets this only when a matching wheel exists (PR path); push/dispatch leave it false and rebuild.'
+        type: boolean
+        required: false
+        default: false
+      # Version tuple from the caller (pr_wheel_testing.yml's `versions` job) so
+      # the prebuilt-wheel name this job resolves matches what build-wheels
+      # uploaded on the PR path. Defaults keep the push/dispatch from-source path
+      # working when the caller has no `versions` output to forward.
+      python-version:
+        type: string
+        required: false
+        default: "3.13"
+      torch-version:
+        type: string
+        required: false
+        default: "2.11.0"
+      onnxruntime-version:
+        type: string
+        required: false
+        default: "1.25.1"
+      transformers-version:
+        type: string
+        required: false
+        default: "5.2.0"
+      accelerator-version:
+        type: string
+        required: false
+        default: "rocm-7.2"
 
 permissions:  # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
   contents: write
@@ -36,10 +59,6 @@ permissions:  # Sets permissions of the GITHUB_TOKEN to allow deployment to GitH
 defaults:  # Default to bash
   run:
     shell: bash
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
-  cancel-in-progress: true
 
 jobs:
   check-paths:
@@ -155,45 +174,17 @@ jobs:
         uses: actions-ext/DavidAnson-markdownlint-cli2-action@v10.0.1
         with:
           globs: "**/*.md"
-  spelling-with-spellcheck:
-    name: "Spelling"
-    needs: check-paths
-    runs-on: [Ubuntu]
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Print Runner Environment
-        uses: ./.github/actions/print_runner_environment
-      - name: Fetch config
-        if: ${{ ! contains( github.repository, 'rocm-docs-core') }}
-        shell: sh
-        run: |
-          # TODO: Deploy *public* .spellcheck.yaml and .wordlist.txt at quark.docs.amd.com or anywhere else?
-          test -f ${{ github.workspace }}/.spellcheck.yaml && echo "Using local ${{ github.workspace }}/.spellcheck.yaml file" || curl --silent --show-error --fail --location https://raw.githubusercontent.com/ROCm/rocm-docs-core/develop/.spellcheck.yaml -o ${{ github.workspace }}/.spellcheck.yaml
-          test -f ${{ github.workspace }}/.wordlist.txt && echo "Using local ${{ github.workspace }}/.wordlist.txt file" || curl --silent --show-error --fail --location https://raw.githubusercontent.com/ROCm/rocm-docs-core/develop/.wordlist.txt -o ${{ github.workspace }}/.wordlist.txt
-      - name: Run spellcheck
-        uses: actions-ext/rojopolis-spellcheck-github-actions@0.52.0
-        with:
-          config_path: ${{ github.workspace }}/.spellcheck.yaml
-      - name: On fail
-        if: failure()
-        run: |
-          echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
+  # Spelling lives in the standalone ci_code_linting.yml (on: pull_request) so it
+  # emits the unprefixed `Spelling` check branch protection requires. Keeping a
+  # copy here would only add a redundant, prefixed `doc / Spelling` run.
   build-docs:
     needs:
       - check-paths
       - parse_workflow_inputs
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: true
-      matrix:
-        accelerator-version: ["rocm-7.2"]   # to be aligned with images names
-        python-version: ["3.13"]            # The latest version
-        onnxruntime-version: ["1.23.2"]     # The latest version
-        torch-version: ["2.11.0"]           # The latest version
-        transformers-version: ["5.2.0"]     # The latest version
-        os-version: ["ubuntu-22.04"]
+    # Version tuple comes from the caller (the shared `versions` job) via inputs
+    # so the prebuilt-wheel name resolves to what build-wheels uploaded;
+    # os-version is build-host only and stays a constant.
     runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}
     timeout-minutes: 10080
     outputs:
@@ -208,7 +199,7 @@ jobs:
       - name: Set python
         uses: actions/setup-python@v4
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ inputs.python-version }}
           token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
       - name: Install PyYAML
         run: |
@@ -217,12 +208,12 @@ jobs:
         id: select-docker-image
         run: |
           python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
-            --accelerator-version ${{ matrix.accelerator-version }} \
-            --os-version ${{ matrix.os-version }} \
-            --python-version ${{ matrix.python-version }} \
-            --pytorch-version ${{ matrix.torch-version }} \
-            --onnxruntime-version ${{ matrix.onnxruntime-version }} \
-            --transformers-version ${{ matrix.transformers-version }}
+            --accelerator-version ${{ inputs.accelerator-version }} \
+            --os-version ubuntu-22.04 \
+            --python-version ${{ inputs.python-version }} \
+            --pytorch-version ${{ inputs.torch-version }} \
+            --onnxruntime-version ${{ inputs.onnxruntime-version }} \
+            --transformers-version ${{ inputs.transformers-version }}
       - name: Configure Docker login (when needed) and pull image
         id: docker-pull
         uses: ./.github/actions/docker_login_and_pull
@@ -244,12 +235,25 @@ jobs:
         id: jit-fallback
         uses: ./.github/actions/get_torch_disable_jit_fallback_policy
         with:
-          torch-version: ${{ matrix.torch-version }}
+          torch-version: ${{ inputs.torch-version }}
       - name: Resolve GPU build architecture policy
         id: gpu-arch
         uses: ./.github/actions/get_gpu_build_arch_policy
         with:
-          accelerator-version: ${{ matrix.accelerator-version }}
+          accelerator-version: ${{ inputs.accelerator-version }}
+      # Reuse the wheel build-wheels already produced for this (sha, accel, py,
+      # torch, ort) instead of recompiling Quark in-container. The shared
+      # composite keeps producer/consumer artifact names in sync; an empty
+      # output (use-prebuilt-wheel=false) makes the script build from source.
+      - name: Resolve prebuilt wheel
+        id: wheel-path
+        uses: ./.github/actions/resolve_prebuilt_wheel
+        with:
+          enabled: ${{ inputs.use-prebuilt-wheel }}
+          accelerator-version: ${{ inputs.accelerator-version }}
+          python-version: ${{ inputs.python-version }}
+          torch-version: ${{ inputs.torch-version }}
+          onnxruntime-version: ${{ inputs.onnxruntime-version }}
       - name: List all changed Jupyter Notebook files
         if: needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'true'
         run: |
@@ -340,8 +344,8 @@ jobs:
         uses: ./.github/actions/docker_run_with_gpu
         with:
           docker-image: ${{ steps.docker-pull.outputs.image }}
-          accelerator-version: ${{ matrix.accelerator-version }}
-          command: "bash -c '${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${{ github.workspace }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}'"
+          accelerator-version: ${{ inputs.accelerator-version }}
+          command: "bash -c '${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ inputs.python-version }} ${{ github.workspace }} ${{ inputs.onnxruntime-version }} ${{ inputs.torch-version }} ${{ inputs.transformers-version }} ${{ inputs.accelerator-version }} \"${{ steps.wheel-path.outputs.path }}\"'"
           volumes: |
             /scratch:/scratch
             /group/amdneuralopt:/group/amdneuralopt

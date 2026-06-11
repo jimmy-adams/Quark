@@ -81,6 +81,16 @@ on:
           true (default) installs the universal py3-none-any wheel; false installs
           the native wheel matching this runner's accelerator/torch/python.
           Only used on the artifactory path (quark_package).
+      use-prebuilt-wheel:
+        required: false
+        type: boolean
+        default: false
+        description: >-
+          Install the native wheel build-wheels produced in the same run for this
+          leg's (accel, py, torch, ort) tuple instead of compiling from source.
+          Requires a matching build-wheels matrix entry. Takes priority over
+          quark_wheel_url / quark_package; the caller sets it only when build-wheels
+          succeeded.
 
 permissions:
   contents: read
@@ -155,12 +165,48 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: ${{ matrix.require_gpu_count }}
+    # Reuse the native wheel build-wheels produced in this run for this leg's
+    # exact (accel, py, torch, ort) tuple instead of compiling Quark
+    # in-container. The caller must add a matching build-wheels entry, otherwise
+    # the artifact lookup fails.
+    - name: Resolve prebuilt wheel
+      id: wheel-path
+      uses: ./.github/actions/resolve_prebuilt_wheel
+      with:
+        enabled: ${{ inputs.use-prebuilt-wheel }}
+        accelerator-version: ${{ inputs.accelerator_version }}
+        python-version: ${{ inputs.python_version }}
+        torch-version: ${{ inputs.torch_version }}
+        onnxruntime-version: ${{ inputs.onnxruntime_version }}
+    # The prebuilt path is downloaded under the workspace, which the container
+    # sees via the /scratch mount; it drives the install. It's a native wheel
+    # built for this leg's tuple, so universal=false. Otherwise fall back to the
+    # caller's quark_wheel_url / quark_wheel_universal.
+    - name: Resolve wheel install spec
+      id: wheel-spec
+      shell: bash
+      env:
+        USE_WHEEL: ${{ inputs.use-prebuilt-wheel }}
+        WHEEL_PATH: ${{ steps.wheel-path.outputs.path }}
+        FALLBACK_URL: ${{ inputs.quark_wheel_url }}
+        FALLBACK_UNIVERSAL: ${{ inputs.quark_wheel_universal }}
+      run: |
+        set -euo pipefail
+        if [[ "${USE_WHEEL}" == "true" ]]; then
+          echo "path=${WHEEL_PATH}" >> "${GITHUB_OUTPUT}"
+          echo "universal=false" >> "${GITHUB_OUTPUT}"
+        else
+          echo "path=${FALLBACK_URL}" >> "${GITHUB_OUTPUT}"
+          echo "universal=${FALLBACK_UNIVERSAL}" >> "${GITHUB_OUTPUT}"
+        fi
     - name: Check JIT Fallback
       id: jit-fallback
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ inputs.torch_version }}
-        universal: ${{ inputs.quark_wheel_universal || 'true' }}
+        # Keep the JIT policy consistent with what actually gets installed: a
+        # native wheel ships precompiled _C, so the guard fails loud if it's missing.
+        universal: ${{ steps.wheel-spec.outputs.universal || 'true' }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy
@@ -184,10 +230,12 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           GITHUB_ACTIONS=True
+          # A non-empty wheel path takes priority in install_quark, so the
+          # prebuilt-wheel path wins over these even when a package is set.
           QUARK_ARTIFACTORY_PACKAGE=${{ inputs.quark_package }}
           QUARK_ARTIFACTORY_VERSION=${{ inputs.quark_package_version }}
-          QUARK_WHEEL_PATH_OR_URL=${{ inputs.quark_wheel_url }}
-          QUARK_WHEEL_UNIVERSAL=${{ inputs.quark_wheel_universal }}
+          QUARK_WHEEL_PATH_OR_URL=${{ steps.wheel-spec.outputs.path }}
+          QUARK_WHEEL_UNIVERSAL=${{ steps.wheel-spec.outputs.universal }}
           QUARK_EVAL_SAVE_TO_JSON_PATH=${{ github.workspace }}/logs_regression_test/experiment_report_llm_ptq_${{ matrix.model_name }}_${{ matrix.cfg_name }}.json
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}

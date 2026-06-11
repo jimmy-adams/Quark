@@ -60,6 +60,14 @@ on:
         required: true
         type: string
         description: "Define the type of machine to run execute this workflow (e.g., ROCm, Ubuntu, CUDA)"
+      use-prebuilt-wheel:
+        required: false
+        type: boolean
+        default: false
+        description: |
+          Install Quark from the wheel uploaded by _wheel_build.yml in the same
+          run, instead of building from source. Artifact name is resolved via
+          the compute_wheel_artifact_name composite shared with the upload side.
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: false
@@ -84,7 +92,10 @@ permissions:
   pages: write
 
 jobs:
-  build-and-test:
+  test:
+    # Prebuilt-wheel callers only install + test; build-from-source callers
+    # (coverage, docker) still compile, so keep the old label for those.
+    name: ${{ inputs.use-prebuilt-wheel && 'test' || 'build-and-test' }}
     timeout-minutes: 720  # Set to 12 hours (720 minutes)
     runs-on: [ "${{ inputs.runs-on }}", "${{ inputs.required-cuda-devices }}_gpu_count" ]
     steps:
@@ -171,15 +182,36 @@ jobs:
       uses: ./.github/actions/get_gpu_build_arch_policy
       with:
         accelerator-version: ${{ inputs.accelerator-version }}
+    # Resolve + fetch the in-run wheel via the shared composite (keeps the
+    # producer/consumer artifact name from drifting). All legs install this wheel
+    # (coverage legs included -- see unit_test.sh); diff-cover still sees in-repo
+    # quark/<x> paths via the [tool.coverage.paths] site-packages remap.
+    - name: Resolve prebuilt wheel
+      id: wheel-path
+      uses: ./.github/actions/resolve_prebuilt_wheel
+      with:
+        enabled: ${{ inputs.use-prebuilt-wheel }}
+        accelerator-version: ${{ inputs.accelerator-version }}
+        python-version: ${{ inputs.python-version }}
+        torch-version: ${{ inputs.torch-version }}
+        onnxruntime-version: ${{ inputs.onnxruntime-version }}
     - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }}, Torch ${{ inputs.torch-version }} and Transformers ${{ inputs.transformers-version }} (${{ inputs.required-cuda-devices }} GPUs)
       uses: ./.github/actions/docker_run_with_gpu
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ inputs.accelerator-version }}
-        command: "bash -c '${{ github.workspace }}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${{ github.workspace }} ${{ inputs.onnxruntime-version }} ${{ inputs.torch-version }} ${{ inputs.transformers-version}} ${{ inputs.test-quark-component}} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }} ${{ inputs.accelerator-version }} ${{ inputs.debug }}'"
+        # Trailing arg is optional path_or_url_to_quark_wheel; empty string makes
+        # unit_test.sh build from source.
+        command: "bash -c '${{ github.workspace }}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${{ github.workspace }} ${{ inputs.onnxruntime-version }} ${{ inputs.torch-version }} ${{ inputs.transformers-version}} ${{ inputs.test-quark-component}} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }} ${{ inputs.accelerator-version }} ${{ inputs.debug }} \"${{ steps.wheel-path.outputs.path }}\"'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
+        # QUARK_REPO_ROOT: every leg here installs a wheel (prebuilt or built
+        # from source), so quark imports from site-packages and find_repo_root()
+        # can't walk up from __file__ to the marker -- set it unconditionally to
+        # the checkout. Keep such notes as YAML comments here, not inside the
+        # env-vars block below -- block scalars pass '#' lines through verbatim
+        # and an apostrophe in the text breaks the action's xargs-based line trim.
         env-vars: |
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           HF_HOME=/group/amdneuralopt/huggingface/
@@ -192,6 +224,7 @@ jobs:
           QUARK_LOG_LEVEL=info
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
+          QUARK_REPO_ROOT=${{ github.workspace }}
           ${{ inputs.include-slow-tests == '1' && 'QUARK_TEST_WITH_SLOW=1' || '' }}
           ${{ steps.gpu-arch.outputs.env-assignment }}
     - name: Prepare code coverage files for upload as artifact

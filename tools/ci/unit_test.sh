@@ -175,7 +175,7 @@ unit_test() {
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
-                    --cov=quark/contrib \
+                    --cov=quark.contrib \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     ${CONTRIB_TESTS_FOLDER} \
@@ -189,7 +189,7 @@ unit_test() {
                 (
                     set -o pipefail
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
-                        --cov=quark/contrib \
+                        --cov=quark.contrib \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -234,8 +234,8 @@ unit_test() {
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
-                    --cov=quark/torch \
-                    --cov=quark/common \
+                    --cov=quark.torch \
+                    --cov=quark.common \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_torch/ \
@@ -250,8 +250,8 @@ unit_test() {
                 (
                     set -o pipefail
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
-                        --cov=quark/torch \
-                        --cov=quark/common \
+                        --cov=quark.torch \
+                        --cov=quark.common \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -270,8 +270,8 @@ unit_test() {
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
-                    --cov=quark/onnx \
-                    --cov=quark/common \
+                    --cov=quark.onnx \
+                    --cov=quark.common \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_onnx/ \
@@ -286,8 +286,8 @@ unit_test() {
                 (
                     set -o pipefail
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
-                        --cov=quark/onnx \
-                        --cov=quark/common \
+                        --cov=quark.onnx \
+                        --cov=quark.common \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -306,7 +306,7 @@ unit_test() {
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
-                    --cov=quark/experimental/cli \
+                    --cov=quark.experimental.cli \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
@@ -357,9 +357,9 @@ unit_test() {
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --ignore=test/test_for_cli \
-                    --cov=quark/onnx \
-                    --cov=quark/torch \
-                    --cov=quark/common \
+                    --cov=quark.onnx \
+                    --cov=quark.torch \
+                    --cov=quark.common \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/ \
@@ -375,9 +375,9 @@ unit_test() {
                     set -o pipefail
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --ignore=test/test_for_cli \
-                        --cov=quark/onnx \
-                        --cov=quark/torch \
-                        --cov=quark/common \
+                        --cov=quark.onnx \
+                        --cov=quark.torch \
+                        --cov=quark.common \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -395,7 +395,7 @@ unit_test() {
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
-                    --cov=quark/experimental/cli \
+                    --cov=quark.experimental.cli \
                     --cov-append \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
@@ -633,18 +633,15 @@ set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntim
 pip install -r ${workspace_root_dir}/test/requirements.txt
 pip install transformers==${transformers_version}
 
-if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
-    echo "Installing Quark from source in editable mode with code-coverage analysis..."
-    install_quark_from_current_src "true" ${workspace_root_dir}
-elif [[ -n "${path_or_url_to_quark_wheel}" ]]; then
-    echo "Installing Quark from local wheel without code-coverage analysis..."
-    if ! is_path "${path_or_url_to_quark_wheel}"; then
-        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
-        exit 1
-    fi
-    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
+# Install the wheel (prebuilt artifact when provided, else a locally built one)
+# regardless of coverage -- never editable. This exercises the wheel's
+# AOT-precompiled kernels on every leg, including the coverage legs. diff-cover
+# still works because [tool.coverage.paths] in pyproject.toml remaps the
+# package's site-packages path back to the in-repo quark/<x> tree.
+if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+    install_quark "${path_or_url_to_quark_wheel}"
 else
-    echo "Installing Quark from source without code-coverage analysis..."
+    echo "Installing Quark from a locally built wheel..."
     install_quark_from_current_src "false" ${workspace_root_dir}
 fi
 verify_quark_basic_import

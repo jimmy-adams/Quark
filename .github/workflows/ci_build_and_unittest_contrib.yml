@@ -1,20 +1,37 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-name: Quark Contrib Test
+name: (Reusable) Quark Contrib Test
+
+# Reusable workflow called by pr_wheel_testing.yml. See ci_build_and_unittest_torch.yml
+# for the full architectural rationale.
 
 on:
-  pull_request:
-    # Default types + 'labeled' to enable label-based triggering of slow/dual-GPU tests
-    types: [opened, synchronize, reopened, labeled]
-    branches:
-      - 'release/**'
-      - 'main'
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
-  cancel-in-progress: true
+  workflow_call:
+    inputs:
+      # Version tuple is supplied by the caller (pr_wheel_testing.yml's `versions`
+      # job) so this leg consumes exactly what build-wheels produced — no
+      # independently pinned matrix that could drift from the uploaded wheel.
+      python-version:
+        required: false
+        type: string
+        default: "3.13"
+      torch-version:
+        required: false
+        type: string
+        default: "2.11.0"
+      onnxruntime-version:
+        required: false
+        type: string
+        default: "1.25.1"
+      transformers-version:
+        required: false
+        type: string
+        default: "5.2.0"
+      accelerator-version:
+        required: false
+        type: string
+        default: "rocm-7.2"
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -53,29 +70,22 @@ jobs:
   test-quark-contrib:
     needs: check-paths
     if: (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch') || (github.event.action == 'labeled' && (github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'))
-    strategy:
-      fail-fast: true
-      matrix:
-        accelerator-version: ["rocm-7.2"]
-        python-version: ["3.13"]          # The latest version
-        onnxruntime-version: ["1.23.2"]   # The latest version
-        torch-version: ["2.11.0"]         # The latest version
-        transformers-version: ["5.2.0"]   # The latest version
-        os-version: ["ubuntu-22.04"]
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
-      python-version: ${{ matrix.python-version }}
-      onnxruntime-version: ${{ matrix.onnxruntime-version }}
-      torch-version: ${{ matrix.torch-version }}
-      transformers-version: ${{ matrix.transformers-version }}
+      python-version: ${{ inputs.python-version }}
+      onnxruntime-version: ${{ inputs.onnxruntime-version }}
+      torch-version: ${{ inputs.torch-version }}
+      transformers-version: ${{ inputs.transformers-version }}
       test-quark-component: 'contrib'
       with-code-coverage: true
       branch-name: ${{ github.head_ref || github.ref_name }}
       required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 1 }}
       include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
       runs-on: ROCm
-      os-version: ${{ matrix.os-version }}
-      accelerator-version: ${{ matrix.accelerator-version }}
+      os-version: ubuntu-22.04
+      accelerator-version: ${{ inputs.accelerator-version }}
+      # use-prebuilt-wheel routes through compute_wheel_artifact_name (see _ci_build_and_unittest.yml).
+      use-prebuilt-wheel: true
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

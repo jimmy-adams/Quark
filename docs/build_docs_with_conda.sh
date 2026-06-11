@@ -46,10 +46,10 @@ if [[ -z "${accelerator_version}" ]]; then
     exit 1
 fi
 
-# Optional: directory holding a prebuilt quark wheel to install for docs instead
-# of rebuilding from source (see the install step below). Empty for standalone
-# callers (ci_doc, upload_whl docs job), which rebuild as before.
-reuse_wheel_dir=${7:-""}
+# Optional: path to a prebuilt quark wheel to install for docs instead of
+# rebuilding from source (see the install step below). Empty for standalone
+# callers (upload_whl docs job), which rebuild as before.
+reuse_wheel=${7:-""}
 
 # Common functions needed by the unit test script
 cd ${workspace_root_dir}
@@ -59,18 +59,15 @@ set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntim
 cd ${workspace_root_dir}/docs
 ./install_requirements.sh
 pip uninstall -y amd-quark
-# When the caller already built a wheel (reuse_wheel_dir), install that instead of
-# rebuilding quark from source: a rebuild here duplicates work and, for the
-# universal bare wheel, would emit a second +torch-tagged wheel in output_whl that
-# collides with the publishable one. With torch active, importing the wheel
-# JIT-compiles _C so autoapi resolves the full API.
-reuse_wheel=""
-if [[ -n "${reuse_wheel_dir}" ]]; then
-    reuse_wheel=$(ls "${reuse_wheel_dir}"/*.whl 2>/dev/null | head -n 1 || true)
-fi
+# When the caller already built a wheel (reuse_wheel), install that via the
+# shared install_quark entry point instead of rebuilding from source: a rebuild
+# here duplicates work and, for the universal bare wheel, would emit a second
+# +torch-tagged wheel in output_whl that collides with the publishable one. With
+# torch active, importing the wheel JIT-compiles _C so autoapi resolves the full
+# API. Empty reuse_wheel falls through to a from-source build.
 if [[ -n "${reuse_wheel}" ]]; then
     echo "Reusing prebuilt quark wheel for docs: ${reuse_wheel}"
-    pip install "${reuse_wheel}"
+    install_quark "${reuse_wheel}"
 else
     install_quark_from_current_src "false" ${workspace_root_dir}
 fi

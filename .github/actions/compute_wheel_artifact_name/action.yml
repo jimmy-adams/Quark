@@ -1,0 +1,69 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: "Compute Quark wheel artifact name"
+# NB: GHA also evaluates ${{ }} inside description: — keep them literal-free.
+description: "Single source of truth for the content-addressed wheel artifact name shared by _wheel_build.yml (producer) and _ci_build_and_unittest.yml (consumer)."
+
+# Formula lives only in the run: block below; change it once and every
+# producer/consumer picks it up.
+
+inputs:
+  # The universal py3-none-any wheel is accelerator/python/torch/ort agnostic.
+  # Producer and consumer agree on is-universal instead of replaying the build-host
+  # version tuple. Artifact names are scoped to the workflow run, so no commit SHA
+  # is needed to disambiguate same-run wheels.
+  is-universal:
+    description: "When `true`, compute the accelerator-agnostic universal-wheel name; the version inputs below are ignored. Default `false` (platform wheel keyed on the full tuple)."
+    required: false
+    default: "false"
+  # Version inputs are required only for the platform (non-universal) name; the
+  # run: block validates their presence so a typo can't silently drop a key.
+  accelerator-version:
+    description: "e.g. `rocm-7.1`, `cpu`. Required unless is-universal=true."
+    required: false
+  python-version:
+    description: "e.g. `3.13`. Required unless is-universal=true."
+    required: false
+  torch-version:
+    description: "e.g. `2.10.0`. Required unless is-universal=true."
+    required: false
+  # On the key conservatively: packaging.sh doesn't read ort today, but the
+  # wheel ships compiled ORT custom ops (vendored headers) — a future change
+  # must not silently collapse two wheels that should differ.
+  onnxruntime-version:
+    description: "e.g. `1.23.2`. Required unless is-universal=true."
+    required: false
+
+outputs:
+  name:
+    description: "Content-addressed artifact name."
+    value: ${{ steps.compute.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    - id: compute
+      shell: bash
+      env:
+        IS_UNIVERSAL: ${{ inputs.is-universal }}
+        ACCEL: ${{ inputs.accelerator-version }}
+        PY: ${{ inputs.python-version }}
+        TORCH: ${{ inputs.torch-version }}
+        ORT: ${{ inputs.onnxruntime-version }}
+      run: |
+        set -euo pipefail
+        universal=$(echo "${IS_UNIVERSAL}" | tr '[:upper:]' '[:lower:]')
+        if [[ "${universal}" == "true" || "${universal}" == "1" || "${universal}" == "yes" ]]; then
+          name="quark-wheel-universal"
+        else
+          # Fail loud rather than emit a name with empty segments that would
+          # silently never resolve on the consumer side.
+          : "${ACCEL:?accelerator-version is required when is-universal is false}"
+          : "${PY:?python-version is required when is-universal is false}"
+          : "${TORCH:?torch-version is required when is-universal is false}"
+          : "${ORT:?onnxruntime-version is required when is-universal is false}"
+          name="quark-wheel-${ACCEL}-py${PY}-torch${TORCH}-ort${ORT}"
+        fi
+        echo "name=${name}" >> "${GITHUB_OUTPUT}"
+        echo "Computed wheel artifact name: ${name}"

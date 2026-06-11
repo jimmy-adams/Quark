@@ -48,7 +48,7 @@ on:
       build_flavor:
         required: true
         type: string
-        description: "'nightly' (always QUARK_NIGHTLY=TRUE) or 'release_or_customer' (Classify build flavor step picks release vs customer from the branch/ref)."
+        description: "'regular' (neither QUARK_NIGHTLY nor QUARK_RELEASE — e.g. CI test wheels), 'nightly' (always QUARK_NIGHTLY=TRUE), or 'release_or_customer' (Classify build flavor step picks release vs customer from the branch/ref)."
       branch_name:
         required: false
         type: string
@@ -74,6 +74,16 @@ on:
         type: boolean
         default: false
         description: "When true, build the single accelerator-agnostic bare py3-none-any wheel (release-notes matrix row 3) instead of a platform wheel. packaging.sh builds it torch-less so it carries no torch ABI tag; the cell still installs torch for the smoke test. Linux-only (the universal wheel is built once on Linux)."
+      skip_doc_build:
+        required: false
+        type: string
+        default: '0'
+        description: "Pass '1' to skip the Sphinx docs build / wheel-zip bundle (e.g. CI test wheels that don't ship docs). Default '0' builds docs (publish path). Windows always skips (docs build is bash-only)."
+      content_addressed_name:
+        required: false
+        type: boolean
+        default: false
+        description: "When true, upload the wheel under the variant-keyed name from compute_wheel_artifact_name (accel/py/torch/ort, or universal alone) so same-run consumers (fetch_prebuilt_wheel) resolve it without a workflow output. Use only with a single-os build_matrix — the name omits os_version. When false (publish path), use the descriptive wheel-<os>-<accel>-... name."
 
 jobs:
   build:
@@ -98,8 +108,6 @@ jobs:
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
-      with:
-        ref: ${{ github.ref_name }}
     - name: Check out branch into ${{ inputs.source_subdir }}
       if: ${{ inputs.nested_checkout_repo != '' }}
       uses: actions/checkout@v4
@@ -200,7 +208,7 @@ jobs:
           bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
           && source tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ACCELERATOR_VERSION }}
           && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate
-          && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0 ${{ inputs.universal_wheel && 'universal' || '0' }} manylinux_2_28_x86_64'
+          && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl ${{ inputs.skip_doc_build }} ${{ inputs.universal_wheel && 'universal' || '0' }} manylinux_2_28_x86_64'
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -376,15 +384,33 @@ jobs:
     # Upload both output_whl/*.whl and the companion docs zip (source_subdir
     # root, Linux only) so the publish_binaries job in _wheel_publish_common.yml
     # resolves the zip via the wheel's parent.parent.
+    - name: Auto-derive content-addressed artifact name
+      # Same composite as fetch_prebuilt_wheel's consumer side, so the PR test
+      # path resolves this wheel by recomputing the name (no workflow output).
+      if: ${{ inputs.content_addressed_name }}
+      id: auto-name
+      uses: ./.github/actions/compute_wheel_artifact_name
+      with:
+        # Universal wheel keys on is-universal alone; the version tuple below is ignored.
+        is-universal: ${{ inputs.universal_wheel }}
+        accelerator-version: ${{ inputs.accelerator_version }}
+        python-version: ${{ inputs.python_version }}
+        torch-version: ${{ inputs.pytorch_version }}
+        onnxruntime-version: ${{ inputs.onnxruntime_version }}
     - name: Upload wheel artifact
       uses: actions/upload-artifact@v3
       with:
-        # The universal wheel is os/accelerator/torch/py-agnostic (py3-none-any, built
-        # once), so its descriptive tags carry no meaning -- collapse the name to a
-        # bare 'wheel-universal' (like the job name). That is also inherently distinct
-        # from any platform cell, so it avoids the upload-artifact@v3 same-name merge
-        # that would otherwise drop one of two wheels sharing a name.
-        name: ${{ inputs.universal_wheel && 'wheel-universal' || format('wheel-{0}-{1}-py{2}-torch{3}-ort{4}', matrix.os_version, inputs.accelerator_version, inputs.python_version, inputs.pytorch_version, inputs.onnxruntime_version) }}
+        # Three name flavors, in precedence order:
+        #   1. content_addressed_name (PR test path): the auto-name step keys on the
+        #      variant tuple — or is-universal for the universal wheel — so same-run
+        #      consumers resolve it without a workflow output.
+        #   2. universal_wheel (publish path): os/accel/torch/py-agnostic
+        #      (py3-none-any, built once), so its descriptive tags carry no meaning.
+        #      Collapse to a bare 'wheel-universal', which also stays distinct from a
+        #      same-(accel,py,torch,ort,os) platform cell and so dodges the
+        #      upload-artifact@v3 same-name merge.
+        #   3. platform wheel (publish path): the full descriptive tuple.
+        name: ${{ inputs.content_addressed_name && steps.auto-name.outputs.name || inputs.universal_wheel && 'wheel-universal' || format('wheel-{0}-{1}-py{2}-torch{3}-ort{4}', matrix.os_version, inputs.accelerator_version, inputs.python_version, inputs.pytorch_version, inputs.onnxruntime_version) }}
         path: |
           ${{ inputs.source_subdir }}/output_whl/*.whl
           ${{ inputs.source_subdir }}/*.zip

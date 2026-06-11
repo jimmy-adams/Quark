@@ -1,0 +1,302 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: PR check pipelines - Build, Test, Lint & Docs
+
+# Single entry point for branch CI events. Every check that used to react to
+# push / pull_request directly is now a workflow_call reusable invoked from
+# here, so triggers live in one place. Jobs are gated per-event via `if:`.
+#
+# Architecture:
+#
+#   pr_wheel_testing.yml  (on: push[main,release], pull_request, workflow_dispatch)
+#   │
+#   ├─ pull_request / workflow_dispatch leg — build once, fan out to tests:
+#   │  ├─ build-wheels (uses _wheel_build.yml; uploads N content-addressed
+#   │  │                artifacts the test-* legs download in the same run)
+#   │  ├─ test-torch   needs: build-wheels (ci_build_and_unittest_torch.yml)
+#   │  ├─ test-onnx    needs: build-wheels (ci_build_and_unittest_onnx.yml)
+#   │  ├─ test-ci      needs: build-wheels (ci_build_and_unittest_ci.yml)
+#   │  ├─ test-cli     needs: build-wheels (ci_build_and_unittest_cli.yml)
+#   │  ├─ test-contrib needs: build-wheels (ci_build_and_unittest_contrib.yml)
+#   │  └─ test-quick   needs: build-wheels (ci_quick_regression.yml)
+#   │
+#   └─ doc — all legs (ci_doc.yml): deploy on push, preview comment on PR.
+#
+# The main-branch compatibility tests (ci_unittest_main_{torch,onnx}.yml) are
+# NOT orchestrated here — they self-trigger on push to main/release. Code
+# linting + spelling self-trigger too (ci_code_linting.yml, on: pull_request),
+# so their check names stay unprefixed (lint-code-with-pre-commit, Spelling)
+# rather than gaining a `lint /` reusable-call prefix.
+#
+# doc and test-quick install the native wheel matching their (accel, py, torch,
+# ort) tuple. coverity still builds Quark from source.
+#
+# Single source of truth for the version tuple: the `versions` job below emits
+# the shared (py, torch, ort, transformers) versions plus the gpu/cpu
+# accelerators as outputs. build-wheels (producer) and every test-* leg
+# (consumer) BOTH read those outputs, so the wheel artifact name — keyed on
+# (accel, py, torch, ort) by ./.github/actions/compute_wheel_artifact_name —
+# cannot drift between upload (_wheel_build.yml) and download
+# (_ci_build_and_unittest.yml). The reusables no longer pin versions of their
+# own; they take them as inputs. Each reusable still owns its check-paths gate.
+# Bump versions in the `versions` job only.
+
+on:
+  # The PR test fan-out (build-wheels + test-*) runs on pull_request; the doc
+  # leg also runs on push to main/release for deploy. Each leg is gated per-job
+  # via `if:` below, and each downstream workflow is invoked as a workflow_call
+  # reusable instead of reacting to the event directly.
+  push:
+    branches:
+      - 'release/**'
+      - 'main'
+  pull_request:
+    # 'labeled' is included so the slow-test / dual-GPU / small-regression
+    # labels can re-trigger the workflow on the same PR head. 'ready_for_review'
+    # is needed by the doc leg (it skips draft PRs).
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    branches:
+      - 'release/**'
+      - 'main'
+  workflow_dispatch:
+    # Forwarded to the doc leg so notebooks can be force-built / skipped manually.
+    inputs:
+      include-jupyter-notebook-build:
+        description: 'Force build ALL Jupyter notebooks (docs leg)'
+        type: boolean
+        required: false
+        default: false
+      skip-jupyter-notebook-build:
+        description: 'Skip ALL Jupyter notebook builds (docs leg)'
+        type: boolean
+        required: false
+        default: false
+      # Version-tuple overrides for manual dispatch. Defaults mirror the canonical
+      # tuple in the `versions` job so the dispatch form is pre-filled and a plain
+      # "Run workflow" reproduces the PR path; edit a field to pin a one-off run.
+      # (These defaults only apply to workflow_dispatch — pull_request runs get the
+      # tuple from `versions`, which is why that job still owns the source of truth.)
+      python-version:
+        description: 'Python version'
+        type: string
+        required: false
+        default: '3.13'  # the latest version
+      torch-version:
+        description: 'torch version'
+        type: string
+        required: false
+        default: '2.11.0'  # the latest version
+      onnxruntime-version:
+        description: 'onnxruntime version'
+        type: string
+        required: false
+        default: '1.25.1'  # the latest version
+      transformers-version:
+        description: 'transformers version'
+        type: string
+        required: false
+        default: '5.2.0'  # the latest version
+      gpu-accelerator:
+        description: 'GPU accelerator'
+        type: string
+        required: false
+        default: 'rocm-7.2'  # the latest version
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+# Superset of every reusable's permission needs (each reusable can
+# downgrade individually but not raise above what we grant here).
+permissions:
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  checks: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  id-token: write
+  pages: write
+
+jobs:
+  # Single source of truth for the version tuple. build-wheels and every test-*
+  # leg read these outputs, so producer and consumer of the content-addressed
+  # wheel cannot drift. Bump the canonical defaults here only; a workflow_dispatch
+  # run can override any field via the matching input.
+  #
+  # Runs on every trigger (no `if:` gate) — cheap, and the push path needs it too:
+  # the doc leg runs on push and reads this tuple, so keeping `versions` always-on
+  # lets `doc` consume `needs.versions.outputs.*` without duplicating the literals.
+  #
+  # accel/torch/ort follows the wheel catalog + published build images:
+  # rocm-7.2 -> torch 2.11.0, ort 1.25.1 (no torch2.11.0 build image exists for
+  # ort 1.23.2). The gpu accelerator serves the torch/cli/contrib legs; the cpu
+  # accelerator serves the ci/onnx legs.
+  versions:
+    runs-on: [Ubuntu]
+    outputs:
+      python: ${{ steps.set.outputs.python }}
+      torch: ${{ steps.set.outputs.torch }}
+      onnxruntime: ${{ steps.set.outputs.onnxruntime }}
+      transformers: ${{ steps.set.outputs.transformers }}
+      gpu-accelerator: ${{ steps.set.outputs.gpu-accelerator }}
+      cpu-accelerator: ${{ steps.set.outputs.cpu-accelerator }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          {
+            echo "python=${{ inputs.python-version || '3.13' }}"  # the latest version
+            echo "torch=${{ inputs.torch-version || '2.11.0' }}"  # the latest version
+            echo "onnxruntime=${{ inputs.onnxruntime-version || '1.25.1' }}"  # the latest version
+            echo "transformers=${{ inputs.transformers-version || '5.2.0' }}"  # the latest version
+            echo "gpu-accelerator=${{ inputs.gpu-accelerator || 'rocm-7.2' }}"  # the latest version
+            echo "cpu-accelerator=cpu"
+          } >> "$GITHUB_OUTPUT"
+
+  build-wheels:
+    # PR fan-out only: push events run the main-branch tests instead, which
+    # build from source. When build-wheels is skipped the test-* jobs that
+    # `needs:` it are skipped automatically.
+    needs: versions
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # Build each unique (accel, py, torch, ort) wheel once via the shared
+    # _wheel_build.yml. The version fields come from the `versions` job; only the
+    # per-accelerator runner-labels are leg-specific. ort stays on the key
+    # conservatively: the wheel ships compiled ORT custom ops against vendored
+    # headers, so a future header bump must not silently collapse two wheels that
+    # should differ.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # torch / cli / contrib reusables (gpu accelerator).
+          - accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+            python-version: ${{ needs.versions.outputs.python }}
+            torch-version: ${{ needs.versions.outputs.torch }}
+            onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+            transformers-version: ${{ needs.versions.outputs.transformers }}
+            runner-labels: '["Linux","X64","ROCm-7"]'
+          # ci + onnx reusables (cpu accelerator) — one wheel serves both.
+          - accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
+            python-version: ${{ needs.versions.outputs.python }}
+            torch-version: ${{ needs.versions.outputs.torch }}
+            onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+            transformers-version: ${{ needs.versions.outputs.transformers }}
+            runner-labels: '["Linux","X64"]'
+    uses: ./.github/workflows/_wheel_build.yml
+    with:
+      accelerator_version: ${{ matrix.accelerator-version }}
+      pytorch_version: ${{ matrix.torch-version }}
+      python_version: ${{ matrix.python-version }}
+      onnxruntime_version: ${{ matrix.onnxruntime-version }}
+      transformers_version: ${{ matrix.transformers-version }}
+      # Single-leg manylinux build target; runner pool keyed per accelerator.
+      build_matrix: ${{ format('[{{"os_version":"manylinux-2.28","runner_labels":{0}}}]', toJSON(matrix.runner-labels)) }}
+      build_flavor: regular
+      # CI test wheels: skip docs, narrow the AOT fan-out to the PR fleet arches
+      # (rocm gfx90a/gfx942; no effect on cpu), and upload under the
+      # content-addressed name the test-* download side recomputes. The full
+      # test suites run downstream, so the in-build smoke gate is skipped.
+      skip_doc_build: "1"
+      narrow_to_ci_arches: true
+      content_addressed_name: true
+      skip_tests: "true"
+    secrets: inherit
+
+  # test-* legs consume the same version tuple build-wheels was keyed on, so the
+  # wheel each leg resolves is guaranteed to have been uploaded. torch/cli/contrib
+  # run on the gpu accelerator; ci/onnx on cpu.
+  test-torch:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_build_and_unittest_torch.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+    secrets: inherit
+
+  test-onnx:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_build_and_unittest_onnx.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
+    secrets: inherit
+
+  test-ci:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_build_and_unittest_ci.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
+    secrets: inherit
+
+  test-cli:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_build_and_unittest_cli.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+    secrets: inherit
+
+  test-contrib:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_build_and_unittest_contrib.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+    secrets: inherit
+
+  test-quick:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_quick_regression.yml
+    with:
+      # Reuse the gpu native wheel build-wheels already produces for the
+      # torch/cli/contrib legs — same (accel, py, torch, ort) tuple sourced from
+      # the `versions` job, so no dedicated build-wheels entry is needed. Falls
+      # back to from-source when build-wheels didn't run (e.g. label-gated PRs).
+      accelerator_version: ${{ needs.versions.outputs.gpu-accelerator }}
+      torch_version: ${{ needs.versions.outputs.torch }}
+      python_version: ${{ needs.versions.outputs.python }}
+      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
+      use-prebuilt-wheel: ${{ needs.build-wheels.result == 'success' }}
+    secrets: inherit
+
+  # Docs build/deploy runs on push (deploy), PRs (preview comment) and manual
+  # dispatch (with forwarded notebook-build inputs).
+  #
+  # needs build-wheels so the PR path installs the prebuilt wheel instead of
+  # recompiling Quark in-container. !cancelled() keeps doc running even when
+  # build-wheels is skipped (push/dispatch) or fails — those fall back to a
+  # from-source docs build via use-prebuilt-wheel=false.
+  doc:
+    needs: [versions, build-wheels]
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/ci_doc.yml
+    with:
+      include-jupyter-notebook-build: ${{ inputs.include-jupyter-notebook-build || false }}
+      skip-jupyter-notebook-build: ${{ inputs.skip-jupyter-notebook-build || false }}
+      # `versions` runs on every trigger (push included), so these resolve from
+      # its outputs on all paths — no literal fallbacks needed, and the doc build
+      # always matches the same tuple build-wheels was keyed on.
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+      use-prebuilt-wheel: ${{ needs.build-wheels.result == 'success' }}
+    secrets: inherit

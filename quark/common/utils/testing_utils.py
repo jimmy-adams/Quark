@@ -74,8 +74,17 @@ TEST_WITH_EXTENSIVE = os.getenv("QUARK_EXTENSIVE_TEST", "0") == "1"
 def find_repo_root(start_path: Path | None = None) -> Path:
     """Find the repository root directory by looking for marker files.
 
+    Resolution when ``start_path`` is not provided:
+
+    1. ``QUARK_REPO_ROOT`` env var, if it points at a dir with a marker
+       file. Needed for wheel installs (no marker above ``site-packages/``).
+    2. Walk up from this module's ``__file__`` (works for editable installs).
+
+    An explicit ``start_path`` skips (1) and goes straight to walk-up.
+
     Args:
-        start_path: Starting path for search. If None, uses this file's location.
+        start_path: Starting path for search. If None, uses
+            ``QUARK_REPO_ROOT`` if set, else this file's location.
 
     Returns:
         Path to repository root.
@@ -89,6 +98,12 @@ def find_repo_root(start_path: Path | None = None) -> Path:
         >>> assert (repo_root / "pyproject.toml").exists()
     """
     if start_path is None:
+        env_root = os.environ.get("QUARK_REPO_ROOT")
+        if env_root:
+            root = Path(env_root).resolve()
+            if (root / "pyproject.toml").exists() or (root / "setup.py").exists():
+                return root
+            # Fall through to walk-up if the env var points somewhere invalid.
         start_path = Path(__file__).resolve()
     elif not isinstance(start_path, Path):
         start_path = Path(start_path).resolve()

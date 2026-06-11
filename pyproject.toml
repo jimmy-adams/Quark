@@ -221,8 +221,19 @@ module = "torch.*"
 follow_imports = "skip"
 
 [tool.coverage.paths]
+# Treat the quark package wherever it was measured as the in-repo quark/ tree so
+# coverage reports repo-relative paths that diff-cover can match against the PR
+# git diff -- even when tests run against a wheel install (the CI coverage legs
+# install the prebuilt/built wheel, not an editable checkout, so the package is
+# imported from site-packages). The first entry is canonical and must exist on
+# the reporting machine (the repo checkout); a remap is only applied when the
+# rewritten path exists there. '*/site-packages/...' is auto-promoted to
+# '**/site-packages/...' by coverage, so it matches the full absolute path.
+# Applied at `coverage combine` (torch/onnx/contrib/all legs) and at single-file
+# reporting (`coverage xml`) for the cli/ci legs. Pairs with relative_files below.
 source = [
-  "/scratch/**/Quark/Quark/",
+  "quark/",
+  "*/site-packages/quark/",
 ]
 
 [tool.coverage.run]
@@ -274,7 +285,10 @@ exclude_also = [
   ]
 
 [tool.pytest.ini_options]
-pythonpath = [".", ".github/scripts", "test"]
+# Drop rootdir ("."): leaving it on the path would shadow the wheel-installed
+# copy of quark/ with the source tree, so AOT-precompiled kernels (PR #5501)
+# would never be exercised.
+pythonpath = [".github/scripts", "test"]
 addopts = [
   "--strict-markers",
   "--strict-config",

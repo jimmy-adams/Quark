@@ -192,11 +192,9 @@ quark_wheel_platform_tag() {
     # Build the wheel platform tag from python version + OS, e.g.
     #   3.13 + linux   -> cp313-cp313-manylinux_2_28_x86_64
     #   3.13 + windows -> cp313-cp313-win_amd64
-    # Linux native wheels are auditwheel-repaired to a manylinux tag in
-    # tools/packaging.sh (so they import on consumer distros), NOT the raw
-    # linux_x86_64 that `python -m build` emits. This MUST match the --plat value
-    # passed in .github/workflows/_wheel_build.yml (currently manylinux_2_28_x86_64);
-    # bump both together if the build's manylinux baseline changes.
+    # Linux wheels are always auditwheel-repaired to manylinux_2_28_x86_64 (see
+    # packaging.sh / _wheel_catalog.yml) -- plain linux_x86_64 wheels are no
+    # longer published, so the native artifactory lookup must match manylinux.
     local py=${1}
     local os=${2,,}
     if [[ -z "${py}" ]]; then echo "ERROR_PY"; return 1; fi
@@ -209,16 +207,24 @@ quark_wheel_platform_tag() {
 }
 
 quark_assert_wheel_matches_env() {
-    # Guard for the DIRECT wheel path/URL install. A pinned wheel names an EXACT
-    # variant, but the test env (torch/python/accelerator) is chosen INDEPENDENTLY
-    # (it comes from the Docker image the workflow's torch_version/python_version/
-    # accelerator_version select). A universal (py3-none-any) wheel ships no
-    # precompiled _C and JIT-builds the kernel against whatever torch is present,
-    # so it is compatible with ANY env -> always allowed. A native wheel's
-    # precompiled _C is ABI-bound to a specific torch/python/accelerator, so a
-    # mismatch fails cryptically at `import quark`. Here we fail FAST instead:
-    # rebuild the EXPECTED native tags from the env and require the filename to
-    # carry them. Best-effort -- if the env dims are unknown we warn and proceed.
+    # Guard against installing a wheel whose precompiled _C is ABI-bound to a
+    # different torch/python/accelerator than the test env (which is chosen
+    # INDEPENDENTLY by the Docker image the workflow selects); such a mismatch
+    # fails cryptically at `import quark`, so we fail FAST here.
+    #
+    # The ONLY thing a wheel filename reliably tells us about its ABI variant is
+    # its PEP 440 local-version tag, and only PUBLISHED native wheels encode the
+    # variant there (e.g. +rocm71.torch2.10 / +cu128.torch2.11; see
+    # _wheel_catalog.yml). We assert against that tag alone:
+    #   * universal py3-none-any wheels carry no _C (JIT on import) -> always ok;
+    #   * a recognizable variant tag must equal this env's variant -> else fail;
+    #   * any other local tag (in-run CI builds tag the git sha, e.g. +f828ca6;
+    #     packaging.sh) encodes no variant, so the name can't be checked -> defer
+    #     to verify_quark_import_with_kernel_build, which loads the kernel and so
+    #     catches a genuine ABI mismatch at import.
+    # The platform tag (linux_x86_64 vs auditwheel's manylinux_2_28_x86_64) is
+    # NOT ABI-discriminating and both published and in-run linux wheels ship
+    # manylinux, so it is deliberately ignored here.
     local fname="${1##*/}"     # basename of path or URL
     fname="${fname%%\?*}"      # drop any URL query string
 
@@ -231,36 +237,50 @@ quark_assert_wheel_matches_env() {
         return 0
     fi
 
+    # Extract the wheel's local-version tag: the segment between the first '+'
+    # and the next '-' (PEP 427: dist-version[+local]-pytag-abitag-plat.whl; our
+    # dist name 'amd_quark' has no '-' to confuse the split).
+    local wheel_local=""
+    if [[ "${fname}" == *+* ]]; then
+        wheel_local="${fname#*+}"
+        wheel_local="${wheel_local%%-*}"
+    fi
+
+    # No recognizable variant tag (in-run git-sha build, untagged, or dev wheel)
+    # -> the filename tells us nothing to check; let the import-time kernel check
+    # be the safety net.
+    if [[ ! "${wheel_local}" =~ ^((cu|rocm)[0-9]+\.)?torch[0-9]+\.[0-9]+$ ]]; then
+        echo "Wheel '${fname}' carries no variant tag (local='${wheel_local:-none}'); name can't be matched to the env -- installing as-is (verify_quark_import_with_kernel_build still checks the ABI at import)."
+        return 0
+    fi
+
     local accel=${QUARK_WHEEL_ACCELERATOR:-${ACCELERATOR_VERSION:-}}
     local torch=${QUARK_WHEEL_PYTORCH:-${PYTORCH_VERSION:-}}
-    local py=${QUARK_WHEEL_PYTHON:-${PYTHON_VERSION:-}}
-    local os=${QUARK_WHEEL_OS:-linux}
-    if [[ -z "${accel}" || -z "${torch}" || -z "${py}" ]]; then
-        echo "WARNING: cannot verify native wheel against the test env (missing ACCELERATOR_VERSION/PYTORCH_VERSION/PYTHON_VERSION); installing '${fname}' as-is."
+    if [[ -z "${accel}" || -z "${torch}" ]]; then
+        echo "WARNING: cannot verify variant wheel against the test env (missing ACCELERATOR_VERSION/PYTORCH_VERSION); installing '${fname}' as-is."
         return 0
     fi
 
-    local exp_local exp_plat
+    local exp_local
     exp_local=$(quark_wheel_local_tag "${accel}" "${torch}")
-    exp_plat=$(quark_wheel_platform_tag "${py}" "${os}")
-    if [[ "${exp_local}" == ERROR_* || -z "${exp_local}" || "${exp_plat}" == ERROR_* || -z "${exp_plat}" ]]; then
-        echo "WARNING: cannot build expected wheel tags from env (accel='${accel}' torch='${torch}' py='${py}' os='${os}'); installing '${fname}' as-is."
+    if [[ "${exp_local}" == ERROR_* || -z "${exp_local}" ]]; then
+        echo "WARNING: cannot build expected variant tag from env (accel='${accel}' torch='${torch}'); installing '${fname}' as-is."
         return 0
     fi
 
-    if [[ "${fname}" == *"+${exp_local}-${exp_plat}.whl" ]]; then
-        echo "Native wheel '${fname}' matches the test env (+${exp_local}-${exp_plat})."
+    if [[ "${wheel_local}" == "${exp_local}" ]]; then
+        echo "Native wheel '${fname}' matches the test env variant (+${exp_local})."
         return 0
     fi
 
-    echo "ERROR: native wheel '${fname}' does NOT match the test environment."
-    echo "  test env (Docker image): torch='${torch}' python='${py}' accelerator='${accel}' os='${os}'"
-    echo "  expected wheel tag      : +${exp_local}-${exp_plat}"
-    echo "  A native wheel's precompiled kernels are ABI-bound to one torch/python/accelerator;"
+    echo "ERROR: native wheel '${fname}' variant '+${wheel_local}' does NOT match the test environment."
+    echo "  test env (Docker image): torch='${torch}' accelerator='${accel}'"
+    echo "  expected variant tag    : +${exp_local}"
+    echo "  A native wheel's precompiled kernels are ABI-bound to one torch/accelerator;"
     echo "  installing a mismatched one fails at 'import quark'. To fix, either:"
-    echo "    * point quark_wheel_url at a wheel whose tag matches the test env above, or"
+    echo "    * point quark_wheel_url at a wheel whose variant matches the test env above, or"
     echo "    * use the universal (py3-none-any) wheel (JIT-builds for any torch), or"
-    echo "    * change the workflow's torch_version/python_version/accelerator_version to match the wheel."
+    echo "    * change the workflow's torch_version/accelerator_version to match the wheel."
     exit 1
 }
 
@@ -318,10 +338,10 @@ install_quark_from_artifactory() {
 
     if [[ "${package_name}" == "amd-quark-nightly" ]]; then
         # The nightly index hosts MANY variants of the SAME version, e.g.
-        #   amd_quark_nightly-0.12.devYYYYMMDD+cu128.torch2.10-...-win_amd64.whl   (CUDA)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+cu128.torch2.10-...-win_amd64.whl          (CUDA, Windows)
         #   amd_quark_nightly-0.12.devYYYYMMDD+rocm71.torch2.10-...-manylinux_2_28_x86_64.whl (ROCm)
-        #   amd_quark_nightly-0.12.devYYYYMMDD+torch2.10-...-manylinux_2_28_x86_64.whl      (CPU build)
-        #   amd_quark_nightly-0.12.devYYYYMMDD-py3-none-any.whl                    (universal)
+        #   amd_quark_nightly-0.12.devYYYYMMDD+torch2.10-...-manylinux_2_28_x86_64.whl       (CPU build)
+        #   amd_quark_nightly-0.12.devYYYYMMDD-py3-none-any.whl                            (universal)
         # We DEFAULT to the universal wheel (it ships no precompiled _C and
         # JIT-builds the kernel against the host's torch/GPU at import), but a
         # native variant can be selected via universal=false + accel/torch/py/os.
