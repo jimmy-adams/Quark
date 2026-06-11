@@ -26,6 +26,49 @@ on:
         type: string
         required: false
         default: 'rocm-7.2'
+  workflow_call:
+    inputs:
+      torch_version:
+        type: string
+        required: false
+        default: '2.11.0'
+      python_version:
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        type: string
+        required: false
+        default: 'rocm-7.2'
+      onnxruntime_version:
+        type: string
+        required: false
+        default: '1.23.2'
+      # Install-source passthrough. Defaults keep the PR/dispatch behavior of
+      # building Quark from source; a caller (e.g. nightly) can override these to
+      # validate a published wheel instead. The native wheel variant is selected
+      # by THIS workflow's accelerator_version/torch_version/python_version, so a
+      # CUDA caller never resolves to a ROCm wheel.
+      quark_wheel_url:
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        type: string
+        required: false
+        default: ''
+      quark_package_version:
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        type: string
+        required: false
+        default: 'true'
+    outputs:
+      matrix_yaml:
+        description: "Matrix yaml of the small-regression set (for downstream report generation)."
+        value: ${{ jobs.Prepare-ptq-matrix.outputs.matrix_yaml }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
@@ -41,7 +84,12 @@ permissions:
 
 jobs:
   Prepare-ptq-matrix:
-    if: contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
+    # On PRs, only run when the label is present. Always run for manual dispatch
+    # and when invoked as a reusable workflow (e.g. nightly), where the triggering
+    # event is not a pull_request.
+    if: |
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
     runs-on: [Ubuntu]
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
@@ -359,15 +407,16 @@ jobs:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
-      onnxruntime_version: 1.23.2   # The latest version
+      onnxruntime_version: ${{ inputs.onnxruntime_version || '1.23.2' }}
       torch_version: ${{ inputs.torch_version || '2.11.0' }}
       transformers_version: 5.2.0   # The latest version
       accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
       os_version: ubuntu-22.04
-      # PR small-regression always builds Quark from the current source.
-      # Force-empty the install-source inputs so this never pulls a prebuilt
-      # wheel/package even if the reusable workflow defaults change.
-      quark_wheel_url: ''
-      quark_package: ''
-      quark_package_version: ''
+      # PR / manual dispatch leave these empty -> Quark is built from the current
+      # source (the small-regression default). A reusable-workflow caller (e.g.
+      # nightly on CUDA) can set them to validate a published wheel instead.
+      quark_wheel_url: ${{ inputs.quark_wheel_url || '' }}
+      quark_package: ${{ inputs.quark_package || '' }}
+      quark_package_version: ${{ inputs.quark_package_version || '' }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal || 'true' }}
     secrets: inherit

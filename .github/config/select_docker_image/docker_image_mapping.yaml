@@ -124,6 +124,24 @@ mappings:
     description: Private Quark image for CUDA 12.8.1 and Ubuntu 22.04
 
   ##############################################################################
+  # CUDA 13.x Images
+  ##############################################################################
+  # cu130 (CUDA 13.0) target for torch 2.10.x / 2.11.x. NOTE: onnxruntime-gpu
+  # 1.23.2 is NOT published for CUDA 13, so the build matrix excludes it (see
+  # docker_build_and_publish_for_ci.yml); only 1.24.2 / 1.25.1 images exist here.
+  - accelerator_version: cuda-13.0.3
+    os_version: ubuntu-22.04
+    python_version: "3.13, 3.12, 3.11"
+    pytorch_version: "2.11.0, 2.10.0"
+    onnxruntime_version: "1.25.1, 1.24.2"
+    transformers_version: null
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark
+    tag: "latest-cuda13.0.3-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    is_public: false
+    description: Private Quark image for CUDA 13.0.3 and Ubuntu 22.04
+
+  ##############################################################################
   # CPU Images
   ##############################################################################
   # NOTE: ONNX Runtime >= 1.23.0 dropped ROCm support, so these versions are CPU-only

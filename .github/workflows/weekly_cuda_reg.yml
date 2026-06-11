@@ -1,0 +1,166 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+# Dedicated entry point for CUDA regression. Kept separate from the ROCm-oriented
+# nightly/weekly pipelines so the CUDA fleet (H200) is exercised on its own
+# schedule and reported in isolation. Add future CUDA test jobs here.
+name: Weekly CUDA Regression
+
+on:
+  schedule:
+    # GitHub Actions cron uses UTC. 06:00 UTC Saturday (offset from weekly_main_reg
+    # at 05:00) = 14:00 China Standard Time Saturday.
+    - cron: '0 6 * * 6'
+  workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel. Highest priority: when set, quark_package is ignored. NOTE: must be a CUDA-compatible (or universal py3-none-any) wheel; a native ROCm wheel will fail on the CUDA fleet.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'Artifactory package to install. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: an exact dev version (e.g. 0.12.dev20260601), empty=latest. For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching the CUDA test env. Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
+      accelerator_version:
+        description: 'CUDA accelerator for the test env, e.g. cuda-13.0.3. Drives BOTH the Docker image and the native wheel variant. Default cuda-13.0.3.'
+        type: string
+        required: false
+        default: 'cuda-13.0.3'
+      onnxruntime_version:
+        description: 'ONNX Runtime version for the test env. Must have a published CUDA image (CUDA 13 has no 1.23.2; use 1.24.2/1.25.1). Default 1.25.1.'
+        type: string
+        required: false
+        default: '1.25.1'
+      torch_version:
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 2.11.0.'
+        type: string
+        required: false
+        default: '2.11.0'
+      python_version:
+        description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+
+permissions:
+  actions: read
+  contents: write
+  checks: write
+  pull-requests: write
+  id-token: write
+  pages: write
+
+jobs:
+  # Reuse the small-regression matrix from ci_quick, forced onto the CUDA/H200
+  # fleet via accelerator_version. The native wheel variant resolves against this
+  # CUDA accelerator, so it never picks a ROCm wheel.
+  cuda_small_reg:
+    uses: ./.github/workflows/ci_quick_regression.yml
+    with:
+      accelerator_version: ${{ inputs.accelerator_version || 'cuda-13.0.3' }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version || '1.25.1' }}
+      torch_version: ${{ inputs.torch_version || '2.11.0' }}
+      python_version: ${{ inputs.python_version || '3.13' }}
+      # Scheduled run always installs the latest published nightly wheel; manual
+      # runs use the dispatch inputs (empty => build from source).
+      quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
+      quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+      quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal || 'true' }}
+    secrets: inherit
+
+  # Consolidate the CUDA small-regression logs into a report and email it.
+  # LLM-PTQ only (the small-regression matrix has no CLI/vision/diffusers cases).
+  # NOTE: the golden reference is the ROCm (MI250) accuracy table, so any reported
+  # "differences" are informational; pass/fail of quant/export is the key signal.
+  Consolidate-and-report:
+    needs: cuda_small_reg
+    if: always() && !cancelled()
+    runs-on: [Ubuntu]
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
+    - name: Download all logs
+      uses: actions/download-artifact@v3
+      with:
+        name: logs_regression_test
+        path: logs_regression_test
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.13'
+    - name: Restore matrix.yaml
+      run: echo "${{ needs.cuda_small_reg.outputs.matrix_yaml }}" > matrix.yml
+    - name: Consolidate Reports
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1
+        accelerator-version: cpu
+        command: "bash -c 'set -e && cd ${{ github.workspace }} && pip install -r tools/ci/requirements.txt && echo \"[INFO] Generating CSV from YAML...\" && python tools/ci/generate_llm_ptq_cfg_csv.py --yaml matrix.yml --csv logs_regression_test/llm_config.csv && : > logs_regression_test/llm_cli_config.csv && echo \"[INFO] Analyzing CUDA regression results...\" && python tools/ci/analyze_torch_results.py --llm_config_csv logs_regression_test/llm_config.csv --llm_cli_config_csv logs_regression_test/llm_cli_config.csv --llm_golden_csv tools/ci/golden/llm_MI250_accs.csv --skip_vision --skip_diffusers --log_dir logs_regression_test/ --output_dir logs_regression_test/ --llm_report_period weekly && echo \"[INFO] Building sphinx report...\" && cd docs && bash install_requirements.sh && pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme && cd ../tools/ci/ && cp -r ../../logs_regression_test/* ./sphinx_reg_result/ && sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          QUARK_CI_VERBOSE=0
+    - name: Check and upload testreports
+      id: check_and_upload_testreports
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./tools/ci/_docs_build/html
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+    - name: Generate email recipients
+      id: generate_recipients
+      run: |
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          # Hand-triggered run: only notify the person who clicked.
+          echo "recipients=${{ github.actor }}@amd.com" >> ${GITHUB_OUTPUT}
+        else
+          echo "recipients=${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}" >> ${GITHUB_OUTPUT}
+        fi
+    - name: Generate Email Body
+      shell: bash
+      run: |
+        EMAIL_BODY="${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html"
+        if [ -f "$EMAIL_BODY" ]; then
+          cp "$EMAIL_BODY" "${GITHUB_WORKSPACE}/index.html"
+          sed -i '0,/Result Overview/!b;//!d' "${GITHUB_WORKSPACE}/index.html"
+          sed -i '/LogFiles/,${d}' "${GITHUB_WORKSPACE}/index.html"
+        fi
+    - name: Send email notification
+      uses: actions-ext/dawidd6-action-send-mail@v6
+      with:
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "CUDA Regression Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/index.html
+        attachments: |
+          ${{ github.workspace }}/logs_regression_test/torch_reg_results.xlsx
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}

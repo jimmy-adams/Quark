@@ -77,7 +77,7 @@ jobs:
       id: select_accelerator_version
       run: |
         # ALL Supported versions must be selected by default
-        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-7.1\",\"rocm-7.2\",\"cuda-12.8.1\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-7.1\",\"rocm-7.2\",\"cuda-12.8.1\",\"cuda-13.0.3\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_accelerator_version=$(grep 'selected_accelerator_version' ${GITHUB_OUTPUT})"
     - name: Select operating system version for the new image
       id: select_os_version
