@@ -131,8 +131,8 @@ Rank  gsm8k   linear_attn  self_attn  mlp        kv_cache  attention  is_best_co
 | `--hardware`            | `mi300`                   | Target hardware: `mi300`, `mi325`, `mi355`                                                    |
 | `--granularity`         | `module`                  | Search granularity (only `module` is currently supported)                                     |
 | `--eval_threshold`      | `1.02`                    | Max allowed accuracy degradation ratio (1.02 = allow up to 2% relative drop in GSM8K)        |
-| `--eval_num_samples`    | `1319`                    | Number of GSM8K questions to evaluate (max 1319)                                              |
-| `--eval_max_new_tokens` | `256`                     | Max tokens to generate per GSM8K question                                                     |
+| `--gsm8k_num_samples`   | `1319`                    | Number of GSM8K questions to evaluate (max 1319)                                              |
+| `--gsm8k_max_new_tokens`| `256`                     | Max tokens to generate per GSM8K question                                                     |
 | `--num_calib_samples`   | `64`                      | Number of calibration samples                                                                 |
 | `--calib_seq_len`       | `2048`                    | Calibration sequence length                                                                   |
 | `--max_configs`         | `None`                    | Limit number of configs to evaluate; `None` evaluates all                                     |
@@ -140,7 +140,7 @@ Rank  gsm8k   linear_attn  self_attn  mlp        kv_cache  attention  is_best_co
 | `--export_best_model`   | False                     | Export the best-config model as safetensors                                                   |
 | `--output_dir`          | `<model>-bestquantconfig` | Export directory                                                                              |
 | `--skip-baseline-eval`  | False                     | Skip baseline GSM8K evaluation before search                                                  |
-| `--no-kv-cache-quant`   | True                      | Keep KV cache in native precision; search only over self_attn and mlp (KV FP8 not yet supported) |
+| `--kv-cache-quant` / `--no-kv-cache-quant` | False        | Include KV cache quantization in the search. Default: off (KV cache stays native — KV FP8 not yet supported). |
 | `--self-attn-only`      | False                     | Search only self-attention layers; keep MLP native                                            |
 | `--mlp-only`            | False                     | Search only MLP/MoE layers; keep self-attention native                                        |
 | `--search_configs`      | (all modes for hardware)  | Quantization modes to search; e.g. `--search_configs native ptpc_fp8 mxfp4`                  |

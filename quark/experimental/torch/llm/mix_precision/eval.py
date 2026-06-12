@@ -331,7 +331,10 @@ def evaluate_gsm8k_offline(
     logger.info(f"Running offline GSM8K evaluation: {len(prompts)} questions, {num_shots}-shot")
 
     tic = time.perf_counter()
-    outputs = llm.generate(prompts, sampling_params)
+    # use_tqdm=False avoids a vLLM ZeroDivisionError (vllm-project/vllm#28097):
+    # when its progress bar is disabled (e.g. non-tty CI logs), pbar elapsed is
+    # exactly 0 and _run_engine divides token counts by it.
+    outputs = llm.generate(prompts, sampling_params, use_tqdm=False)
     latency = time.perf_counter() - tic
 
     states = [o.outputs[0].text for o in outputs]
@@ -398,9 +401,12 @@ def evaluate_ppl_offline(
         prompts_arg = [TokensPrompt(prompt_token_ids=ids) for ids in prompts_token_ids]
     else:
         prompts_arg = [{"prompt_token_ids": ids} for ids in prompts_token_ids]
+    # use_tqdm=False avoids a vLLM ZeroDivisionError (vllm-project/vllm#28097);
+    # see evaluate_gsm8k_offline for details.
     outputs = llm.generate(
         prompts_arg,
         sampling_params=sampling_params,
+        use_tqdm=False,
     )
     latency = time.perf_counter() - tic
 

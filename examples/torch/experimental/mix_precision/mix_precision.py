@@ -47,7 +47,7 @@ def _build_module_search_config(args: argparse.Namespace) -> ModuleSearchConfig:
     return ModuleSearchConfig(
         layer_sensitivity=layer_sensitivity,
         layer_modes=args.search_configs or None,
-        kv_cache_modes=["native"] if args.no_kv_cache_quant else None,
+        kv_cache_modes=None if args.kv_cache_quant else ["native"],
     )
 
 
@@ -343,10 +343,11 @@ def parse_args():
         help="Skip baseline evaluation before config search.",
     )
     parser.add_argument(
-        "--no-kv-cache-quant",
-        action="store_true",
-        dest="no_kv_cache_quant",
-        help="Keep kv_cache native (no kv-cache quantization).",
+        "--kv-cache-quant",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        dest="kv_cache_quant",
+        help="Include kv_cache quantization modes in the search. Default: False (kv_cache stays native). Use --no-kv-cache-quant to disable explicitly.",
     )
     layer_group = parser.add_mutually_exclusive_group()
     layer_group.add_argument(
