@@ -150,6 +150,24 @@ install_quark_from_current_src() {
     # would shadow mypy's protobuf stubs and surface latent quark.onnx errors.
     pip install "protobuf-protoc-bin==31.1" mypy-protobuf
 
+    # build (PEP 517 frontend for `python -m build` below) + setuptools/wheel
+    # (the build backend, needed because --no-build-isolation reuses this env).
+    #
+    # set_conda already installs these inside Quark's own CI conda images, so the
+    # standard regression scripts get them for free. But any caller that runs
+    # inside a THIRD-PARTY / prebuilt image (which ships its own Python and is
+    # therefore NOT set up via set_conda) reaches this function without them and
+    # would hit "No module named build". Concretely today that is:
+    #   - tools/ci/run_torch_mix_precision_regression_test.sh
+    #       (weekly_mix_precision_reg.yml, runs in the vLLM image)
+    #   - tools/ci/run_llm_eval_with_vllm.sh source-build fallback
+    #       (vLLM eval image, when the prebuilt wheel's cpXY tag != container Python)
+    # i.e. the rule of thumb: if the workflow runs in an image Quark didn't build
+    # (no set_conda), it relies on this line. Installing here keeps the source
+    # build self-sufficient regardless of how the env was set up (idempotent /
+    # "already satisfied" when set_conda did run).
+    pip install build setuptools wheel
+
     cd ${root_dir}
     if [[ -n "${editable_build}" && ("${editable_build}" == "1" || "${editable_build}" == "true" || "${editable_build}" == "yes") ]]; then
         echo "Installing quark in editable mode"
