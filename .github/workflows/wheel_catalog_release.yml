@@ -1,9 +1,14 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-# Thin release wrapper over ``_wheel_catalog.yml``; all 13 wheels land flat
-# under ``uai-pip-local/com/amd/quark/<branch_name>/``. Tracked in GHE
-# issues #5612 and #4625.
+# Release wrapper over ``_wheel_catalog.yml``: builds release-flavored wheels
+# from a nested checkout of ``branch_name`` and publishes them flat under
+# ``uai-pip-local/com/amd/quark/<branch_name>/``.
+#
+# ``mode`` mirrors upload_whl.yml: wheels (full catalog matrix), docs (a single
+# sphinx build deployed to github.com/amd/quark), or both. Wheels and docs are
+# both built from ``branch_name`` -- one branch, one toolchain. The docs
+# version pins must therefore be supported by ``branch_name``.
 
 name: Publish Quark wheel catalog (release)
 
@@ -11,35 +16,91 @@ on:
   workflow_dispatch:
     inputs:
       branch_name:
-        description: 'Release branch to publish from (e.g. release/0.9). All 13 wheels land in uai-pip-local/com/amd/quark/<branch_name>/.'
+        description: 'Release/customer branch to build and publish from (e.g. release/0.11). Wheels + docs are built from a nested checkout of this branch; it classifies the build as release (QUARK_RELEASE=TRUE) and is the github.com/amd/quark docs deploy target. Must start with release/ for docs.'
         type: string
         required: true
+        default: 'release/0.11'
+      mode:
+        description: 'What to publish: wheels (full catalog matrix) + docs, wheels only, or docs only.'
+        type: choice
+        required: true
+        default: wheel_and_docs
+        options:
+          - wheel_and_docs
+          - wheel_only
+          - docs_only
       overwrite_wheel:
         description: 'If a wheel with the same filename already exists in JFrog, overwrite it instead of failing the cell.'
         type: boolean
         required: true
         default: true
       skip_tests:
-        description: 'Skip the unit-test step inside each cell. Default true -- release wheels are gated separately before promotion; flip to false to re-verify in-image as part of the rollout.'
+        description: 'Skip the unit-test step inside each cell. Default true; flip to false to re-verify in-image.'
         type: boolean
         required: true
         default: true
+      onnxruntime_version:
+        description: 'ONNX Runtime pin for the docker image lookup, applied to every cell. Must match a value in each resolved accelerator row of docker_image_mapping.yaml.'
+        type: string
+        required: true
+        default: '1.25.1'  # Latest version
+      transformers_version:
+        description: 'Transformers pin installed into the conda env by install_quark.sh, applied to every cell.'
+        type: string
+        required: true
+        default: '5.2.0'  # Latest version
+      docs_python_version:
+        description: 'Python version for the single docs build (the wheel matrix owns per-cell python, so docs need their own). Defaults to the catalog standard pin; must be supported by branch_name.'
+        type: string
+        required: true
+        default: '3.13'
+      docs_pytorch_version:
+        description: 'PyTorch pin for the single docs build. Defaults to the catalog standard pin; must be supported by branch_name tools/ci/install_torch.sh.'
+        type: string
+        required: true
+        default: '2.11.0'
+      docs_dry_run:
+        description: 'Build + stage docs but skip the push to github.com/amd/quark (verify via the uploaded HTML artifact + would-push diff). No effect when mode=wheel_only.'
+        type: boolean
+        required: true
+        default: false
 
 concurrency:
-  # One rollout per branch; don't cancel in-flight cells on re-dispatch.
-  group: ${{ github.workflow }}-${{ inputs.branch_name }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish-catalog:
+    if: ${{ inputs.mode != 'docs_only' }}
     uses: ./.github/workflows/_wheel_catalog.yml
     with:
       build_flavor: release_or_customer
       branch_name: ${{ inputs.branch_name }}
       artifactory_dir: uai-pip-local/com/amd/quark/${{ inputs.branch_name }}
+      # Build from a nested checkout of branch_name.
       source_subdir: quark-local-copy
       nested_checkout_repo: AMDNeuralOpt/Quark
       nested_checkout_ref: ${{ inputs.branch_name }}
       overwrite_wheel: ${{ inputs.overwrite_wheel }}
       skip_tests: ${{ inputs.skip_tests }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      transformers_version: ${{ inputs.transformers_version }}
+    secrets: inherit
+
+  # Single docs build/deploy to github.com/amd/quark via the shared reusable.
+  # Built from a nested checkout of branch_name (same source as the wheels)
+  # and deployed under branch_name, on cpu/Ubuntu since docs content is
+  # accelerator-independent. Release-ref gating stays here.
+  publish_docs:
+    if: ${{ inputs.mode != 'wheel_only' && ! startsWith(inputs.branch_name, 'customer/') && ( startsWith(inputs.branch_name, 'release/') || github.ref_type == 'tag' ) }}
+    uses: ./.github/workflows/_publish_docs.yml
+    with:
+      branch_name: ${{ inputs.branch_name }}
+      source_ref: ${{ inputs.branch_name }}
+      accelerator_version: cpu
+      python_version: ${{ inputs.docs_python_version }}
+      pytorch_version: ${{ inputs.docs_pytorch_version }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      transformers_version: ${{ inputs.transformers_version }}
+      dry_run: ${{ inputs.docs_dry_run }}
     secrets: inherit

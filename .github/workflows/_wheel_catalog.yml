@@ -3,7 +3,7 @@
 
 name: (Reusable) Quark wheel catalog
 
-# Single source of truth for the wheel catalog matrix (15 native + 1 universal
+# Single source of truth for the wheel catalog matrix (18 native + 1 universal
 # wheel, one cell per call). Calls the publish core directly to stay within
 # GitHub's 4-level reusable-workflow nesting cap.
 
