@@ -553,5 +553,6 @@ setup(
     package_data=get_package_data(),
     cmdclass=cmdclass,
     install_requires=install_requires,
-    python_requires=">=3.9.0,<3.14",
+    # Keep in sync with ``pyproject.toml::[project].requires-python``.
+    python_requires=">=3.11,<3.14",
 )

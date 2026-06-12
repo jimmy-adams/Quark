@@ -293,11 +293,9 @@ the safe, preferred choice.
      <div class="qk-row">
        <div class="qk-label">Python</div>
        <div class="qk-options" data-group="python">
-         <button type="button" class="qk-opt" data-value="3.10">3.10</button>
          <button type="button" class="qk-opt" data-value="3.11">3.11</button>
          <button type="button" class="qk-opt" data-value="3.12">3.12</button>
          <button type="button" class="qk-opt qk-active" data-value="3.13">3.13</button>
-         <button type="button" class="qk-opt" data-value="3.14">3.14</button>
        </div>
      </div>
      <div class="qk-row">
