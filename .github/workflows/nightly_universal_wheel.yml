@@ -21,12 +21,6 @@ name: Nightly universal-wheel canary
 # and cpu legs (onnx/ci) all install that one wheel.
 
 on:
-  # TEMPORARY (remove before merge): lets this workflow run as a check on its own
-  # PR so the universal build + fan-out can be validated pre-merge. schedule and
-  # workflow_dispatch only fire from the default branch, so there's no other way
-  # to exercise it from a branch.
-  pull_request:
-    types: [opened, synchronize, reopened]
   schedule:
     - cron: '00 12 * * *'  # 12:00 UTC nightly (matches wheel_catalog_nightly.yml)
   # Manual "run the universal canary now". Defaults pre-fill the form and mirror
