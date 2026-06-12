@@ -151,6 +151,12 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         quantizer qparams from those synced ranges. Helpers such as ``LLMTemplate``
         may enable this flag by default for schemes that require MoE expert input
         synchronization, such as ``nvfp4``. Default is ``False``.
+    :param bool keep_prequantized_layers: Export behavior for pre-quantized layers
+        excluded from Quark quantization. ``True`` (default) preserves the source
+        quantized bytes via :py:class:`QParamsLinear`; ``False`` exports them as
+        dequantized bf16 ``nn.Linear``. Also gates pre-quantized routing at the start
+        of quantization. The ``False`` path retains the legacy dequantize-on-export
+        behavior and can be removed if it proves unnecessary.
     """
 
     # Note: `global_quant_config`, `exclude`, `algo_config`, `log_severity_level`, `version` are inherited from `BaseQConfig`
@@ -191,6 +197,8 @@ class QConfig(BaseConfigImpl, BaseQConfig):
     # same projection name inside a single MoE layer. This is configured
     # explicitly or by helpers such as `LLMTemplate` for specific schemes.
     sync_moe_expert_input_amax: bool = False
+
+    keep_prequantized_layers: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         config_dict: dict[str, Any] = {

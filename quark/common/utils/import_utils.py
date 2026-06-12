@@ -98,6 +98,7 @@ _aiter_available, _aiter_version = _is_package_available("aiter")  # pragma: no 
 
 
 _pil_available, _pil_version = _is_package_available("PIL")  # pragma: no cover
+_huggingface_hub_available, _huggingface_hub_version = _is_package_available("huggingface_hub")  # pragma: no cover
 _datasets_available, _datasets_version = _is_package_available("datasets")  # pragma: no cover
 _requests_available, _requests_version = _is_package_available("requests")  # pragma: no cover
 _psutil_available, _psutil_version = _is_package_available("psutil")  # pragma: no cover
@@ -170,6 +171,10 @@ def is_triton_available() -> bool:  # pragma: no cover
 
 def is_pil_available() -> bool:  # pragma: no cover
     return _pil_available
+
+
+def is_huggingface_hub_available() -> bool:  # pragma: no cover
+    return _huggingface_hub_available
 
 
 def is_datasets_available() -> bool:  # pragma: no cover

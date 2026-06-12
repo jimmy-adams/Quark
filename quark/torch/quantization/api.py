@@ -21,6 +21,7 @@ from quark.common.utils.import_utils import is_safetensors_available, is_transfo
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
+from quark.torch.export.prequantized_layer_handler import apply_prequantized_routing
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.config_verification import ConfigVerifier
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
@@ -189,6 +190,11 @@ class ModelQuantizer:
             quantizer = ModelQuantizer(quant_config)
             quant_model = quantizer.quantize(model, calib_dataloader)
         """
+        # Auto-route pre-quantized layers (FP8Linear / compressed-tensors / HF-dequantized MXFP4)
+        # around Quark based on ``self.config.keep_prequantized_layers``. No-op when the model
+        # has no pre-quantized state.
+        apply_prequantized_routing(self.config, model)
+
         logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
 
         # Step0: Pre quant device check
