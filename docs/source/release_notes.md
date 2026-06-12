@@ -78,6 +78,30 @@ Supported out-of-box model architectures:
 - Minimax-M2.5, Minimax-M2.7
 - Qwen3.5-397B-A17B, Qwen3.5-35B-A3B
 
+#### Diffusion model quantization and Hugging Face Diffusers integration
+
+- AMD Quark now plugs directly into Hugging Face `diffusers`. Importing `quark.integrations.diffusers` self-registers Quark into the diffusers `AUTO_QUANTIZER_MAPPING` / `AUTO_QUANTIZATION_CONFIG_MAPPING`, so quantized diffusion models can be saved and reloaded through the standard `save_pretrained` / `from_pretrained` APIs:
+
+  ```python
+  from quark.integrations import diffusers  # registers the "quark" quantizer
+  from diffusers import DiffusionPipeline
+
+  pipe = DiffusionPipeline.from_pretrained("<org>/<sdxl-or-flux-quark-checkpoint>")
+  ```
+
+- **Export**: `DiffusersSafetensorsExporter` writes a quantized pipeline submodule via `save_pretrained`, embedding the serialized Quark `QConfig` under `quantization_config` in `config.json`. **Reload** reconstructs the quantized layers automatically (meta-device / `low_cpu_mem_usage` loading supported) and freezes them for inference.
+- **On-the-fly quantization**: a pipeline submodule (`pipe.unet` / `pipe.transformer`) can be quantized in-process, without a separate export/reload round-trip.
+- **Calibration utilities promoted into the library**: `quark.torch.utils.diffusers.get_calib_dataloader(pipe, target_module, prompts, n_steps=...)` runs the pipeline, captures the submodule's intermediate inputs, and returns a dataloader ready for `ModelQuantizer.quantize_model` — no more copying calibration code out of the examples.
+- Works with round-to-nearest, SmoothQuant, and SVDQuant. A PR to add Quark to `diffusers` upstream is planned; the self-registration path works today.
+
+#### SVDQuant (SVD-based low-bit error correction)
+
+- Added **SVDQuant** (`quark.torch.algorithm.svdquant`, configured via `SVDQuantConfig`), from [SVDQuant: Absorbing Outliers by Low-Rank Components for 4-Bit Diffusion Models](https://arxiv.org/abs/2411.05007). It pairs SmoothQuant-style smoothing with a high-precision low-rank correction branch, making INT4 / MXFP4 / NVFP4 weight quantization (optionally with 4-bit activations) viable. The algorithm applies to **both diffusion models and LLMs**.
+- Ready-made schemes via `build_quant_layer_config`: `w4a16`, `w4a4`, `mxfp4`, and `nvfp4`. Optional **GPTQ** residual quantization (`use_gptq=True`) and **per-layer alpha search** (`search_alpha=True`).
+- A **calibration / grid-search helper**, `examples/torch/diffusers/svdquant_calibrate.py`, sweeps the smoothing alpha, GPTQ on/off, and the number of calibration samples, scoring each configuration by reference-image quality (PSNR / MSE, plus `lpips` when installed) or quantized-submodule MSE, and reports the best.
+- On FLUX.1-dev, SVDQuant in W4A4 / MXFP4 / NVFP4 nearly matches the FP16 CLIP score.
+- **Native inference**: SVDQuant-MXFP4 models can run with real low-bit `aiter` GEMM kernels (ROCm) via `quark.torch.enable_native_inference` — the MXFP4 residual GEMM plus the low-rank correction branch — replacing the emulation/QDQ path for faster, lower-memory inference.
+
 ### AMD Quark for ONNX
 
 #### New Features
