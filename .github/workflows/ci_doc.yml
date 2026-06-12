@@ -4,7 +4,7 @@
 name: Lint, build and deploy Quark docs
 
 # Reusable workflow. The push / pull_request / workflow_dispatch entry point
-# lives in pr_wheel_testing.yml, which calls this on push and PRs to main/release and
+# lives in pr_prebuilt_wheel_testing.yml, which calls this on push and PRs to main/release and
 # forwards the Jupyter-build inputs below from its own workflow_dispatch.
 # Concurrency and event filtering are owned by the caller.
 on:
@@ -25,7 +25,12 @@ on:
         type: boolean
         required: false
         default: false
-      # Version tuple from the caller (pr_wheel_testing.yml's `versions` job) so
+      use-universal-wheel:
+        description: 'With use-prebuilt-wheel, resolve the accelerator-agnostic universal wheel (SHA-only name, torch-less, JIT _C on import) instead of the prebuilt wheel. Forwarded to resolve_prebuilt_wheel as is-universal.'
+        type: boolean
+        required: false
+        default: false
+      # Version tuple from the caller (pr_prebuilt_wheel_testing.yml's `versions` job) so
       # the prebuilt-wheel name this job resolves matches what build-wheels
       # uploaded on the PR path. Defaults keep the push/dispatch from-source path
       # working when the caller has no `versions` output to forward.
@@ -236,6 +241,9 @@ jobs:
         uses: ./.github/actions/get_torch_disable_jit_fallback_policy
         with:
           torch-version: ${{ inputs.torch-version }}
+          # The universal wheel ships no precompiled _C and must JIT on import,
+          # so the disable-fallback guard has to stay off for it.
+          universal: ${{ inputs.use-universal-wheel }}
       - name: Resolve GPU build architecture policy
         id: gpu-arch
         uses: ./.github/actions/get_gpu_build_arch_policy
@@ -250,6 +258,7 @@ jobs:
         uses: ./.github/actions/resolve_prebuilt_wheel
         with:
           enabled: ${{ inputs.use-prebuilt-wheel }}
+          is-universal: ${{ inputs.use-universal-wheel }}
           accelerator-version: ${{ inputs.accelerator-version }}
           python-version: ${{ inputs.python-version }}
           torch-version: ${{ inputs.torch-version }}

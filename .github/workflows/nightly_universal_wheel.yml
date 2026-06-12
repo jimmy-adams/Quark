@@ -1,0 +1,187 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Nightly universal-wheel canary
+
+# Builds the accelerator-agnostic universal wheel (torch-less py3-none-any, no
+# compiled _C — JIT-compiles on import) ONCE, then runs the full test fan-out
+# against it. PRs only ever build/test the pre-built wheels (pr_prebuilt_wheel_testing.yml),
+# so this is the only pipeline that exercises the universal build end to end —
+# including the JIT-on-import path the pre-built wheels never hit.
+#
+# It reuses the exact same building blocks as the PR pipeline (_latest_versions.yml for
+# the tuple, _wheel_build.yml to build, ci_build_and_unittest_*.yml to test) so
+# the two can't drift; the only difference is universal_wheel / use-universal-wheel
+# are pinned true here. Kept separate from pr_prebuilt_wheel_testing.yml so that file stays
+# free of schedule gating and flavor branching.
+#
+# A single content-addressed (SHA-only) universal artifact is uploaded by the
+# build job; every test leg recomputes the same name (is-universal keys on the
+# SHA alone, ignoring accel/py/torch/ort), so the gpu legs (torch/cli/contrib)
+# and cpu legs (onnx/ci) all install that one wheel.
+
+on:
+  # TEMPORARY (remove before merge): lets this workflow run as a check on its own
+  # PR so the universal build + fan-out can be validated pre-merge. schedule and
+  # workflow_dispatch only fire from the default branch, so there's no other way
+  # to exercise it from a branch.
+  pull_request:
+    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: '00 12 * * *'  # 12:00 UTC nightly (matches wheel_catalog_nightly.yml)
+  # Manual "run the universal canary now". Defaults pre-fill the form and mirror
+  # the canonical fallbacks in _latest_versions.yml (keep in sync when bumping);
+  # mirrors pr_prebuilt_wheel_testing.yml's dispatch.
+  workflow_dispatch:
+    inputs:
+      python-version:
+        description: 'Python version'
+        type: string
+        required: false
+        default: '3.13'  # the latest version
+      torch-version:
+        description: 'torch version'
+        type: string
+        required: false
+        default: '2.11.0'  # the latest version
+      onnxruntime-version:
+        description: 'onnxruntime version'
+        type: string
+        required: false
+        default: '1.25.1'  # the latest version
+      transformers-version:
+        description: 'transformers version'
+        type: string
+        required: false
+        default: '5.2.0'  # the latest version
+      gpu-accelerator:
+        description: 'GPU accelerator'
+        type: string
+        required: false
+        default: 'rocm-7.2'  # the latest version
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: true
+
+# Superset of every called reusable's permission needs — a reusable can't be
+# granted more than its caller, and several request write scopes for the
+# coverage-comment action, so granting less here fails the run at startup.
+permissions:
+  actions: read
+  contents: write
+  checks: write
+  pull-requests: write
+  id-token: write
+  pages: write
+
+jobs:
+  # Same version tuple source as the PR pipeline — single source of truth.
+  versions:
+    uses: ./.github/workflows/_latest_versions.yml
+    with:
+      python-version: ${{ inputs.python-version }}
+      torch-version: ${{ inputs.torch-version }}
+      onnxruntime-version: ${{ inputs.onnxruntime-version }}
+      transformers-version: ${{ inputs.transformers-version }}
+      gpu-accelerator: ${{ inputs.gpu-accelerator }}
+
+  # One universal wheel, built on the cpu pool (it's accelerator-agnostic). The
+  # SHA-only content-addressed name lets every test leg resolve this same
+  # artifact regardless of its own accelerator. skip the in-build smoke gate —
+  # the full suites run downstream.
+  build-universal:
+    needs: versions
+    uses: ./.github/workflows/_wheel_build.yml
+    with:
+      accelerator_version: ${{ needs.versions.outputs.cpu-accelerator }}
+      pytorch_version: ${{ needs.versions.outputs.torch }}
+      python_version: ${{ needs.versions.outputs.python }}
+      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers_version: ${{ needs.versions.outputs.transformers }}
+      # runner_labels must be a JSON *string* (the build reusable does
+      # fromJSON(matrix.runner_labels)), not a raw array — matches the
+      # format()/toJSON() shape pr_prebuilt_wheel_testing.yml builds.
+      build_matrix: '[{"os_version":"manylinux-2.28","runner_labels":"[\"Linux\",\"X64\"]"}]'
+      build_flavor: regular
+      skip_doc_build: "1"
+      narrow_to_ci_arches: true
+      content_addressed_name: true
+      skip_tests: "true"
+      universal_wheel: true
+    secrets: inherit
+
+  # Every leg installs the universal wheel (use-universal-wheel: true). torch /
+  # cli / contrib run on the gpu pool, onnx / ci on cpu — but all resolve the one
+  # universal artifact build-universal uploaded.
+  test-torch:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_build_and_unittest_torch.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+      use-universal-wheel: true
+    secrets: inherit
+
+  test-onnx:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_build_and_unittest_onnx.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
+      use-universal-wheel: true
+    secrets: inherit
+
+  test-ci:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_build_and_unittest_ci.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
+      use-universal-wheel: true
+    secrets: inherit
+
+  test-cli:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_build_and_unittest_cli.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+      use-universal-wheel: true
+    secrets: inherit
+
+  test-contrib:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_build_and_unittest_contrib.yml
+    with:
+      python-version: ${{ needs.versions.outputs.python }}
+      torch-version: ${{ needs.versions.outputs.torch }}
+      onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers-version: ${{ needs.versions.outputs.transformers }}
+      accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
+      use-universal-wheel: true
+    secrets: inherit
+
+  test-quick:
+    needs: [versions, build-universal]
+    uses: ./.github/workflows/ci_quick_regression.yml
+    with:
+      accelerator_version: ${{ needs.versions.outputs.gpu-accelerator }}
+      torch_version: ${{ needs.versions.outputs.torch }}
+      python_version: ${{ needs.versions.outputs.python }}
+      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
+      use-prebuilt-wheel: ${{ needs.build-universal.result == 'success' }}
+      use-universal-wheel: true
+    secrets: inherit

@@ -91,6 +91,15 @@ on:
           Requires a matching build-wheels matrix entry. Takes priority over
           quark_wheel_url / quark_package; the caller sets it only when build-wheels
           succeeded.
+      use-universal-wheel:
+        required: false
+        type: boolean
+        default: false
+        description: >-
+          With use-prebuilt-wheel, resolve the same-run universal wheel (SHA-only
+          name, torch-less, JIT _C on import) instead of the native wheel.
+          Forwarded to resolve_prebuilt_wheel as is-universal. Distinct from
+          quark_wheel_universal, which governs the artifactory (quark_package) path.
 
 permissions:
   contents: read
@@ -174,19 +183,22 @@ jobs:
       uses: ./.github/actions/resolve_prebuilt_wheel
       with:
         enabled: ${{ inputs.use-prebuilt-wheel }}
+        is-universal: ${{ inputs.use-universal-wheel }}
         accelerator-version: ${{ inputs.accelerator_version }}
         python-version: ${{ inputs.python_version }}
         torch-version: ${{ inputs.torch_version }}
         onnxruntime-version: ${{ inputs.onnxruntime_version }}
     # The prebuilt path is downloaded under the workspace, which the container
-    # sees via the /scratch mount; it drives the install. It's a native wheel
-    # built for this leg's tuple, so universal=false. Otherwise fall back to the
-    # caller's quark_wheel_url / quark_wheel_universal.
+    # sees via the /scratch mount; it drives the install. universal mirrors
+    # use-universal-wheel so the JIT-fallback policy below stays consistent with
+    # what's installed (the universal wheel ships no precompiled _C). Otherwise
+    # fall back to the caller's quark_wheel_url / quark_wheel_universal.
     - name: Resolve wheel install spec
       id: wheel-spec
       shell: bash
       env:
         USE_WHEEL: ${{ inputs.use-prebuilt-wheel }}
+        USE_UNIVERSAL: ${{ inputs.use-universal-wheel }}
         WHEEL_PATH: ${{ steps.wheel-path.outputs.path }}
         FALLBACK_URL: ${{ inputs.quark_wheel_url }}
         FALLBACK_UNIVERSAL: ${{ inputs.quark_wheel_universal }}
@@ -194,7 +206,7 @@ jobs:
         set -euo pipefail
         if [[ "${USE_WHEEL}" == "true" ]]; then
           echo "path=${WHEEL_PATH}" >> "${GITHUB_OUTPUT}"
-          echo "universal=false" >> "${GITHUB_OUTPUT}"
+          echo "universal=${USE_UNIVERSAL}" >> "${GITHUB_OUTPUT}"
         else
           echo "path=${FALLBACK_URL}" >> "${GITHUB_OUTPUT}"
           echo "universal=${FALLBACK_UNIVERSAL}" >> "${GITHUB_OUTPUT}"
@@ -206,7 +218,7 @@ jobs:
         torch-version: ${{ inputs.torch_version }}
         # Keep the JIT policy consistent with what actually gets installed: a
         # native wheel ships precompiled _C, so the guard fails loud if it's missing.
-        universal: ${{ steps.wheel-spec.outputs.universal || 'true' }}
+        universal: ${{ steps.wheel-spec.outputs.universal }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy

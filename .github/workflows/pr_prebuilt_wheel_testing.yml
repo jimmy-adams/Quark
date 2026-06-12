@@ -9,7 +9,7 @@ name: PR check pipelines - Build, Test, Lint & Docs
 #
 # Architecture:
 #
-#   pr_wheel_testing.yml  (on: push[main,release], pull_request, workflow_dispatch)
+#   pr_prebuilt_wheel_testing.yml  (on: push[main,release], pull_request, workflow_dispatch)
 #   │
 #   ├─ pull_request / workflow_dispatch leg — build once, fan out to tests:
 #   │  ├─ build-wheels (uses _wheel_build.yml; uploads N content-addressed
@@ -32,15 +32,14 @@ name: PR check pipelines - Build, Test, Lint & Docs
 # doc and test-quick install the native wheel matching their (accel, py, torch,
 # ort) tuple. coverity still builds Quark from source.
 #
-# Single source of truth for the version tuple: the `versions` job below emits
-# the shared (py, torch, ort, transformers) versions plus the gpu/cpu
-# accelerators as outputs. build-wheels (producer) and every test-* leg
-# (consumer) BOTH read those outputs, so the wheel artifact name — keyed on
-# (accel, py, torch, ort) by ./.github/actions/compute_wheel_artifact_name —
-# cannot drift between upload (_wheel_build.yml) and download
-# (_ci_build_and_unittest.yml). The reusables no longer pin versions of their
-# own; they take them as inputs. Each reusable still owns its check-paths gate.
-# Bump versions in the `versions` job only.
+# Single source of truth for the version tuple: the `versions` job calls the
+# shared _latest_versions.yml reusable, which emits the (py, torch, ort, transformers)
+# versions plus the gpu/cpu accelerators. build-wheels (producer) and every
+# test-* leg (consumer) BOTH read those outputs, so the wheel artifact name —
+# keyed on (accel, py, torch, ort) by ./.github/actions/compute_wheel_artifact_name
+# — cannot drift between upload (_wheel_build.yml) and download
+# (_ci_build_and_unittest.yml). Bump versions in _latest_versions.yml (and the
+# matching workflow_dispatch input defaults below).
 
 on:
   # The PR test fan-out (build-wheels + test-*) runs on pull_request; the doc
@@ -72,11 +71,11 @@ on:
         type: boolean
         required: false
         default: false
-      # Version-tuple overrides for manual dispatch. Defaults mirror the canonical
-      # tuple in the `versions` job so the dispatch form is pre-filled and a plain
-      # "Run workflow" reproduces the PR path; edit a field to pin a one-off run.
-      # (These defaults only apply to workflow_dispatch — pull_request runs get the
-      # tuple from `versions`, which is why that job still owns the source of truth.)
+      # Version-tuple overrides for manual dispatch. Defaults pre-fill the
+      # Run-workflow form so a plain run reproduces the canonical tuple; edit a
+      # field to pin a one-off run. These mirror the canonical fallbacks in
+      # _latest_versions.yml (which still owns the values for push/PR events that
+      # carry no inputs) — keep the two in sync when bumping.
       python-version:
         description: 'Python version'
         type: string
@@ -118,40 +117,19 @@ permissions:
   pages: write
 
 jobs:
-  # Single source of truth for the version tuple. build-wheels and every test-*
-  # leg read these outputs, so producer and consumer of the content-addressed
-  # wheel cannot drift. Bump the canonical defaults here only; a workflow_dispatch
-  # run can override any field via the matching input.
-  #
-  # Runs on every trigger (no `if:` gate) — cheap, and the push path needs it too:
-  # the doc leg runs on push and reads this tuple, so keeping `versions` always-on
-  # lets `doc` consume `needs.versions.outputs.*` without duplicating the literals.
-  #
-  # accel/torch/ort follows the wheel catalog + published build images:
-  # rocm-7.2 -> torch 2.11.0, ort 1.25.1 (no torch2.11.0 build image exists for
-  # ort 1.23.2). The gpu accelerator serves the torch/cli/contrib legs; the cpu
-  # accelerator serves the ci/onnx legs.
+  # Single source of truth for the version tuple (see _latest_versions.yml). build-wheels
+  # and every test-* leg read these outputs, so producer and consumer of the
+  # content-addressed wheel cannot drift. workflow_dispatch overrides forward
+  # straight through (empty = canonical). Runs on every trigger (no `if:` gate):
+  # the doc leg runs on push and reads this tuple too.
   versions:
-    runs-on: [Ubuntu]
-    outputs:
-      python: ${{ steps.set.outputs.python }}
-      torch: ${{ steps.set.outputs.torch }}
-      onnxruntime: ${{ steps.set.outputs.onnxruntime }}
-      transformers: ${{ steps.set.outputs.transformers }}
-      gpu-accelerator: ${{ steps.set.outputs.gpu-accelerator }}
-      cpu-accelerator: ${{ steps.set.outputs.cpu-accelerator }}
-    steps:
-      - id: set
-        shell: bash
-        run: |
-          {
-            echo "python=${{ inputs.python-version || '3.13' }}"  # the latest version
-            echo "torch=${{ inputs.torch-version || '2.11.0' }}"  # the latest version
-            echo "onnxruntime=${{ inputs.onnxruntime-version || '1.25.1' }}"  # the latest version
-            echo "transformers=${{ inputs.transformers-version || '5.2.0' }}"  # the latest version
-            echo "gpu-accelerator=${{ inputs.gpu-accelerator || 'rocm-7.2' }}"  # the latest version
-            echo "cpu-accelerator=cpu"
-          } >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/_latest_versions.yml
+    with:
+      python-version: ${{ inputs.python-version }}
+      torch-version: ${{ inputs.torch-version }}
+      onnxruntime-version: ${{ inputs.onnxruntime-version }}
+      transformers-version: ${{ inputs.transformers-version }}
+      gpu-accelerator: ${{ inputs.gpu-accelerator }}
 
   build-wheels:
     # PR fan-out only: push events run the main-branch tests instead, which

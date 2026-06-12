@@ -10,6 +10,10 @@ inputs:
     description: "When 'true', resolve and fetch the prebuilt wheel; otherwise no-op (outputs stay empty so the caller falls back to a from-source install). Pass the caller's use-prebuilt-wheel boolean directly."
     required: false
     default: "false"
+  is-universal:
+    description: "When 'true', resolve the accelerator-agnostic universal wheel (SHA-only name); the version inputs below are ignored. Forwarded to compute_wheel_artifact_name."
+    required: false
+    default: "false"
   accelerator-version:
     description: "e.g. `rocm-7.2`, `cpu`."
     required: false
@@ -39,6 +43,7 @@ runs:
       id: name
       uses: ./.github/actions/compute_wheel_artifact_name
       with:
+        is-universal: ${{ inputs.is-universal }}
         accelerator-version: ${{ inputs.accelerator-version }}
         python-version: ${{ inputs.python-version }}
         torch-version: ${{ inputs.torch-version }}

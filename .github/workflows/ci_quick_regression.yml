@@ -3,7 +3,7 @@
 
 name: (Reusable) Small Regression Tests
 
-# Reusable workflow called by pr_wheel_testing.yml. Prepare-ptq-matrix keeps its
+# Reusable workflow called by pr_prebuilt_wheel_testing.yml. Prepare-ptq-matrix keeps its
 # `include-small-regression-tests` label gate so the orchestrator can call this
 # unconditionally and still skip the heavy PTQ tests on ordinary PRs.
 
@@ -18,6 +18,15 @@ on:
           Requires the caller to have a matching build-wheels matrix entry; the
           orchestrator sets it only when build-wheels succeeded. Defaults to false
           so standalone callers keep building from source.
+        type: boolean
+        required: false
+        default: false
+      use-universal-wheel:
+        description: >-
+          With use-prebuilt-wheel, install the accelerator-agnostic universal
+          wheel (SHA-only name, torch-less, JIT _C on import) instead of the
+          native wheel, so the regression exercises the universal build's
+          JIT-on-import path. Forwarded to _torch_llm_ptq_regression_tests.yml.
         type: boolean
         required: false
         default: false
@@ -380,6 +389,7 @@ jobs:
       # Force-empty the artifactory inputs so only the prebuilt-wheel / from-source
       # paths are reachable even if the reusable workflow defaults change.
       use-prebuilt-wheel: ${{ inputs.use-prebuilt-wheel }}
+      use-universal-wheel: ${{ inputs.use-universal-wheel }}
       quark_wheel_url: ''
       quark_package: ''
       quark_package_version: ''

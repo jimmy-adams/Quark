@@ -3,13 +3,13 @@
 
 name: (Reusable) Quark ONNX - Build and Test
 
-# Reusable workflow called by pr_wheel_testing.yml. See ci_build_and_unittest_torch.yml
+# Reusable workflow called by pr_prebuilt_wheel_testing.yml. See ci_build_and_unittest_torch.yml
 # for the full architectural rationale.
 
 on:
   workflow_call:
     inputs:
-      # Version tuple is supplied by the caller (pr_wheel_testing.yml's `versions`
+      # Version tuple is supplied by the caller (pr_prebuilt_wheel_testing.yml's `versions`
       # job) so this leg consumes exactly what build-wheels produced — no
       # independently pinned matrix that could drift from the uploaded wheel.
       python-version:
@@ -32,6 +32,11 @@ on:
         required: false
         type: string
         default: "cpu"
+      use-universal-wheel:
+        required: false
+        type: boolean
+        default: false
+        description: "Install the universal (torch-less, JIT _C on import) wheel instead of the prebuilt wheel. Forwarded to _ci_build_and_unittest.yml."
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -88,6 +93,7 @@ jobs:
       accelerator-version: ${{ inputs.accelerator-version }}
       # use-prebuilt-wheel routes through compute_wheel_artifact_name (see _ci_build_and_unittest.yml).
       use-prebuilt-wheel: true
+      use-universal-wheel: ${{ inputs.use-universal-wheel }}
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

@@ -1,0 +1,75 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Resolve CI version tuple
+
+# Single source of truth for the CI version tuple (py, torch, ort, transformers)
+# plus the gpu/cpu accelerators. Every workflow that builds a wheel (producer)
+# and every test leg that installs one (consumer) reads these outputs, so the
+# content-addressed wheel name cannot drift between upload and download — across
+# workflow files. The canonical literals live ONLY in the `set` step below; bump
+# them there. Callers may override any field via the matching input (empty =
+# canonical, so a caller can forward an unset dispatch input straight through).
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        required: false
+        default: ''
+      torch-version:
+        type: string
+        required: false
+        default: ''
+      onnxruntime-version:
+        type: string
+        required: false
+        default: ''
+      transformers-version:
+        type: string
+        required: false
+        default: ''
+      gpu-accelerator:
+        type: string
+        required: false
+        default: ''
+    outputs:
+      python:
+        value: ${{ jobs.set.outputs.python }}
+      torch:
+        value: ${{ jobs.set.outputs.torch }}
+      onnxruntime:
+        value: ${{ jobs.set.outputs.onnxruntime }}
+      transformers:
+        value: ${{ jobs.set.outputs.transformers }}
+      gpu-accelerator:
+        value: ${{ jobs.set.outputs.gpu-accelerator }}
+      cpu-accelerator:
+        value: ${{ jobs.set.outputs.cpu-accelerator }}
+
+jobs:
+  # accel/torch/ort follows the wheel catalog + published build images:
+  # rocm-7.2 -> torch 2.11.0, ort 1.25.1 (no torch2.11.0 build image exists for
+  # ort 1.23.2). The gpu accelerator serves the torch/cli/contrib legs; the cpu
+  # accelerator serves the ci/onnx legs.
+  set:
+    runs-on: [Ubuntu]
+    outputs:
+      python: ${{ steps.set.outputs.python }}
+      torch: ${{ steps.set.outputs.torch }}
+      onnxruntime: ${{ steps.set.outputs.onnxruntime }}
+      transformers: ${{ steps.set.outputs.transformers }}
+      gpu-accelerator: ${{ steps.set.outputs.gpu-accelerator }}
+      cpu-accelerator: ${{ steps.set.outputs.cpu-accelerator }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          {
+            echo "python=${{ inputs.python-version || '3.13' }}"  # the latest version
+            echo "torch=${{ inputs.torch-version || '2.11.0' }}"  # the latest version
+            echo "onnxruntime=${{ inputs.onnxruntime-version || '1.25.1' }}"  # the latest version
+            echo "transformers=${{ inputs.transformers-version || '5.2.0' }}"  # the latest version
+            echo "gpu-accelerator=${{ inputs.gpu-accelerator || 'rocm-7.2' }}"  # the latest version
+            echo "cpu-accelerator=cpu"
+          } >> "$GITHUB_OUTPUT"

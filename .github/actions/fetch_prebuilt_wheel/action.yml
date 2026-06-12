@@ -34,7 +34,7 @@ runs:
     - name: Download prebuilt wheel artifact
       # Pinned to the same major as _wheel_build.yml's upload step
       # (GHE 3.12 only ships @v3). @v3 has no cross-workflow download,
-      # but pr_wheel_testing.yml keeps producer and consumers in the same
+      # but pr_prebuilt_wheel_testing.yml keeps producer and consumers in the same
       # run, so same-run download suffices.
       uses: actions/download-artifact@v3
       with:

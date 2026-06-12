@@ -68,6 +68,16 @@ on:
           Install Quark from the wheel uploaded by _wheel_build.yml in the same
           run, instead of building from source. Artifact name is resolved via
           the compute_wheel_artifact_name composite shared with the upload side.
+      use-universal-wheel:
+        required: false
+        type: boolean
+        default: false
+        description: |
+          With use-prebuilt-wheel, install the accelerator-agnostic universal
+          wheel (SHA-only name, torch-less, JIT-compiles _C on import) instead
+          of the prebuilt wheel, so the suite validates the universal build. The
+          version inputs are ignored for the universal name (see
+          compute_wheel_artifact_name).
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: false
@@ -177,6 +187,9 @@ jobs:
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
         torch-version: ${{ inputs.torch-version }}
+        # The universal wheel ships no precompiled _C and must JIT on import, so
+        # the disable-fallback guard has to stay off for it.
+        universal: ${{ inputs.use-universal-wheel }}
     - name: Resolve GPU build architecture policy
       id: gpu-arch
       uses: ./.github/actions/get_gpu_build_arch_policy
@@ -191,6 +204,9 @@ jobs:
       uses: ./.github/actions/resolve_prebuilt_wheel
       with:
         enabled: ${{ inputs.use-prebuilt-wheel }}
+        # is-universal keys the name on the SHA alone; the version inputs below
+        # are ignored, so the same single universal artifact resolves on every leg.
+        is-universal: ${{ inputs.use-universal-wheel }}
         accelerator-version: ${{ inputs.accelerator-version }}
         python-version: ${{ inputs.python-version }}
         torch-version: ${{ inputs.torch-version }}
