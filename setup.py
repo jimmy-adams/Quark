@@ -539,7 +539,15 @@ setup(
     author="Advanced Micro Devices, Inc.",
     author_email="help@amd.com",
     license="MIT",
-    packages=find_packages(include=["quark", "quark.*"], exclude=["quark.contrib.dummy"]),
+    # In-package test directories (quark/contrib/*/test) must not ship in the wheel:
+    # installed into site-packages they create a second copy of e.g.
+    # quark.contrib.llm_eval.test.test_dataset_names, which collides with the
+    # source-tree copy at collection time ("import file mismatch"). Contrib tests
+    # always run from the source checkout, so excluding them from the wheel is safe.
+    packages=find_packages(
+        include=["quark", "quark.*"],
+        exclude=["quark.contrib.dummy", "*.test", "*.test.*", "*.tests", "*.tests.*"],
+    ),
     ext_modules=ext_modules,
     include_package_data=True,
     package_data=get_package_data(),
