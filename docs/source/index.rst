@@ -105,6 +105,7 @@ Key Features
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant>
    Auto SmoothQuant <tutorials/torch/auto_smoothquant_document_and_example>
    Activation-aware Weight Quantization (AWQ) <pytorch/awq_document>
+   SVD-Based Error Correction (SVDQuant) <pytorch/svdquant>
    Block Floating Point 16 <pytorch/tutorial_bfp16>
    Extensions <pytorch/extensions>
    Using MX (Microscaling) <pytorch/adv_mx>

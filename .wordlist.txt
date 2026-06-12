@@ -51,6 +51,8 @@ Anthropic
 api
 apis
 APIs
+AITER
+Aiter
 APL
 APL's
 appliable
@@ -665,6 +667,7 @@ Mixtral
 mkdir
 mlp
 mlperf
+MJHQ
 mmap
 mmdit
 MMDIT
