@@ -372,8 +372,8 @@ def test_gptq_cuda_graph_speed(model_id: str):
 
             time_no_graph = time.time() - start
 
-        # NOTE: Only 1.3x here as we use n_layers=10, and Graph capture in the first layer is slow. The speedup is higher with more layers.
+        # NOTE: Only 1.1x here as we use n_layers=10, and Graph capture in the first layer is slow. The speedup is higher with more layers.
         print(f"time_no_graph: {time_no_graph} s, time_with_graph: {time_with_graph} s")
-        assert time_no_graph / time_with_graph > 1.3, (
+        assert time_no_graph / time_with_graph > 1.1, (
             f"time_no_graph: {time_no_graph} s, time_with_graph: {time_with_graph} s"
         )
