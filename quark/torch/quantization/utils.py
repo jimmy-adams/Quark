@@ -16,6 +16,7 @@ from quark.common.data_type import BaseFP8_E5M3
 from quark.common.utils.import_utils import is_transformers_available
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.utils.accelerate_helper import clone_align_devices_hook
 from quark.torch.utils.torch_utils import setattr_recursive
 
 if is_transformers_available():
@@ -35,6 +36,26 @@ def is_aiter_available() -> bool:
     return _is_aiter_available()
 
 
+def _transfer_hf_hook(old_module: nn.Module, new_module: nn.Module) -> None:
+    """Move accelerate's ``_hf_hook`` from a replaced module to its replacement.
+
+    When a model is dispatched with ``device_map`` (e.g. ``"balanced"`` for a
+    large diffusion transformer), accelerate attaches an ``AlignDevicesHook``
+    that moves a module's inputs to its execution device and its outputs back.
+    Swapping the module via ``setattr`` would drop that hook and break
+    cross-device dispatch, so we clone it onto the replacement. Best-effort:
+    failures (or no hook / no accelerate) leave the replacement hook-free.
+    """
+    if not hasattr(old_module, "_hf_hook"):
+        return
+    try:
+        from accelerate.hooks import add_hook_to_module
+
+        add_hook_to_module(new_module, clone_align_devices_hook(old_module._hf_hook))
+    except Exception as e:  # pragma: no cover - depends on accelerate / device_map
+        logger.warning(f"Could not transfer accelerate _hf_hook to native layer: {e}")
+
+
 @dataclass(frozen=True)
 class RuntimeOptions:
     """Runtime toggles for native inference conversion."""
@@ -44,6 +65,9 @@ class RuntimeOptions:
     native_linear_mode: str = "auto"
     # Enable preshuffle kernels for the FP8 per-tensor native linear.
     use_preshuffle: bool = False
+    # For SVDQuant ErrorCorrectedModule layers: run the low-rank correction on
+    # a second CUDA stream so it overlaps the residual MXFP4 GEMM.
+    svdquant_overlap_streams: bool = False
 
 
 def clear_memory(weight: torch.Tensor | None = None) -> None:
@@ -330,6 +354,7 @@ def enable_native_inference(
     :rtype: int
     :raises ImportError: If Aiter is not installed.
     """
+    from quark.torch.algorithm.svdquant.svdquant import ErrorCorrectedModule
     from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
     from quark.torch.kernel.aiter import is_aiter_available
     from quark.torch.quantization.nn.modules import (
@@ -338,6 +363,9 @@ def enable_native_inference(
     )
     from quark.torch.quantization.nn.modules.aiter_fp8_inference_linear import (
         aiter_native_linear_from_module,
+    )
+    from quark.torch.quantization.nn.modules.aiter_svdquant_inference_linear import (
+        svdquant_native_linear_from_error_corrected_module,
     )
     from quark.torch.quantization.nn.modules.native_inference_linear_common import (
         NativeInferenceLinear,
@@ -362,15 +390,49 @@ def enable_native_inference(
         )
     forced_mode = mode_map[options.native_linear_mode]
 
+    # SVDQuant emits ErrorCorrectedModule wrappers (residual QParamsLinear +
+    # low-rank correction). Convert the whole wrapper to a single fused native
+    # layer rather than only its inner residual. ECMs are MXFP4, so they are
+    # converted only when the mode allows MXFP4 (auto / mxfp4). Inner submodules
+    # of every ECM are excluded from the plain QParamsLinear pass below so the
+    # residual is not also converted standalone (whether or not the ECM itself
+    # is converted here).
+    ecm_names = [name for name, module in model.named_modules() if isinstance(module, ErrorCorrectedModule)]
+    ecm_child_prefixes = tuple(name + "." for name in ecm_names)
+    convert_ecm = forced_mode in (None, NativeInferenceMode.MXFP4)
+
     candidates: list[str] = []
     for name, module in model.named_modules():
         if isinstance(module, NativeInferenceLinear):
+            continue
+        if name.startswith(ecm_child_prefixes):
             continue
         is_convertible_source = isinstance(module, QParamsLinear | QuantLinear)
         if is_convertible_source and getattr(module, "weight_quantizer", None) is not None:
             candidates.append(name)
 
     converted = 0
+
+    if convert_ecm:
+        for name in ecm_names:
+            ecm = model.get_submodule(name)
+            try:
+                native_layer = svdquant_native_linear_from_error_corrected_module(
+                    ecm,
+                    overlap_streams=options.svdquant_overlap_streams,
+                    use_preshuffle=options.use_preshuffle,
+                )
+            except (ValueError, ImportError) as e:
+                logger.warning(
+                    f"Could not enable SVDQuant native inference for '{name}': {e}. "
+                    f"Layer will use the eager ErrorCorrectedModule forward path."
+                )
+                continue
+            _transfer_hf_hook(ecm, native_layer)
+            setattr_recursive(model, name, native_layer)
+            del ecm
+            converted += 1
+
     for name in candidates:
         module = model.get_submodule(name)
         try:
@@ -384,6 +446,7 @@ def enable_native_inference(
                 f"Could not enable native inference for '{name}': {e}. Layer will use fallback forward path."
             )
             continue
+        _transfer_hf_hook(module, native_layer)
         setattr_recursive(model, name, native_layer)
         del module
         converted += 1
@@ -404,18 +467,34 @@ def disable_native_inference(model: nn.Module) -> int:
     :return: Number of layers converted back to base ``QParamsLinear``.
     :rtype: int
     """
-    from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+    from quark.torch.quantization.nn.modules.aiter_svdquant_inference_linear import (
+        AiterSVDQuantMXFP4NativeInferenceLinear,
+    )
     from quark.torch.quantization.nn.modules.native_inference_linear_common import (
         NativeInferenceLinear,
     )
 
-    replacements: list[tuple[str, QParamsLinear]] = []
+    # SVDQuant composites must be reverted to an ErrorCorrectedModule (not a
+    # single QParamsLinear), and their inner residual native linear must not be
+    # reverted independently.
+    svdquant_names = [
+        name for name, module in model.named_modules() if isinstance(module, AiterSVDQuantMXFP4NativeInferenceLinear)
+    ]
+    svdquant_child_prefixes = tuple(name + "." for name in svdquant_names)
+
+    replacements: list[tuple[str, nn.Module]] = []
     for name, module in model.named_modules():
-        if isinstance(module, NativeInferenceLinear):
+        if isinstance(module, AiterSVDQuantMXFP4NativeInferenceLinear):
+            replacements.append((name, module.to_error_corrected_module()))
+        elif isinstance(module, NativeInferenceLinear):
+            if name.startswith(svdquant_child_prefixes):
+                continue
             replacements.append((name, module.to_qparams_linear()))
 
-    for name, qpl in replacements:
-        setattr_recursive(model, name, qpl)
+    for name, restored in replacements:
+        old_module = model.get_submodule(name)
+        _transfer_hf_hook(old_module, restored)
+        setattr_recursive(model, name, restored)
 
     logger.info(f"Native inference disabled for {len(replacements)} layers.")
     return len(replacements)

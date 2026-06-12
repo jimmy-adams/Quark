@@ -62,6 +62,7 @@ from quark.torch.quantization.config.config import (  # noqa: E402
     QLayerConfig,
     SVDQuantConfig,
 )
+from quark.torch.quantization.utils import RuntimeOptions, enable_native_inference  # noqa: E402
 from quark.torch.utils.diffusers import get_calib_dataloader  # noqa: E402
 
 DEFAULT_NEGATIVE_PROMPT = "normal quality, low quality, worst quality, low res, blurry, nsfw, nude."
@@ -351,6 +352,47 @@ DEFAULT_CALIB_PROMPTS = [
 ]
 
 
+def _save_quantized_model(quantized_module: nn.Module, module_name: str, output_dir: str) -> None:
+    """Freeze and export the quantized model in the canonical (export) format.
+
+    This is the standard SVDQuant checkpoint (``ErrorCorrectedModule`` with a
+    ``QParamsLinear`` residual + the low-rank correction + smooth factors). It is
+    intentionally saved *before* any native-inference conversion so the on-disk
+    artifact is identical regardless of ``--native_inference`` -- native inference
+    is a runtime mode re-enabled after loading, not a save format.
+    """
+    print("Saving quantized model...")
+    try:
+        from quark.torch import save_params
+
+        frozen_model = ModelQuantizer.freeze(quantized_module)
+
+        for _, param in frozen_model.named_parameters():
+            if not param.is_contiguous():
+                param.data = param.data.contiguous()
+        for _, buffer in frozen_model.named_buffers():
+            if not buffer.is_contiguous():
+                buffer.data = buffer.data.contiguous()
+
+        save_params(frozen_model, model_type=module_name, export_dir=output_dir)
+
+        smooth_factors = {}
+        for name, module in frozen_model.named_modules():
+            if isinstance(module, ErrorCorrectedModule) and module.smooth_factor is not None:
+                smooth_factors[name] = module.smooth_factor.detach().cpu()
+        if smooth_factors:
+            sf_path = os.path.join(output_dir, "smooth_factors.pt")
+            torch.save(smooth_factors, sf_path)
+            print(f"✓ Saved {len(smooth_factors)} smooth_factors to {sf_path}")
+
+        print(f"✓ Model saved to: {output_dir}")
+    except Exception as e:
+        print(f"✗ ERROR saving model: {e}")
+        import traceback
+
+        traceback.print_exc()
+
+
 def test_quantization_mode(
     pipe,
     model_id: str,
@@ -374,6 +416,9 @@ def test_quantization_mode(
     gptq_percdamp: float = 0.01,
     gptq_actorder: bool = False,
     n_gen_steps: int = 50,
+    native_inference: bool = False,
+    native_linear_mode: str = "mxfp4",
+    svdquant_overlap_streams: bool = False,
 ) -> dict:
     """Test a single quantization mode. Returns a dict with test results."""
     print("\n" + "=" * 80)
@@ -486,6 +531,29 @@ def test_quantization_mode(
             "time": time.time() - start_time,
         }
 
+    if native_inference:
+        # Save the canonical checkpoint BEFORE converting to native inference, so
+        # the saved model matches the non-native run and loads via the standard
+        # SVDQuant path. (disable_native_inference() before save would instead
+        # drop the residual on export, since the reverted residual is a
+        # QParamsLinear that export does not re-emit inside the ErrorCorrectedModule.)
+        _save_quantized_model(quantized_module, module_name, output_dir)
+        print(f"Enabling native inference (mode={native_linear_mode}, overlap_streams={svdquant_overlap_streams})...")
+        try:
+            n_native = enable_native_inference(
+                quantized_module,
+                runtime_options=RuntimeOptions(
+                    native_linear_mode=native_linear_mode,
+                    svdquant_overlap_streams=svdquant_overlap_streams,
+                ),
+            )
+            print(f"✓ Native inference enabled for {n_native} layers")
+        except Exception as e:
+            print(f"✗ ERROR enabling native inference: {e}")
+            import traceback
+
+            traceback.print_exc()
+
     print("Generating test image...")
     try:
         output_image = generate_image(
@@ -519,49 +587,15 @@ def test_quantization_mode(
         is_valid = False
         image_path = None
 
-    print("Saving quantized model...")
-    try:
-        from quark.torch import save_params
-
-        frozen_model = ModelQuantizer.freeze(quantized_module)
-
-        for name, param in frozen_model.named_parameters():
-            if not param.is_contiguous():
-                param.data = param.data.contiguous()
-        for name, buffer in frozen_model.named_buffers():
-            if not buffer.is_contiguous():
-                buffer.data = buffer.data.contiguous()
-
-        save_params(
-            frozen_model,
-            model_type=module_name,
-            export_dir=output_dir,
-        )
-
-        smooth_factors = {}
-        for name, module in frozen_model.named_modules():
-            if isinstance(module, ErrorCorrectedModule) and module.smooth_factor is not None:
-                smooth_factors[name] = module.smooth_factor.detach().cpu()
-
-        if smooth_factors:
-            sf_path = os.path.join(output_dir, "smooth_factors.pt")
-            torch.save(smooth_factors, sf_path)
-            print(f"✓ Saved {len(smooth_factors)} smooth_factors to {sf_path}")
-
-        print(f"✓ Model saved to: {output_dir}")
-
-    except Exception as e:
-        print(f"✗ ERROR saving model: {e}")
-        import traceback
-
-        traceback.print_exc()
+    if not native_inference:
+        # Non-native run: save after generation. (Native runs save the canonical
+        # checkpoint before enabling native inference, above.)
+        _save_quantized_model(quantized_module, module_name, output_dir)
 
     with contextlib.suppress(NameError):
         del test_pipe
     with contextlib.suppress(NameError):
         del quantized_module
-    with contextlib.suppress(NameError):
-        del frozen_model
     gc.collect()
     torch.cuda.empty_cache()
 
@@ -718,6 +752,24 @@ def main():
         "(default: 50 for FLUX, 30 for others)",
     )
     parser.add_argument(
+        "--native_inference",
+        action="store_true",
+        help="After quantization, enable Aiter native inference (replaces ErrorCorrectedModule / "
+        "QParamsLinear layers with fused native kernels) before generating the test image.",
+    )
+    parser.add_argument(
+        "--native_linear_mode",
+        type=str,
+        default="mxfp4",
+        choices=["auto", "fp8_per_tensor", "mxfp4"],
+        help="Native inference linear mode (only used with --native_inference).",
+    )
+    parser.add_argument(
+        "--svdquant_overlap_streams",
+        action="store_true",
+        help="Run the SVDQuant low-rank correction on a second CUDA stream to overlap the residual GEMM.",
+    )
+    parser.add_argument(
         "--output_dir",
         type=str,
         default="./test_svdquant_results",
@@ -839,6 +891,9 @@ def main():
             gptq_percdamp=args.gptq_percdamp,
             gptq_actorder=args.gptq_actorder,
             n_gen_steps=args.n_gen_steps,
+            native_inference=args.native_inference,
+            native_linear_mode=args.native_linear_mode,
+            svdquant_overlap_streams=args.svdquant_overlap_streams,
         )
 
         results.append(result)
