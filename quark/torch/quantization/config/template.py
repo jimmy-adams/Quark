@@ -26,6 +26,7 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP4Spec,
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
+    ProgressiveSpec,
     QConfig,
     QLayerConfig,
     ScaleQuantSpec,
@@ -325,6 +326,46 @@ class AmdFP4GlobalScaleScheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
+class INT4_FP8Scheme(QuantizationScheme):
+    """Scheme with INT4 weights and FP8 activations (a.k.a. "W4A8").
+
+    The scheme name follows the ``<weight_format>_<activation_format>`` convention, the same
+    style as ``mxfp4_fp8``. Concretely:
+
+    Weight  (4-bit, INT4):
+        - Quantized to INT4 (4-bit signed integer), the final stored weight format.
+        - Quantization is *progressive* (two stages): the high-precision weight is first
+          quantized to FP8 E4M3 per-tensor, then that result is re-quantized to INT4.
+        - INT4 stage is per-channel (ch_axis=0), symmetric, static (no runtime calibration),
+          using min-max observation, half-even rounding, and a float32 scale.
+
+    Activation (8-bit, FP8):
+        - Quantized to FP8 E4M3 (8-bit floating point, 4 exponent / 3 mantissa bits).
+        - Per-tensor, dynamic (scale computed at runtime from each input), min-max, float32 scale.
+
+    This matches the AMD-Quark INT4-weight / FP8-activation recipe used by models such as
+    ``amd/Kimi-K2-Thinking-W4A8``.
+    """
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        # Weight: progressive two-stage quantization, FP8 E4M3 per-tensor static -> INT4 per-channel static.
+        weight_spec = ProgressiveSpec(
+            first_stage=FP8E4M3PerTensorSpec(observer_method="min_max", scale_type="float32", is_dynamic=False),
+            second_stage=Int4PerChannelSpec(
+                symmetric=True, scale_type="float32", round_method="half_even", ch_axis=0, is_dynamic=False
+            ),
+        ).to_quantization_spec()
+        # Activation: FP8 E4M3 per-tensor dynamic.
+        input_spec = FP8E4M3PerTensorSpec(
+            observer_method="min_max", scale_type="float32", is_dynamic=True
+        ).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class QuantizationSchemeCollection:
     """Collection for quantization schemes."""
 
@@ -368,6 +409,9 @@ class QuantizationSchemeCollection:
         # amdfp4 quantization schemes
         self._schemes["amdfp4"] = AmdFP4Scheme(group_size=16)
         self._schemes["amdfp4_g32"] = AmdFP4Scheme(group_size=32)
+
+        # INT4 weight (progressive FP8 E4M3 -> INT4 per-channel) + FP8 E4M3 dynamic activation ("W4A8")
+        self._schemes["int4_fp8"] = INT4_FP8Scheme()
 
         # MX6 quantization schemes
         self._schemes["mx6"] = MX6Scheme()
@@ -485,6 +529,7 @@ class LLMTemplate:
             - mxfp6_e2m3
             - mx6
             - bfp16
+            - int4_fp8
         - The quantization algorithms supported by the template are:
             - awq
             - gptq

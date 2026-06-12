@@ -12,9 +12,12 @@ from quark.torch.quantization.config import template as template_module
 from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
     AWQConfig,
+    FP8E4M3PerTensorSpec,
     GPTQConfig,
+    Int4PerChannelSpec,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
+    ProgressiveSpec,
     QConfig,
     QLayerConfig,
     QronosConfig,
@@ -134,6 +137,7 @@ def test_supported_schemes():
         "amdfp4_g32",
         "amdfp4_global16",
         "amdfp4_global32",
+        "int4_fp8",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
@@ -284,6 +288,51 @@ def test_ptpc_fp8_scheme():
     assert config.global_quant_config.input_tensors.dtype == Dtype.fp8_e4m3
     assert config.global_quant_config.input_tensors.is_dynamic is True
     assert config.global_quant_config.input_tensors.ch_axis == 1
+
+
+def _build_kimi_k2_w4a8_reference_config():
+    """Build the W4A8 reference config from the amd/Kimi-K2-Thinking-W4A8 model card.
+
+    This is the exact ``get_config()`` published in the model card's quantization script
+    (https://huggingface.co/amd/Kimi-K2-Thinking-W4A8), reproduced verbatim so the
+    ``int4_fp8`` template scheme can be asserted equivalent to it field by field.
+    """
+    input_spec = FP8E4M3PerTensorSpec(
+        observer_method="min_max", scale_type="float32", is_dynamic=True
+    ).to_quantization_spec()
+    weight_spec = ProgressiveSpec(
+        first_stage=FP8E4M3PerTensorSpec(observer_method="min_max", scale_type="float32", is_dynamic=False),
+        second_stage=Int4PerChannelSpec(
+            symmetric=True, scale_type="float32", round_method="half_even", is_dynamic=False, ch_axis=0
+        ),
+    ).to_quantization_spec()
+    return QConfig(global_quant_config=QLayerConfig(input_tensors=input_spec, weight=weight_spec))
+
+
+def test_int4_fp8_scheme():
+    """Test the int4_fp8 scheme is field-for-field equivalent to the amd/Kimi-K2-Thinking-W4A8 model card.
+
+    The generated config is compared against the model card's published ``get_config()`` so that
+    every quantization spec field (dtype, qscheme, ch_axis, is_dynamic, symmetric, round_method,
+    scale_type, observer_cls, etc.) is guaranteed to match exactly.
+    """
+    reference_config = _build_kimi_k2_w4a8_reference_config()
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int4_fp8")
+    assert isinstance(config, QConfig)
+
+    reference_weight_stages = reference_config.global_quant_config.weight
+    generated_weight_stages = config.global_quant_config.weight
+    assert isinstance(generated_weight_stages, list)
+    assert len(generated_weight_stages) == len(reference_weight_stages) == 2
+
+    # Compare the full serialized spec so any field divergence from the model card is caught.
+    assert generated_weight_stages[0].to_dict() == reference_weight_stages[0].to_dict()
+    assert generated_weight_stages[1].to_dict() == reference_weight_stages[1].to_dict()
+    assert (
+        config.global_quant_config.input_tensors.to_dict()
+        == reference_config.global_quant_config.input_tensors.to_dict()
+    )
 
 
 def test_mxfp4_scheme():
