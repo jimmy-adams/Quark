@@ -1193,6 +1193,106 @@ def _single_stage_quantize_weight(
         output_weight_map[tensor_name + "_scale"] = safetensor_filename
 
 
+def _scale_quantize_weight(
+    tensor: torch.Tensor,
+    tensor_name: str,
+    layer_name: str,
+    weight_config_stages: list[QTensorConfig],
+    quantized_tensors: dict[str, torch.Tensor],
+    output_weight_map: dict[str, str] | None,
+    safetensor_filename: str,
+    device: str | torch.device,
+) -> None:
+    """
+    Quantize a weight with a two-stage *scale-quant* spec and store the packed result.
+
+    Unlike progressive (cascaded) quantization, the second stage of a scale-quant
+    spec does not re-quantize the weight; it quantizes the first stage's per-group
+    scale. This is the NVFP4 wire format used by NVIDIA Model-Optimizer and
+    ``amd/Kimi-K2.6-NVFP4``:
+
+    - first stage: FP4 per-group weight quantization (group_size 16, fp32 scale).
+    - second stage: that per-group scale is itself quantized to FP8-E4M3, tied
+      together by a single per-tensor global scale (scale-of-scale).
+
+    To stay byte-identical with the regular (non file-to-file) export and avoid
+    re-deriving the two-level scaling math, this reuses the same export machinery
+    the regular path uses: build a :class:`SequentialRealQuantizer` from an
+    observed :class:`SequentialQuantize` via :func:`get_real_quantizer`, then call
+    ``to_real_quantize_params`` (packs the FP4 weight using the f32 block scale)
+    followed by ``maybe_convert_and_transpose_scale`` (quantizes the block scale to
+    FP8). This is the same order :meth:`ExportBuilder._real_quantize` uses.
+
+    The output tensors stored are:
+
+    - ``tensor_name``: U8-packed FP4 nibbles (2 codes per byte, inner dim halved).
+    - ``tensor_name + "_scale"``: F8_E4M3 per-group block scale (the scale itself,
+      quantized to FP8).
+    - ``tensor_name + "_scale_2"``: F32 per-tensor global scale (scale-of-scale).
+
+    :param torch.Tensor tensor: The weight tensor to quantize.
+    :param str tensor_name: The full tensor name (e.g., ``"layers.0.ffn.experts.0.w1.weight"``).
+    :param str layer_name: The layer name (e.g., ``"layers.0.ffn.experts.0.w1"``).
+    :param list[QTensorConfig] weight_config_stages: List of exactly 2 ``QTensorConfig`` objects
+        from ``ScaleQuantSpec.to_quantization_spec()`` (second stage has ``is_scale_quant=True``).
+    :param dict[str, torch.Tensor] quantized_tensors: Output dictionary to store quantized tensors (modified in-place).
+    :param dict[str, str] | None output_weight_map: Output weight map to update (modified in-place). Can be ``None``.
+    :param str safetensor_filename: The safetensor filename for weight map entries.
+    :param str | torch.device device: Device used for tensor operations, needed for cache cleanup.
+
+    :return: None
+    """
+    # Imported lazily to avoid a circular import (the export module imports from
+    # quark.torch.quantization at module load time).
+    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+
+    assert len(weight_config_stages) == 2, (
+        f"Scale-quant quantization for {layer_name} requires exactly 2 stages, got {len(weight_config_stages)}"
+    )
+
+    # Observe the weight with Quark's SequentialQuantize so all scales (including
+    # the global combined-division scale set up in its __init__) are computed
+    # exactly as the regular NVFP4 path does.
+    sequential_quantizer = FakeQuantizeBase.get_fake_quantize(weight_config_stages, device=device)
+    sequential_quantizer = sequential_quantizer.to(device)
+    sequential_quantizer.enable_observer()
+    sequential_quantizer.disable_fake_quant()
+    with torch.no_grad():
+        _ = sequential_quantizer(tensor.to(device))
+
+    # Reuse the regular export path: build a SequentialRealQuantizer from the
+    # observed quantizer, then pack the weight and the block scale in the same
+    # order ExportBuilder._real_quantize uses.
+    real_quantizer = get_real_quantizer(
+        qspec=weight_config_stages,
+        quantizer=sequential_quantizer,
+        reorder=True,
+        real_quantized=True,
+        float_dtype=tensor.dtype,
+        device=device,
+    )
+
+    # The global per-tensor scale (scale-of-scale) is the second stage's scale;
+    # capture it as F32 before maybe_convert_and_transpose_scale mutates state.
+    weight_scale_2 = real_quantizer[1].scale.contiguous()
+
+    # to_real_quantize_params packs the FP4 weight using the still-f32 block scale;
+    # maybe_convert_and_transpose_scale then quantizes the block scale to FP8.
+    packed_weight = real_quantizer.to_real_quantize_params(tensor.to(device))
+    real_quantizer.maybe_convert_and_transpose_scale()
+    weight_scale_fp8 = real_quantizer[0].scale
+
+    quantized_tensors[tensor_name] = packed_weight.contiguous()
+    quantized_tensors[tensor_name + "_scale"] = weight_scale_fp8.contiguous()
+    quantized_tensors[tensor_name + "_scale_2"] = weight_scale_2
+    if output_weight_map is not None:
+        output_weight_map[tensor_name + "_scale"] = safetensor_filename
+        output_weight_map[tensor_name + "_scale_2"] = safetensor_filename
+
+    del packed_weight, weight_scale_fp8, real_quantizer, sequential_quantizer
+    _empty_cache_if_cuda(device)
+
+
 def _progressive_quantize_weight(
     tensor: torch.Tensor,
     tensor_name: str,
@@ -1409,18 +1509,36 @@ def _quantize_and_save_safetensor_shard(
             weight_config = layer_config.weight
 
             if isinstance(weight_config, list):
-                # Progressive quantization (e.g., FP8 -> INT4 two-step quantization)
-                # weight_config is a list[QTensorConfig] from ProgressiveSpec.to_quantization_spec()
-                _progressive_quantize_weight(
-                    tensor=tensor,
-                    tensor_name=tensor_name,
-                    layer_name=layer_name,
-                    weight_config_stages=weight_config,
-                    quantized_tensors=quantized_tensors,
-                    output_weight_map=output_weight_map,
-                    safetensor_filename=safetensor_filename,
-                    device=device,
-                )
+                # Two-stage weight config (a list[QTensorConfig]). Two distinct
+                # semantics share this shape, distinguished by is_scale_quant on
+                # the second stage:
+                #   - scale-quant (NVFP4): the second stage quantizes the first
+                #     stage's per-group scale, not the weight. Emits the packed
+                #     NVFP4 wire format via _scale_quantize_weight.
+                #   - progressive (e.g. FP8 -> INT4): the weight is quantized in
+                #     two cascaded stages via _progressive_quantize_weight.
+                if len(weight_config) == 2 and getattr(weight_config[1], "is_scale_quant", False):
+                    _scale_quantize_weight(
+                        tensor=tensor,
+                        tensor_name=tensor_name,
+                        layer_name=layer_name,
+                        weight_config_stages=weight_config,
+                        quantized_tensors=quantized_tensors,
+                        output_weight_map=output_weight_map,
+                        safetensor_filename=safetensor_filename,
+                        device=device,
+                    )
+                else:
+                    _progressive_quantize_weight(
+                        tensor=tensor,
+                        tensor_name=tensor_name,
+                        layer_name=layer_name,
+                        weight_config_stages=weight_config,
+                        quantized_tensors=quantized_tensors,
+                        output_weight_map=output_weight_map,
+                        safetensor_filename=safetensor_filename,
+                        device=device,
+                    )
             else:
                 # Single-stage quantization
                 assert isinstance(weight_config, QTensorConfig), f"weight config for {layer_name} must be QTensorConfig"
