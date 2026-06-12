@@ -4,59 +4,46 @@
 #
 
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import torch
 import torch.nn as nn
 from tqdm import tqdm
 
 from quark.common.utils.log import ScreenLogger
 from quark.torch.export.config.config import JsonExporterConfig
+
+if TYPE_CHECKING:
+    from quark.torch.quantization.config.config import QConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
-from quark.torch.export.utils import find_patterns_groups
-from quark.torch.quantization.inverse_quantizer import (
-    dequantize_prequantized_to_linear,
-    find_prequantized_linears,
+from quark.torch.export.prequantized_layer_handler import (
+    dequantize_prequantized_linears,
+    preserve_prequantized_layers,
 )
+from quark.torch.export.utils import find_patterns_groups
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import SequentialQuantize
 from quark.torch.utils import getattr_recursive, setattr_recursive
 
 logger = ScreenLogger(__name__)
 
-_MODEL_DTYPE_NAME_TO_TORCH_DTYPE = {
-    "float16": torch.float16,
-    "bfloat16": torch.bfloat16,
-    "float32": torch.float32,
-}
-_SUPPORTED_MODEL_DEFAULT_DTYPES = set(_MODEL_DTYPE_NAME_TO_TORCH_DTYPE.values())
-
-
-def _resolve_model_default_dtype(model: nn.Module) -> torch.dtype | None:
-    """Resolve the explicit model-level dtype for export fallback modules."""
-    for dtype_value in (
-        getattr(model, "dtype", None),
-        getattr(getattr(model, "config", None), "torch_dtype", None),
-        getattr(getattr(model, "config", None), "dtype", None),
-    ):
-        if isinstance(dtype_value, torch.dtype):
-            if dtype_value in _SUPPORTED_MODEL_DEFAULT_DTYPES:
-                return dtype_value
-            continue
-        if isinstance(dtype_value, str):
-            resolved_dtype = _MODEL_DTYPE_NAME_TO_TORCH_DTYPE.get(dtype_value.lower())
-            if resolved_dtype is not None:
-                return resolved_dtype
-
-    return None
-
 
 class ModelPostProcessor:
     def __init__(
-        self, model: nn.Module, export_config: JsonExporterConfig, custom_mode: str, output_quant: bool
+        self,
+        model: nn.Module,
+        export_config: JsonExporterConfig,
+        custom_mode: str,
+        output_quant: bool,
+        quantization_config: QConfig | None = None,
     ) -> None:
         self._model = model
         self._config = export_config
         self.custom_mode = custom_mode
         self.output_quant = output_quant
+        self._quantization_config = quantization_config
 
     @property
     def model(self) -> nn.Module:
@@ -89,17 +76,15 @@ class ModelPostProcessor:
         logger.info("Model post process start.")
         logger.info("Simplifying quantized operators...")
 
-        # First pass: handle pre-quantized linears that were NOT quantized by Quark
-        # These need to be converted to nn.Linear for export compatibility
-        prequant_converted_count = 0
-        model_dtype = _resolve_model_default_dtype(self._model)
-        for name, module in tqdm(find_prequantized_linears(self._model), desc="Converting pre-quantized linears"):
-            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
-            setattr_recursive(self._model, name, dequant_linear)
-            prequant_converted_count += 1
-
-        if prequant_converted_count > 0:
-            logger.info(f"Converted {prequant_converted_count} pre-quantized linears to nn.Linear")
+        if getattr(self._quantization_config, "keep_prequantized_layers", False):
+            preserve_prequantized_layers(
+                model=self._model,
+                custom_mode=self.custom_mode,
+                pack_method=self._config.pack_method,
+                quantization_config=self._quantization_config,
+            )
+        else:
+            dequantize_prequantized_linears(self._model)
 
         def _release_module_tensors(module: QuantLinear) -> None:
             """Release heavyweight tensor references from an exported QuantLinear."""

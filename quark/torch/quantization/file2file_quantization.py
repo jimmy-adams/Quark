@@ -488,6 +488,7 @@ def _recover_compressed_tensors_weights(
     )
 
     compressor_cls = BaseCompressor.get_value_from_registry(compression_format)
+    compressor = compressor_cls()
 
     # Known per-module parameter suffixes for compressed-tensors formats.
     compression_param_suffixes = {
@@ -538,11 +539,13 @@ def _recover_compressed_tensors_weights(
 
     logger.info(f"Decompressing {len(quantized_module_paths)} compressed_tensors quantized weights...")
 
-    # Decompress each module's state dict individually.
+    # Decompress each module's state dict individually via the public
+    # ``BaseCompressor.decompress`` API.
+    scheme = QuantizationScheme(targets=[], weights=quant_args)
     for module_path, module_state_dict in module_state_dicts.items():
-        scheme = QuantizationScheme(targets=["Linear"], weights=quant_args)
-        decompressed = compressor_cls.decompress(module_state_dict, scheme)
-        recovered_tensors[f"{module_path}.weight"] = decompressed["weight"]
+        recovered_tensors[f"{module_path}.weight"] = compressor.decompress(state_dict=module_state_dict, scheme=scheme)[
+            "weight"
+        ]
 
     logger.info(f"Decompressed {len(quantized_module_paths)} weights, total tensors: {len(recovered_tensors)}")
 
@@ -1984,7 +1987,7 @@ def _build_exclude_aware_quant_config(
         "group_size": source_quantization_config.get("group_size", None),
         "block_size": weight_block_size,
         "is_dynamic": False,
-        "observer_cls": "PerBlock2DMinMAXObserver",
+        "observer_cls": "PerBlock2DMinMaxObserver",
         "qscheme": "per_block",
         "round_method": source_quantization_config.get("round_method", "half_even"),
         "scale_type": weight_scale_type,

@@ -171,7 +171,7 @@ def _collect_lost_mxfp4_layers(model: nn.Module, linear_namespace: set[str]) -> 
     along with the Quark scheme to requantize them with. Reads
     ``model.config.quantization_config`` populated by HF at load.
     """
-    quantization_config = getattr(getattr(model, "config", None), "quantization_config", None)
+    quantization_config = getattr(model.config, "quantization_config", None)
     quant_method = _read_quant_config_field(quantization_config, "quant_method")
     # HF may store the method as an enum (e.g. QuantizationMethod.MXFP4) whose value is the string we want.
     quant_method = getattr(quant_method, "value", quant_method)

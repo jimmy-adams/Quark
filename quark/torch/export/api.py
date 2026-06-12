@@ -132,7 +132,12 @@ class SafetensorsExporter(BaseExporter):
     """Base exporter for Safetensors format."""
 
     def __init__(
-        self, model: torch.nn.Module, output_dir: Path, custom_mode: str, weight_format: str, pack_method: str
+        self,
+        model: torch.nn.Module,
+        output_dir: Path,
+        custom_mode: str,
+        weight_format: str,
+        pack_method: str,
     ) -> None:
         super().__init__()
 
@@ -196,22 +201,21 @@ class SafetensorsExporter(BaseExporter):
             min_kv_scale=getattr(quant_config, "min_kv_scale", 0.0),
         )
 
-        if quant_config is not None:
-            # Prepare quantization configuration
-            quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config)
-
-            # Update model config with quantization info
-            self.model.config.update({"quantization_config": quantization_config_dict})
-
-        # Process model for export
+        # Process model before building the config dict below, so preserve-prequantized
+        # mutations to `layer_quant_config` / `exclude` land in the saved config.json.
         processor = ModelPostProcessor(
             self.model,
             temp_json_config,
             custom_mode=self.custom_mode,
             output_quant=quant_config is not None and quant_config.global_quant_config.output_tensors is not None,
+            quantization_config=quant_config,
         )
         processor.merge_scale()
         processed_model = processor.get_processed_model()
+
+        if quant_config is not None:
+            quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config)
+            self.model.config.update({"quantization_config": quantization_config_dict})
 
         # Export cache state dict if present
         cache_state_dict = {}
@@ -567,7 +571,6 @@ def export_safetensors(
 
         * ``"reorder"``: reorder the real_quantized parameters layout for hardware.
         * ``"order"``: keep the original real_quantized parameters layout.
-
     :return: ``None``
 
     Example:

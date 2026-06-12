@@ -29,7 +29,8 @@ from quark.torch.export.constants import (
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer, get_real_quantizer
-from quark.torch.quantization.config.config import QConfig
+from quark.torch.export.prequantized_config_converter import convert_prequantized_module_to_quark_config
+from quark.torch.quantization.config.config import QConfig, QTensorConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.inverse_quantizer import (
     dequantize_prequantized_to_linear,
@@ -188,6 +189,64 @@ def find_patterns_groups(patterns: list[list[str]] | None, layer_names: list[str
     return pattern_groups
 
 
+def _quant_tensor_configs_match(a: QTensorConfig | None, b: QTensorConfig | None) -> bool:
+    """Return True if two QTensorConfig instances describe the same quantization
+    scheme. Used to decide whether a pre-quantized source's native format
+    matches the saved layer config — i.e. whether PreserveBuilder can copy bits
+    directly, or the module must be dequantized so ImportBuilder re-quantizes.
+    """
+    if a is None or b is None:
+        return a is b
+
+    def _norm_block(x: Any) -> Any:
+        return tuple(x) if isinstance(x, list | tuple) else x
+
+    return (
+        a.dtype == b.dtype
+        and a.qscheme == b.qscheme
+        and a.group_size == b.group_size
+        and _norm_block(a.block_size) == _norm_block(b.block_size)
+    )
+
+
+def _route_prequantized_layers(
+    model: nn.Module, quantization_config: QConfig, model_dtype: torch.dtype | None
+) -> tuple[int, int]:
+    """Route each pre-quantized linear to the right reload strategy.
+
+    - Not in saved quant config → dequantize to nn.Linear.
+    - In saved config but config does NOT match source's native format
+      (e.g. base FP8 layer re-quantized to mxfp4) → dequantize so the
+      downstream ``_map_to_quark`` re-quantizes from float weights.
+    - In saved config and config matches source's native format
+      → leave as-is; PreserveBuilder will copy the bits directly.
+
+    Returns ``(converted_count, preserved_count)``.
+    """
+    converted = 0
+    preserved = 0
+    for name, module in tqdm(find_prequantized_linears(model), desc="Processing pre-quantized linears"):
+        layer_config = get_layer_quant_config(quantization_config, nn.Linear, name)
+        if layer_config is None:
+            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
+            setattr_recursive(model, name, dequant_linear)
+            converted += 1
+            del module
+            torch.cuda.empty_cache()
+            continue
+
+        native_config = convert_prequantized_module_to_quark_config(module)
+        if native_config is None or not _quant_tensor_configs_match(native_config.weight, layer_config.weight):
+            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
+            setattr_recursive(model, name, dequant_linear)
+            converted += 1
+            del module
+            torch.cuda.empty_cache()
+        else:
+            preserved += 1
+    return converted, preserved
+
+
 def _build_quantized_model(
     model: nn.Module, model_config: "PretrainedConfig", model_state_dict: dict[str, Any]
 ) -> nn.Module:
@@ -243,24 +302,15 @@ def _build_quantized_model(
     # TODO: doing this here, frankly I don't like. We need in the future to have a proper better solution.
     # reload=True: remove `gate_up_proj` in any case, and do not modify the router.
     preprocess_for_quantization(model, reload=True)
-    # First pass: Handle pre-quantized linears NOT in quantization list
-    # These need to be converted to nn.Linear for compatibility
-    prequant_converted_count = 0
     model_dtype = getattr(getattr(model, "config", None), "torch_dtype", None)
-    for name, module in tqdm(find_prequantized_linears(model), desc="Processing pre-quantized linears"):
-        # Check if this layer is in the quantization list
-        # Use nn.Linear as the type to check since pre-quantized linears are treated as Linear
-        layer_config = get_layer_quant_config(quantization_config, nn.Linear, name)
-        if layer_config is None:
-            # Not in quantization list → dequantize to nn.Linear
-            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
-            setattr_recursive(model, name, dequant_linear)
-            prequant_converted_count += 1
-            del module
-            torch.cuda.empty_cache()
+    prequant_converted_count, prequant_preserved_count = _route_prequantized_layers(
+        model, quantization_config, model_dtype
+    )
 
     if prequant_converted_count > 0:
-        logger.info(f"Converted {prequant_converted_count} pre-quantized linears (not in quant list) to nn.Linear")
+        logger.info(f"Converted {prequant_converted_count} pre-quantized linears to nn.Linear (not preserved)")
+    if prequant_preserved_count > 0:
+        logger.info(f"Kept {prequant_preserved_count} pre-quantized linears for in-place preserve")
 
     # Replace modules with quantized versions
     if is_real_quantized_mode:

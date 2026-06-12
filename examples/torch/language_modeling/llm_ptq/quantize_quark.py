@@ -150,6 +150,7 @@ def _build_quant_config(args: argparse.Namespace, model_config_type: str):
         exclude_layers=args.exclude_layers,
         algo_configs=algo_configs if algo_configs else None,
     )
+    quant_config.keep_prequantized_layers = not args.no_keep_prequantized_layers
     return quant_config
 
 
@@ -582,6 +583,13 @@ if __name__ == "__main__":
         help="Whether to export weights compressed or uncompressed",
         default="real_quantized",
         choices=["fake_quantized", "real_quantized"],
+    )
+    parser.add_argument(
+        "--no_keep_prequantized_layers",
+        action="store_true",
+        help="Force dequantization of excluded pre-quantized layers to bf16/fp16 on export. "
+        "By default (flag omitted), such layers are preserved in their original quantized format "
+        "(converted to Quark format); unsupported formats fall back to dequantization with a warning.",
     )
 
     # Argument for saving
