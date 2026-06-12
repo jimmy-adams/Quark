@@ -237,7 +237,7 @@ jobs:
               model_name: Kimi-K2-Instruct-0905
               model_path_suffix: moonshotai/Kimi-K2-Instruct-0905
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -265,7 +265,7 @@ jobs:
               model_name: Kimi-K2-Thinking
               model_path_suffix: moonshotai/Kimi-K2-Thinking
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -289,11 +289,91 @@ jobs:
               eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
               eval_trust_remote_code: true
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
+            # MXFP4 weights (MoE/experts) + ptpc_fp8 on all self_attn layers,
+            # a.k.a. "MXFP4-AttnFP8". Same Kimi-K2-Thinking source as the
+            # w_mxfp4_a_mxfp4 entry above; only the attention precision differs
+            # (--layer_quant_scheme '*self_attn*' ptpc_fp8). Both mxfp4 and
+            # ptpc_fp8 are native Quark schemes, so no customized_cfg change is
+            # needed. AITER is enabled here per the dev recipe for this variant.
+            - cfg_name: "w_mxfp4_attn_fp8"
+              model_name: Kimi-K2-Thinking
+              model_path_suffix: moonshotai/Kimi-K2-Thinking
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              eval_backend: "lm_eval"
+              eval_tp_size: 8
+              eval_gsm8k: true
+              eval_ppl: true
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
+              eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_lm_eval_install: "false"
+              eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
+              eval_trust_remote_code: true
+              eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
+            # ---------------------------------------------------------------
+            # PLACEHOLDER (disabled): Kimi-K2-Thinking W4A8 re-quantization.
+            # Source = moonshotai/Kimi-K2-Thinking (same as above).
+            # Recipe (from the standalone script): weights = ProgressiveSpec
+            #   FP8E4M3-per-tensor(static) -> Int4-per-channel(sym); activations
+            #   = FP8E4M3-per-tensor(dynamic); exclude *self_attn* *mlp.gate
+            #   *lm_head *mlp.{gate,up,down}_proj *shared_experts*.
+            # TODO before enabling (many things still to confirm):
+            #   1. This recipe is NOT a native Quark scheme and is built directly
+            #      in Python today, so it must FIRST be registered by name in
+            #      .github/scripts/_torch_llm_ptq_regression_tests/customized_cfg.py
+            #      (add a register_* fn + SCHEME_REGISTRARS entry) so that
+            #      `--quant_scheme <name>` works through run_torch_quant.py.
+            #   2. Proposed scheme name (confirm/rename):
+            #        w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic
+            #   3. Confirm vLLM image / env vars / serve args / eval recipe for
+            #      the served W4A8 output (likely same Kimi tool/reasoning parser).
+            # - cfg_name: "w_int4_a_fp8"
+            #   model_name: Kimi-K2-Thinking
+            #   model_path_suffix: moonshotai/Kimi-K2-Thinking
+            #   quant_scheme: w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic   # TODO: register in customized_cfg.py
+            #   base_params: "--quant_scheme w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts* --file2file_quantization"
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 1
+            #   runner: MI325
+            #   eval_with_vllm: true
+            #   eval_backend: "lm_eval"
+            #   eval_tp_size: 8
+            #   eval_gsm8k: true
+            #   eval_ppl: true
+            #   eval_gsm8k_num_fewshot: 5
+            #   eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+            #   eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+            #   eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"   # TODO confirm
+            #   eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"           # TODO confirm
+            #   eval_vllm_accelerator_version: rocm-7.0
+            #   eval_vllm_os_version: ubuntu-22.04
+            #   eval_vllm_python_version: "3.12"
+            #   eval_vllm_pytorch_version: "2.9.1"
+            #   eval_vllm_reinstall_from_source: "false"
+            #   eval_lm_eval_install: "false"
+            #   eval_vllm_env_vars: ""        # TODO confirm
+            #   eval_trust_remote_code: true
+            #   eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"   # TODO confirm
+            # ---------------------------------------------------------------
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2.5
               model_path_suffix: moonshotai/Kimi-K2.5
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -317,6 +397,73 @@ jobs:
               eval_vllm_reinstall_from_source: "false"
               eval_trust_remote_code: true
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
+            # Kimi-K2.5 MXFP4 weights + ptpc_fp8 on all self_attn layers
+            # (MXFP4-AttnFP8), reproducing amd/Kimi-K2.5-MXFP4-AttnFP8 from the
+            # moonshotai/Kimi-K2.5 source. gsm8k-only eval. AITER enabled per recipe.
+            - cfg_name: "w_mxfp4_attn_fp8"
+              model_name: Kimi-K2.5
+              model_path_suffix: moonshotai/Kimi-K2.5
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              eval_backend: "lm_eval"
+              eval_tp_size: 4
+              eval_gsm8k: true
+              eval_gsm8k_num_fewshot: 5
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
+              eval_vllm_selector_vllm_version: "0.17.0"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"
+              eval_vllm_reinstall_from_source: "false"
+              eval_trust_remote_code: true
+              eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
+            # ---------------------------------------------------------------
+            # PLACEHOLDER (disabled): Kimi-K2.5 W4A8 re-quantization.
+            # Source = moonshotai/Kimi-K2.5 (same as the MXFP4-AttnFP8 entry above).
+            # Recipe: weights = ProgressiveSpec FP8E4M3-per-tensor(static) ->
+            #   Int4-per-channel(sym); activations = FP8E4M3-per-tensor(dynamic).
+            # TODO before enabling:
+            #   1. The W4A8 scheme is NOT yet a native Quark scheme. Dev must FIRST
+            #      add it to the LLMTemplate so that `--quant_scheme <name>` resolves
+            #      through run_torch_quant.py (no temporary customized_cfg.py reg).
+            #   2. Scheme name (confirm): w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic
+            #   3. Confirm exclude_layers for multimodal K2.5 (mm_projector / vision_tower).
+            # - cfg_name: "w_int4_a_fp8"
+            #   model_name: Kimi-K2.5
+            #   model_path_suffix: moonshotai/Kimi-K2.5
+            #   quant_scheme: w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic   # TODO: add to template
+            #   base_params: "--quant_scheme w_int4_per_channel_sym_progressive_a_fp8_per_tensor_dynamic --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts* *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 1
+            #   runner: MI325
+            #   eval_with_vllm: true
+            #   eval_backend: "lm_eval"
+            #   eval_tp_size: 4
+            #   eval_gsm8k: true
+            #   eval_gsm8k_num_fewshot: 5
+            #   eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+            #   eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
+            #   eval_vllm_selector_vllm_version: "0.17.0"
+            #   eval_vllm_accelerator_version: rocm-7.0
+            #   eval_vllm_os_version: ubuntu-22.04
+            #   eval_vllm_python_version: "3.12"
+            #   eval_vllm_pytorch_version: "2.9.1"
+            #   eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
+            #   eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"        # TODO confirm
+            #   eval_vllm_reinstall_from_source: "false"
+            #   eval_trust_remote_code: true
+            #   eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
+            # ---------------------------------------------------------------
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-4.7
               model_path_suffix: zai-org/GLM-4.7
@@ -970,7 +1117,7 @@ jobs:
               model_name: Kimi-K2.6
               model_path_suffix: moonshotai/Kimi-K2.6
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *mlp.gate.linear *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *mm_projector* *vision_tower* --file2file_quantization"
+              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *mlp.gate.linear *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
               transformers_version: "5.5.4"
               export_flag: true
               export_format: hf_format
