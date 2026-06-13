@@ -128,6 +128,26 @@ Quark Quantization Arguments
 - ``--quark_quantization_mode``: Quantization mode - ``fp8`` (FP8 E4M3) or ``mxfp4`` (OCP MXFP4). Default: ``fp8``
 - ``--quark_dynamic_quantization``: Use dynamic quantization (default: True). Set to False for static quantization with calibration.
 
+Native Inference
+~~~~~~~~~~~~~~~~
+
+For xDiT integrations that call Quark directly, enable native inference after the transformer or UNet has been quantized and before it is assigned back to the pipeline. This converts eligible quantized ``Linear`` layers to Aiter-backed native inference modules.
+
+.. code-block:: python
+
+   from quark.torch.quantization.api import ModelQuantizer
+   from quark.torch.quantization.utils import RuntimeOptions
+
+   quantized_model = quantizer.quantize_model(model_to_quantize)
+
+   runtime_options = RuntimeOptions(native_linear_mode="fp8_per_tensor")
+   quantized_model = ModelQuantizer.freeze(
+       quantized_model,
+       runtime_options=runtime_options,
+   )
+
+Use ``native_linear_mode="mxfp4"`` with MXFP4 quantization. The conversion should run after xDiT loads the model and before the first inference call, matching the point where ``xdit_quark_inference.py`` applies Quark quantization.
+
 Quantization Modes
 ------------------
 

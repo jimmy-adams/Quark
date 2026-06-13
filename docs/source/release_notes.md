@@ -48,6 +48,7 @@ The **universal wheel** remains the default on [PyPI](https://pypi.org/project/a
 
 - Support for Python 3.11 up to 3.13
 - Support NVFP4 quantization
+- Support native inference for xDiT and Diffusers workflows
 
 #### Model Support
 
