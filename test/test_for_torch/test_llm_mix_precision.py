@@ -2854,7 +2854,16 @@ def _make_fake_llm(input_ids, target_logprob=-2.0, with_logprobs=True):
     def tokenizer(text, return_tensors=None):
         return SimpleNamespace(input_ids=torch.tensor([input_ids], dtype=torch.long))
 
-    def generate(prompts_arg, sampling_params=None):
+    def generate(prompts_arg, sampling_params=None, **kwargs):
+        """Generate deterministic prompt_logprobs for testing.
+        Args:
+            prompts_arg: List of prompt dictionaries containing prompt_token_ids
+            sampling_params: Sampling parameters with prompt_logprobs setting
+            **kwargs: Additional keyword arguments (unused)
+        Returns:
+            List of SimpleNamespace objects with prompt_logprobs attribute
+        """
+        assert sampling_params.kw["prompt_logprobs"] == 1
         assert sampling_params.kw["prompt_logprobs"] == 1
         outs = []
         for p in prompts_arg:
