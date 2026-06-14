@@ -209,7 +209,18 @@ jobs:
           echo "universal=${USE_UNIVERSAL}" >> "${GITHUB_OUTPUT}"
         else
           echo "path=${FALLBACK_URL}" >> "${GITHUB_OUTPUT}"
-          echo "universal=${FALLBACK_UNIVERSAL}" >> "${GITHUB_OUTPUT}"
+          # Default empty -> true to match install_quark's
+          # QUARK_WHEEL_UNIVERSAL=${QUARK_WHEEL_UNIVERSAL:-true}. The automatic
+          # nightly is workflow_run-triggered and forwards an EMPTY
+          # quark_wheel_universal (no dispatch inputs; an explicitly-passed ""
+          # overrides this reusable's default "true"). Without this default the
+          # install side treats "" as "true" (universal py3-none-any wheel, no
+          # precompiled _C) while the JIT guard below treats "" as "false" (guard
+          # ON) -> import hard-fails: "hw_emulation not available and
+          # QUARK_BUILD_DISABLE_JIT_FALLBACK is set". Normalizing here keeps the
+          # guard (jit-fallback) and the install env (QUARK_WHEEL_UNIVERSAL) in
+          # agreement for every caller of this reusable.
+          echo "universal=${FALLBACK_UNIVERSAL:-true}" >> "${GITHUB_OUTPUT}"
         fi
     - name: Check JIT Fallback
       id: jit-fallback

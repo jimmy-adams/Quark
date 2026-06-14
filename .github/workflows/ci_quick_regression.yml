@@ -50,6 +50,47 @@ on:
         type: string
         required: false
         default: '1.25.1'
+      # Artifactory / direct-wheel install passthrough. These let schedule-driven
+      # callers (e.g. weekly_cuda_reg.yml) install a PUBLISHED wheel instead of
+      # the same-run prebuilt wheel / source build. All default to the
+      # prebuilt-wheel / from-source path, so PR callers
+      # (pr_prebuilt_wheel_testing.yml) and the nightly universal pipeline
+      # (nightly_universal_wheel.yml) that omit them are unaffected. They are
+      # forwarded verbatim to _torch_llm_ptq_regression_tests.yml, where the
+      # install priority is use-prebuilt-wheel > quark_wheel_url > quark_package
+      # > source.
+      quark_wheel_url:
+        description: >-
+          Direct wheel URL (or local path) to install instead of building from
+          source. Highest priority: when set, quark_package / quark_package_version
+          are ignored. Default '' (unused).
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: >-
+          Artifactory package to install instead of building from source
+          (e.g. amd-quark-nightly). Ignored when quark_wheel_url is set.
+          Default '' (build from source / use the prebuilt wheel).
+        type: string
+        required: false
+        default: ''
+      quark_package_version:
+        description: >-
+          Optional exact nightly version (e.g. 0.12.dev20260601) for
+          quark_package; empty installs the latest. Ignored when quark_wheel_url
+          is set. Default ''.
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: >-
+          true (default) installs the universal py3-none-any wheel; false installs
+          the native wheel matching this runner's accelerator/torch/python. Only
+          used on the artifactory (quark_package) path. Default 'true'.
+        type: string
+        required: false
+        default: 'true'
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -61,7 +102,19 @@ permissions:
 
 jobs:
   Prepare-ptq-matrix:
-    if: contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
+    # Schedule / manual callers (weekly_cuda_reg.yml, nightly_universal_wheel.yml)
+    # always run the small regression. On the PR orchestrator
+    # (pr_prebuilt_wheel_testing.yml, triggered by push + pull_request) keep the
+    # label gate: run only on PRs carrying 'include-small-regression-tests', and
+    # never on plain push. github.event_name reflects the CALLER's triggering
+    # event inside this reusable. Without the schedule/dispatch branch, the label
+    # gate is false for non-PR events, skipping Prepare-ptq-matrix (and the
+    # Run-ptq-tests job that needs it) -- the symptom being a run that jumps
+    # straight to the consolidation/report job.
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
     runs-on: [Ubuntu]
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
@@ -384,13 +437,17 @@ jobs:
       transformers_version: 5.2.0   # The latest version
       accelerator_version: ${{ inputs.accelerator_version }}
       os_version: ubuntu-22.04
-      # When use-prebuilt-wheel is true, fetch the native wheel build-wheels
-      # produced this run for the tuple above; otherwise build from current source.
-      # Force-empty the artifactory inputs so only the prebuilt-wheel / from-source
-      # paths are reachable even if the reusable workflow defaults change.
+      # Install priority in the downstream reusable:
+      #   use-prebuilt-wheel > quark_wheel_url > quark_package > source.
+      # PR / nightly callers pass use-prebuilt-wheel (native or universal same-run
+      # wheel); schedule callers (weekly_cuda_reg.yml) leave use-prebuilt-wheel
+      # false and pass quark_package to install a published artifactory wheel.
+      # The artifactory inputs default to '' so callers that omit them keep the
+      # prebuilt-wheel / from-source behavior.
       use-prebuilt-wheel: ${{ inputs.use-prebuilt-wheel }}
       use-universal-wheel: ${{ inputs.use-universal-wheel }}
-      quark_wheel_url: ''
-      quark_package: ''
-      quark_package_version: ''
+      quark_wheel_url: ${{ inputs.quark_wheel_url }}
+      quark_package: ${{ inputs.quark_package }}
+      quark_package_version: ${{ inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit

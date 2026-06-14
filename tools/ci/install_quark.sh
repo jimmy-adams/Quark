@@ -302,6 +302,26 @@ quark_assert_wheel_matches_env() {
     exit 1
 }
 
+quark_relax_jit_guard_for_universal() {
+    # A universal (py3-none-any) wheel ships no precompiled _C and JIT-compiles
+    # the kernel on import BY DESIGN. The QUARK_BUILD_DISABLE_JIT_FALLBACK guard
+    # (set by get_torch_disable_jit_fallback_policy for torch>=2.10) is meant for
+    # NATIVE wheels -- it turns a missing precompiled _C into a hard error. If a
+    # workflow sets that guard but then installs a UNIVERSAL wheel (e.g. the guard
+    # action's `universal` input disagreed with what was actually installed, as
+    # happened when an empty quark_wheel_universal reached the guard as "false"
+    # but install as "true"), `import quark` hard-fails with:
+    #   "hw_emulation not available and QUARK_BUILD_DISABLE_JIT_FALLBACK is set".
+    # install_quark and the test run in the SAME shell, so clearing the guard here
+    # lets the universal wheel JIT as intended -- making the system self-correct
+    # regardless of how the workflow plumbed the input. This fires ONLY for
+    # genuine universal wheels, so the native-wheel packaging guard stays intact.
+    if [[ -n "${QUARK_BUILD_DISABLE_JIT_FALLBACK:-}" ]]; then
+        echo "[install_quark] Installed a universal (py3-none-any) wheel; unsetting QUARK_BUILD_DISABLE_JIT_FALLBACK so the kernel can JIT-compile on import (the guard only applies to native wheels)."
+        unset QUARK_BUILD_DISABLE_JIT_FALLBACK
+    fi
+}
+
 install_quark_from_artifactory() {
     # Selects WHICH wheel variant to install from artifactory by the SAME
     # dimensions the publish workflow builds them with (universal vs native; and
@@ -327,6 +347,8 @@ install_quark_from_artifactory() {
     # install is misleading (the universal wheel is torch/accelerator-agnostic).
     if [[ "${want_universal}" == "true" ]]; then
         echo "Installing ${package_name} (${branch_name_or_version:-latest}) from artifactory (universal=true; torch/accelerator-agnostic, JIT on import)..."
+        # A universal wheel must JIT on import, so clear any native-wheel guard.
+        quark_relax_jit_guard_for_universal
     else
         echo "Installing ${package_name} (${branch_name_or_version:-latest}) from artifactory (universal=false, accel=${variant_accel:-n/a}, torch=${variant_torch:-n/a}, py=${variant_py:-n/a}, os=${variant_os})..."
     fi
@@ -519,6 +541,15 @@ install_quark_from_wheel_file() {
     else
         echo "ERROR: '${wheel_path_or_url}' is neither a wheel URL nor an existing local .whl file."
         exit 1
+    fi
+
+    # A universal (py3-none-any) wheel must JIT on import, so clear any
+    # native-wheel guard the workflow may have set (e.g. quark_wheel_url points
+    # at a universal wheel but quark_wheel_universal wasn't set to true).
+    local installed_fname="${wheel_path_or_url##*/}"   # basename of path or URL
+    installed_fname="${installed_fname%%\?*}"          # drop any URL query string
+    if [[ "${installed_fname}" == *-py3-none-any.whl ]]; then
+        quark_relax_jit_guard_for_universal
     fi
 
     # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
