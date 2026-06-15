@@ -76,4 +76,4 @@ Type Constraints
 
 - **T** in ( tensor(float) ):
 
-Constrain input and output types to float tensors.
+Constrain input and output types to float32 or float16 tensors.

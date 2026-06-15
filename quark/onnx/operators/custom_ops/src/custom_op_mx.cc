@@ -115,29 +115,134 @@ Ort::Value MXFixNeuronKernel::do_mx(Ort::Value& input) {
   return output;
 }
 
+Ort::Value MXFixNeuronKernel::cast_to_fp32(
+  OrtKernelContext* context, Ort::Value& input
+) {
+  if (!op_cast_to_fp32_init_) {
+    int64_t to = static_cast<int64_t>(ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
+    Ort::OpAttr attr =
+      Ort::OpAttr("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
+    op_cast_to_fp32_ = Ort::Op::Create(
+      info_copy_, "Cast", "", 13, nullptr, nullptr, 0, &attr, 1, 1, 1
+    );
+    op_cast_to_fp32_init_ = true;
+  }
+
+  std::vector<int64_t> dimensions =
+    input.GetTensorTypeAndShapeInfo().GetShape();
+  size_t element_count = input.GetTensorTypeAndShapeInfo().GetElementCount();
+  Buffer b(element_count * sizeof(float));
+  tmp_buffers_.push_back(b);
+
+  auto output = Ort::Value::CreateTensor<float>(
+    input.GetTensorMemoryInfo(), (float*)b.get_data_ptr(), element_count,
+    dimensions.data(), dimensions.size()
+  );
+
+  const OrtValue* inputs[1] = {input};
+  OrtValue* outputs[1] = {output};
+  op_cast_to_fp32_.Invoke(context, inputs, 1, outputs, 1);
+#ifdef USE_CUDA
+  cudaDeviceSynchronize();
+#endif
+  return output;
+}
+
+Ort::Value MXFixNeuronKernel::cast_to_fp16(
+  OrtKernelContext* context, Ort::Value& input
+) {
+  if (!op_cast_to_fp16_init_) {
+    int64_t to = static_cast<int64_t>(ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16);
+    Ort::OpAttr attr =
+      Ort::OpAttr("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
+    op_cast_to_fp16_ = Ort::Op::Create(
+      info_copy_, "Cast", "", 13, nullptr, nullptr, 0, &attr, 1, 1, 1
+    );
+    op_cast_to_fp16_init_ = true;
+  }
+
+  std::vector<int64_t> dimensions =
+    input.GetTensorTypeAndShapeInfo().GetShape();
+  size_t element_count = input.GetTensorTypeAndShapeInfo().GetElementCount();
+  Buffer b(element_count * 2);
+  tmp_buffers_.push_back(b);
+
+  auto output = Ort::Value::CreateTensor(
+    input.GetTensorMemoryInfo(), b.get_data_ptr(), element_count * 2,
+    dimensions.data(), dimensions.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16
+  );
+
+  const OrtValue* inputs[1] = {input};
+  OrtValue* outputs[1] = {output};
+  op_cast_to_fp16_.Invoke(context, inputs, 1, outputs, 1);
+#ifdef USE_CUDA
+  cudaDeviceSynchronize();
+#endif
+  return output;
+}
+
 void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
   Ort::KernelContext ctx(context);
   auto input_value = ctx.GetInput(0);
   std::vector<int64_t> dimensions =
     input_value.GetTensorTypeAndShapeInfo().GetShape();
-  auto input_tensor = Ort::Value::CreateTensor<float>(
-    input_value.GetTensorMemoryInfo(),
-    const_cast<float*>(input_value.GetTensorData<float>()),
-    input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
-    dimensions.data(), dimensions.size()
-  );
+
+  auto input_dtype = input_value.GetTensorTypeAndShapeInfo().GetElementType();
+  is_fp16_input_ = (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16);
+
+  Ort::Value fp32_input{nullptr};
+  if (is_fp16_input_) {
+    size_t elem_count =
+      input_value.GetTensorTypeAndShapeInfo().GetElementCount();
+    auto fp16_tensor = Ort::Value::CreateTensor(
+      input_value.GetTensorMemoryInfo(),
+      const_cast<void*>(
+        static_cast<const void*>(input_value.GetTensorRawData())
+      ),
+      elem_count * 2, dimensions.data(), dimensions.size(),
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16
+    );
+    fp32_input = cast_to_fp32(context, fp16_tensor);
+  }
+
+  auto input_tensor = [&]() -> Ort::Value {
+    if (is_fp16_input_) {
+      return Ort::Value::CreateTensor<float>(
+        fp32_input.GetTensorMemoryInfo(),
+        const_cast<float*>(fp32_input.GetTensorData<float>()),
+        fp32_input.GetTensorTypeAndShapeInfo().GetElementCount(),
+        dimensions.data(), dimensions.size()
+      );
+    } else {
+      return Ort::Value::CreateTensor<float>(
+        input_value.GetTensorMemoryInfo(),
+        const_cast<float*>(input_value.GetTensorData<float>()),
+        input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
+        dimensions.data(), dimensions.size()
+      );
+    }
+  }();
 
 #ifdef USE_CUDA
   cudaDeviceSynchronize();
 #endif
   Ort::Value ret{nullptr};
   if (input_tensor.GetTensorTypeAndShapeInfo().GetElementCount() == 1) {
-    ret = Ort::Value::CreateTensor<float>(
-      input_value.GetTensorMemoryInfo(),
-      const_cast<float*>(input_value.GetTensorData<float>()),
-      input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
-      dimensions.data(), dimensions.size()
-    );
+    if (is_fp16_input_) {
+      ret = Ort::Value::CreateTensor<float>(
+        fp32_input.GetTensorMemoryInfo(),
+        const_cast<float*>(fp32_input.GetTensorData<float>()),
+        fp32_input.GetTensorTypeAndShapeInfo().GetElementCount(),
+        dimensions.data(), dimensions.size()
+      );
+    } else {
+      ret = Ort::Value::CreateTensor<float>(
+        input_value.GetTensorMemoryInfo(),
+        const_cast<float*>(input_value.GetTensorData<float>()),
+        input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
+        dimensions.data(), dimensions.size()
+      );
+    }
   } else if (dimensions.size() == 1) {
     auto padded_tensor = pad(context, input_tensor, block_size_);
     auto mx_tensor = do_mx(padded_tensor);
@@ -162,20 +267,38 @@ void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
 #ifdef USE_CUDA
   cudaDeviceSynchronize();
 #endif
-  auto output = ctx.GetOutput(0, ret.GetTensorTypeAndShapeInfo().GetShape());
 
+  if (is_fp16_input_) {
+    auto fp16_ret = cast_to_fp16(context, ret);
+    auto output =
+      ctx.GetOutput(0, fp16_ret.GetTensorTypeAndShapeInfo().GetShape());
 #ifdef USE_CUDA
-  cudaMemcpy(
-    output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
-    output.GetTensorTypeAndShapeInfo().GetElementCount() * 4,
-    cudaMemcpyKind::cudaMemcpyDeviceToDevice
-  );
+    cudaMemcpy(
+      output.GetTensorMutableRawData(), fp16_ret.GetTensorMutableRawData(),
+      output.GetTensorTypeAndShapeInfo().GetElementCount() * 2,
+      cudaMemcpyKind::cudaMemcpyDeviceToDevice
+    );
 #else
-  memcpy(
-    output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
-    output.GetTensorTypeAndShapeInfo().GetElementCount() * 4
-  );
+    memcpy(
+      output.GetTensorMutableRawData(), fp16_ret.GetTensorMutableRawData(),
+      output.GetTensorTypeAndShapeInfo().GetElementCount() * 2
+    );
 #endif
+  } else {
+    auto output = ctx.GetOutput(0, ret.GetTensorTypeAndShapeInfo().GetShape());
+#ifdef USE_CUDA
+    cudaMemcpy(
+      output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
+      output.GetTensorTypeAndShapeInfo().GetElementCount() * 4,
+      cudaMemcpyKind::cudaMemcpyDeviceToDevice
+    );
+#else
+    memcpy(
+      output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
+      output.GetTensorTypeAndShapeInfo().GetElementCount() * 4
+    );
+#endif
+  }
 
   for (Buffer b : tmp_buffers_) {
     b.release();

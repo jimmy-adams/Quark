@@ -32,7 +32,15 @@ from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks
 
 
-def create_custom_op(element_dtype: str, output_dir: str) -> None:
+def create_custom_op(element_dtype: str, output_dir: str, use_fp16: bool = False) -> None:
+    """Create an ONNX model with a single MX custom op and save it to output_dir.
+
+    Args:
+        element_dtype: MX element data type (e.g. "fp8_e4m3", "int8", "fp4_e2m1").
+        output_dir: Directory to save the generated ONNX model.
+        use_fp16: If True, use float16 input/output tensors; otherwise use float32.
+    """
+    tensor_type = TensorProto.FLOAT16 if use_fp16 else TensorProto.FLOAT
     graph_def = helper.make_graph(
         nodes=[
             helper.make_node(
@@ -48,8 +56,8 @@ def create_custom_op(element_dtype: str, output_dir: str) -> None:
             )
         ],
         name="test-model",
-        inputs=[helper.make_tensor_value_info("input", TensorProto.FLOAT, shape=None)],
-        outputs=[helper.make_tensor_value_info("out", TensorProto.FLOAT, shape=None)],
+        inputs=[helper.make_tensor_value_info("input", tensor_type, shape=None)],
+        outputs=[helper.make_tensor_value_info("out", tensor_type, shape=None)],
     )
     model_def = helper.make_model(
         graph_def,
@@ -235,6 +243,105 @@ def load_test_case_result():
     return result
 
 
+def compare_fixed_data_fp16(output_dir: str, elem_dtype: str, device_type: str = "CPU") -> None:
+    """Compare MX quantization results between Quark torch and ONNX custom op using fixed data with fp16 I/O.
+
+    Args:
+        output_dir: Directory containing the ONNX model.
+        elem_dtype: MX element data type key (e.g. "fp8_e4m3").
+        device_type: Execution provider device type ("CPU", "CUDA", or "ROCM").
+    """
+    result = load_test_case_result()
+    test_tensor = result["input"]
+
+    block_size, axis = 32, 1
+    mx_element_dtype = quark_supported_elem_dtype[elem_dtype]
+    _, _, emax = get_dtype_params(mx_element_dtype)
+    block_x = reshape_to_blocks(test_tensor, block_size, axis)
+    scale, _ = torch.max(torch.abs(block_x), dim=axis + 1, keepdim=True)
+    scale = torch.pow(2, torch.floor(torch.log2(scale)) - emax)
+
+    quark_output_tensor = fake_quantize_mx(
+        input_tensor=test_tensor.clone(),
+        scale=scale,
+        mx_element_dtype=mx_element_dtype,
+        axis=axis,
+        block_size=block_size,
+        scale_calculation_mode="floor",
+    )
+
+    so = onnxruntime.SessionOptions()
+    so.register_custom_ops_library(get_library_path(device_type))
+    onnx_model_path = Path(output_dir, "test.onnx").as_posix()
+    ort_session = onnxruntime.InferenceSession(onnx_model_path, so, providers=[device_type + "ExecutionProvider"])
+    ort_inputs = {"input": test_tensor.numpy().astype(np.float16)}
+
+    start_time = time.perf_counter() * 1000
+    onnx_output_fp16 = ort_session.run(None, ort_inputs)[0]
+    end_time = time.perf_counter() * 1000
+
+    onnx_output_tensor = torch.from_numpy(onnx_output_fp16.astype(np.float32))
+
+    max_diff = torch.max(abs(quark_output_tensor - onnx_output_tensor))
+    assert max_diff <= 1.0, (
+        f"The {elem_dtype} FP16 quantization result has a difference {max_diff} between quark torch and onnx"
+    )
+
+    print(
+        f"Verified {elem_dtype} on {device_type} for MX fixneuron FP16 with fixed data, "
+        f"the difference is {max_diff} and it costs {end_time - start_time:.2f}ms"
+    )
+
+
+def compare_random_data_fp16(output_dir: str, elem_dtype: str, device_type: str = "CPU") -> None:
+    """Compare MX quantization results between Quark torch and ONNX custom op using random data with fp16 I/O.
+
+    Args:
+        output_dir: Directory containing the ONNX model.
+        elem_dtype: MX element data type key (e.g. "fp8_e4m3").
+        device_type: Execution provider device type ("CPU", "CUDA", or "ROCM").
+    """
+    onnx_model_path = Path(output_dir, "test.onnx").as_posix()
+    test_tensor = torch.randn(1, 32, 8, 8)
+
+    block_size, axis = 32, 1
+    mx_element_dtype = quark_supported_elem_dtype[elem_dtype]
+    _, _, emax = get_dtype_params(mx_element_dtype)
+    block_x = reshape_to_blocks(test_tensor, block_size, axis)
+    scale, _ = torch.max(torch.abs(block_x), dim=axis + 1, keepdim=True)
+    scale = torch.pow(2, torch.floor(torch.log2(scale)) - emax)
+
+    quark_output_tensor = fake_quantize_mx(
+        input_tensor=test_tensor.clone(),
+        scale=scale,
+        mx_element_dtype=mx_element_dtype,
+        axis=axis,
+        block_size=block_size,
+        scale_calculation_mode="floor",
+    )
+
+    so = onnxruntime.SessionOptions()
+    so.register_custom_ops_library(get_library_path(device_type))
+    ort_session = onnxruntime.InferenceSession(onnx_model_path, so, providers=[device_type + "ExecutionProvider"])
+    ort_inputs = {"input": test_tensor.numpy().astype(np.float16)}
+
+    start_time = time.perf_counter() * 1000
+    onnx_output_fp16 = ort_session.run(None, ort_inputs)[0]
+    end_time = time.perf_counter() * 1000
+
+    onnx_output_tensor = torch.from_numpy(onnx_output_fp16.astype(np.float32))
+
+    max_diff = torch.max(abs(quark_output_tensor - onnx_output_tensor))
+    assert max_diff <= 1.0, (
+        f"The {elem_dtype} FP16 quantization result has a difference {max_diff} between quark torch and onnx"
+    )
+
+    print(
+        f"Verified {elem_dtype} on {device_type} for MX fixneuron FP16 with random data, "
+        f"the difference is {max_diff} and it costs {end_time - start_time:.2f}ms"
+    )
+
+
 def compare_fixed_data(output_dir: str, elem_dtype: str, device_type: str = "CPU") -> None:
     result = load_test_case_result()
     test_tensor = result["input"]
@@ -347,6 +454,34 @@ def verify_mx_fixneuron(output_dir: str) -> None:
             compare_random_data(output_dir, key, "ROCM")
         elif "CUDAExecutionProvider" in onnxruntime.get_available_providers():
             compare_random_data(output_dir, key, "CUDA")
+
+
+def verify_mx_fixneuron_fp16(output_dir: str) -> None:
+    """Verify MX custom op with fp16 input/output for all supported element dtypes.
+
+    Args:
+        output_dir: Directory to save and load the generated ONNX models.
+    """
+    for key in quark_supported_elem_dtype:
+        if key == "fp4":
+            create_custom_op("fp4_e2m1", output_dir, use_fp16=True)
+        else:
+            create_custom_op(key, output_dir, use_fp16=True)
+
+        if key == "int8":
+            continue
+
+        compare_fixed_data_fp16(output_dir, key)
+        if "ROCMExecutionProvider" in onnxruntime.get_available_providers():
+            compare_fixed_data_fp16(output_dir, key, "ROCM")
+        elif "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+            compare_fixed_data_fp16(output_dir, key, "CUDA")
+
+        compare_random_data_fp16(output_dir, key)
+        if "ROCMExecutionProvider" in onnxruntime.get_available_providers():
+            compare_random_data_fp16(output_dir, key, "ROCM")
+        elif "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+            compare_random_data_fp16(output_dir, key, "CUDA")
 
 
 # ==========================================================================
@@ -579,11 +714,21 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
 
+class TestMXFixNeuronFP16(unittest.TestCase):
+    @use_temporary_directory
+    def test_mx_fixneuron_fp16(self, tmpdir: str):
+        """Test MX custom op with float16 input/output for all supported element dtypes."""
+        verify_mx_fixneuron_fp16(output_dir=tmpdir)
+
+
 if __name__ == "__main__":
     # Verify the function of mxfixneuron, we should ensure
     # its output is consistent with torch API
     with tempfile.TemporaryDirectory() as tmpdir:
         verify_mx_fixneuron(output_dir=tmpdir)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        verify_mx_fixneuron_fp16(output_dir=tmpdir)
 
     # Verify the quantized model
     unittest.main()
