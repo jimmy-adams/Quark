@@ -581,8 +581,8 @@ def compute_minmse_from_histogram(
             best_diff = diff
             scale_mse = s_i
 
-    rmin_mse = np.array((float(qmin) - float(zero_point)) * float(scale_mse), dtype=scale_mse.dtype)
-    rmax_mse = np.array((float(qmax) - float(zero_point)) * float(scale_mse), dtype=scale_mse.dtype)
+    rmin_mse = np.array((float(qmin) - float(zero_point)) * float(scale_mse), dtype=rmin.dtype)
+    rmax_mse = np.array((float(qmax) - float(zero_point)) * float(scale_mse), dtype=rmax.dtype)
     return tensor_name, (rmin_mse, rmax_mse)
 
 
@@ -659,11 +659,12 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                     f"collect_histogram received float64 data for tensor {tensor!r}; "
                     "only float16/float32 inputs are supported."
                 )
+            orig_dtype = raw.dtype
             data = raw.astype(np.float32)
             # Replace NaN with 0.0 and clip ±inf to float32 extremes, matching sanitize_model_outputs.
             data = np.nan_to_num(data, nan=0.0)
-            new_rmin = np.array(data.min(), dtype=np.float32)
-            new_rmax = np.array(data.max(), dtype=np.float32)
+            new_rmin = np.array(data.min(), dtype=orig_dtype)
+            new_rmax = np.array(data.max(), dtype=orig_dtype)
 
             if tensor not in self.histogram_dict:
                 # Use float64 for edges to avoid overflow when data spans the full float32 range.
