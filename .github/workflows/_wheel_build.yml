@@ -118,6 +118,46 @@ jobs:
         ref: ${{ inputs.nested_checkout_ref }}
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
+    # setup-python is unusable on the self-hosted RHEL build pool (no RHEL build
+    # in the actions/python-versions manifest, nothing in the tool cache), so use
+    # a system Python. The default `python3` on RHEL 8 is platform-python 3.6,
+    # which is too old for the CI helper scripts (they use subprocess.run's 3.7+
+    # capture_output/text), so pick the newest python3.x (>=3.7) actually present
+    # -- typically an extra dnf-installed python3.11/3.12 -- and shim BOTH
+    # `python` and `python3` to it (prepended to PATH) so steps and composite
+    # actions resolve the modern one regardless of how they invoke it. The
+    # wheel's cp tag is unaffected: it comes from the manylinux container's
+    # /opt/python, not this host interpreter.
+    - name: Prepare host Python (Linux)
+      if: matrix.os_version != 'Windows'
+      shell: bash
+      run: |
+        py3=""
+        for cand in python3.13 python3.12 python3.11 python3.10 python3.9 python3.8 python3; do
+          path="$(command -v "$cand" 2>/dev/null || true)"
+          [ -z "$path" ] && continue
+          ver="$("$path" -c 'import sys; print("%d%02d" % sys.version_info[:2])' 2>/dev/null || echo 0)"
+          if [ "$ver" -ge 307 ]; then
+            py3="$path"
+            break
+          fi
+        done
+        if [ -z "$py3" ]; then
+          echo "::error::No Python >= 3.7 found on the runner; the CI helper scripts (select_docker_image, docker_login_and_pull) need 3.7+." >&2
+          exit 1
+        fi
+        echo "Using host Python: $py3 ($("$py3" --version 2>&1))"
+        shim="${RUNNER_TEMP}/py-shim"
+        mkdir -p "$shim"
+        ln -sf "$py3" "$shim/python"
+        ln -sf "$py3" "$shim/python3"
+        echo "$shim" >> "$GITHUB_PATH"
+        # Only install PyYAML when missing; portable across RHEL (older pip, no
+        # PEP 668 marker -> plain --user) and Debian/Ubuntu (PEP 668 needs
+        # --break-system-packages).
+        "$py3" -c "import yaml" 2>/dev/null && exit 0
+        "$py3" -m pip install --user pyyaml \
+          || "$py3" -m pip install --user --break-system-packages pyyaml
     # Opt-in via narrow_to_ci_arches; when skipped, release/nightly wheels keep
     # torch's full multi-arch default (fat wheel).
     - name: Resolve GPU build architecture policy
@@ -127,24 +167,12 @@ jobs:
       with:
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
 
-    - name: Set python (Linux)
-      if: matrix.os_version != 'Windows'
-      uses: actions/setup-python@v4
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-        check-latest: true
-        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Install PyYAML (Linux)
-      if: matrix.os_version != 'Windows'
-      shell: bash
-      run: |
-        python -m pip install --upgrade pip pyyaml
     - name: Select Docker image (Linux)
       if: matrix.os_version != 'Windows'
       id: select-docker-image
       shell: bash
       run: |
-        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+        python3 .github/scripts/select_docker_image/select_docker_image_for_ci.py \
           --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
           --os-version ${{ env.OS_VERSION }} \
           --python-version ${{ env.PYTHON_VERSION }} \
@@ -219,13 +247,16 @@ jobs:
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
           ${{ steps.gpu-arch.outputs.env-assignment }}
+    # shell: bash + python3 (not shell: python): with setup-python gone the host
+    # may expose only python3, and `shell: python` requires a `python` on PATH.
     - name: Save wheel filename (Linux)
       if: matrix.os_version != 'Windows'
       id: save_wheel_filename_linux
-      shell: python
+      shell: bash
       env:
         SOURCE_SUBDIR: ${{ inputs.source_subdir }}
       run: |
+        python3 - <<'PY'
         import glob
         import os
         import sys
@@ -242,6 +273,7 @@ jobs:
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
             fh.write(f"wheel_name={os.path.basename(wheel)}\n")
         print(f"wheel_filename={wheel}")
+        PY
     # Unit tests run before artifact upload so a failing test blocks the
     # chained publish job.
     - name: Run unit tests in docker (Linux)

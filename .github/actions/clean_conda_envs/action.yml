@@ -1,9 +1,12 @@
 name: "Clean conda envs (Windows)"
 description: >-
-  Wipe every env under a specific conda installation's ``envs`` directory.
-  End-of-job cleanup for Windows workflows on the persistent self-hosted
-  [Windows] runner pool, scoped to a single ``conda-dir`` so it can't
-  accidentally delete a sibling runner's envs.
+  Reclaim disk by deleting *stale* envs under a specific conda installation's
+  ``envs`` directory. Start-of-job cleanup for Windows workflows on the
+  persistent self-hosted [Windows] runner pool, scoped to a single
+  ``conda-dir``. The pool is shared and jobs run concurrently, so envs in use by
+  another job are detected (exclusive-rename probe) and skipped rather than
+  deleted -- deleting them would fail this job and could corrupt the concurrent
+  job's running env.
 
 inputs:
   conda-dir:
@@ -45,26 +48,38 @@ runs:
         # $ErrorActionPreference='Continue' that leaves $envList null so cleanup
         # silently skips everything.
         $envDirs = Get-ChildItem -Path $envsDir -Directory -ErrorAction SilentlyContinue
+        $skipped = @()
         foreach ($envDir in $envDirs) {
             $envPath = $envDir.FullName
-            Write-Host "Removing conda env: $envPath"
-            if (Test-Path $condaCmd) {
-                & $condaCmd env remove --prefix $envPath --yes 2>&1 | Out-Null
+            # Concurrency guard: this runner pool is shared, so another job's env
+            # may be live. Probe for a lock with an exclusive rename -- if it fails
+            # the env is in use; skip it. Deleting an in-use env would both fail
+            # this job (locked files) and risk corrupting the other job's env.
+            # Only envs we can rename (i.e. genuinely stale) get removed.
+            $probeName = "$($envDir.Name)._del_$([System.IO.Path]::GetRandomFileName())"
+            $probePath = Join-Path $envsDir $probeName
+            try {
+                Rename-Item -LiteralPath $envPath -NewName $probeName -ErrorAction Stop
+            } catch {
+                Write-Host "  in use by a concurrent job (locked); skipping: $envPath"
+                $skipped += $envDir.Name
+                continue
             }
-            if (Test-Path $envPath) {
-                Write-Host "  conda env remove did not fully clean; filesystem delete fallback"
-                Remove-Item -Recurse -Force $envPath -ErrorAction SilentlyContinue
+            Write-Host "Removing stale conda env: $envPath"
+            if (Test-Path $condaCmd) {
+                & $condaCmd env remove --prefix $probePath --yes 2>&1 | Out-Null
+            }
+            if (Test-Path $probePath) {
+                Remove-Item -Recurse -Force $probePath -ErrorAction SilentlyContinue
             }
         }
 
-        $leftovers = Get-ChildItem -Path $envsDir -Directory -ErrorAction SilentlyContinue
-        if ($leftovers) {
-            # Fail the step: leftover envs accumulate on the persistent runner
-            # and eventually exhaust disk. Most likely a file is still locked by
-            # a running process (deactivate the env / kill stragglers first).
-            $names = ($leftovers | ForEach-Object { $_.Name }) -join ", "
-            Write-Host "::error::Failed to delete envs under ${envsDir}: ${names} (files likely locked by a running process)."
-            exit 1
+        if ($skipped.Count -gt 0) {
+            # Not fatal: in-use envs belong to concurrent jobs and are cleaned by
+            # whichever job owns them at its own start. Warn so disk growth stays
+            # visible without breaking every concurrent build.
+            $names = $skipped -join ", "
+            Write-Host "::warning::Skipped conda envs in use by concurrent jobs under ${envsDir}: ${names}."
         }
 
         Write-Host "Conda env cleanup complete."
