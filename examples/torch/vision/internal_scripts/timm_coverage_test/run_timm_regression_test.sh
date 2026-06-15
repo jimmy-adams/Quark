@@ -68,9 +68,15 @@ configure_env_vars() {
 configure_env_vars
 conda_env_name="quark-env"
 
-cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 
+# Do NOT cd into ${workspace_root_dir} before the verify steps below: a wheel
+# install (artifactory / URL) puts the generated quark/version.py only in
+# site-packages, but the repo's own ./quark source tree (which lacks the
+# build-time version.py) would shadow it for `python -c "import quark"` run from
+# the workspace root, failing with "No module named 'quark.version'". Mirror the
+# llm_ptq regression script: install + verify from the container's default CWD,
+# then cd into the workspace only when launching the timm tests.
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
 if [[ -n "${QUARK_WHEEL_PATH_OR_URL:-}" ]]; then
     echo "Installing Quark from wheel path/url without code-coverage analysis..."
@@ -93,7 +99,7 @@ clean_quark_torch_extensions_cache
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
-cd examples/torch/vision/internal_scripts/timm_coverage_test
+cd ${workspace_root_dir}/examples/torch/vision/internal_scripts/timm_coverage_test
 pip install -r requirements.txt
 pip install accelerate
 

@@ -91,6 +91,14 @@ on:
         type: string
         required: false
         default: 'true'
+    outputs:
+      matrix_yaml:
+        description: >-
+          The PTQ test matrix (YAML) that Prepare-ptq-matrix produced. Exposed so
+          schedule callers (e.g. weekly_cuda_reg.yml) can restore it in their
+          consolidation/report job to know which cases to score. Empty when
+          Prepare-ptq-matrix is skipped (unlabeled PR).
+        value: ${{ jobs.Prepare-ptq-matrix.outputs.matrix_yaml }}
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
