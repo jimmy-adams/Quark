@@ -208,7 +208,7 @@ jobs:
               model_name: MiniMax-M2.1
               model_path_suffix: MiniMaxAI/MiniMax-M2.1
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation
+              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 3
@@ -975,7 +975,7 @@ jobs:
               model_name: MiniMax-M2.5
               model_path_suffix: MiniMaxAI/MiniMax-M2.5
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation"
+              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
               transformers_version: "4.57.1"
               export_flag: true
               export_format: hf_format
@@ -1040,7 +1040,7 @@ jobs:
               model_name: MiniMax-M2.7
               model_path_suffix: MiniMaxAI/MiniMax-M2.7
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation"
+              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
               transformers_version: "4.57.1"
               export_flag: true
               export_format: hf_format
