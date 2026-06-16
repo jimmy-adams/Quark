@@ -163,9 +163,12 @@ jobs:
         echo "has_force=${HAS_FORCE}, has_skip=${HAS_SKIP}, check_if_jupyter_notebooks_will_be_executed=${WILL_EXECUTE}"
   lint-md-with-markdownlint:
     name: "Markdown"
-    needs: check-paths
+    # No path gate on purpose. This job is a required status check, and a job
+    # skipped via `if:` never reports a result, so a PR that touches no docs
+    # paths would leave the required `doc / Markdown` check stuck forever on
+    # "Expected - Waiting for status to be reported". markdownlint over
+    # **/*.md is cheap, so run it on every PR and always report a result.
     runs-on: [Ubuntu]
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
