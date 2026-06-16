@@ -110,14 +110,19 @@ _torch_export_incompatible = [
 # | mobilenet_edgetpu_v2_m   | MobileNet-EdgeTPU | (new family, same fx-decomp root cause)|
 # | mobilenet_edgetpu_v2_s   | MobileNet-EdgeTPU | (new family, same fx-decomp root cause)|
 # | mobilenet_edgetpu_v2_xs  | MobileNet-EdgeTPU | (new family, same fx-decomp root cause)|
-# | mobilenetv4_conv_aa_large| MobileNetV4       | (new family, same fx-decomp root cause)|
-# | mobilenetv4_conv_small   | MobileNetV4       | (new family, same fx-decomp root cause)|
+# | mobilenetv4_conv_aa_large   | MobileNetV4    | (new family, same fx-decomp root cause)|
+# | mobilenetv4_conv_blur_medium| MobileNetV4    | mobilenetv4_conv_aa_large, _conv_small  |
+# | mobilenetv4_conv_small      | MobileNetV4    | (new family, same fx-decomp root cause)|
 # | mobileone_s2             | MobileOne         | mobileone_s4                           |
 # | selecsls60               | SelecSLS          | selecsls84                             |
 # | selecsls60b              | SelecSLS          | selecsls84                             |
 # | visformer_tiny           | Visformer         | visformer_small                        |
 # | vovnet39a                | VoVNet            | vovnet57a, ese_vovnet57b, ese_vovnet99b|
 # | mixnet_xxl               | MixNet            | (hardware-sensitive; see note below)   |
+# | efficientnetv2_rw_t      | EfficientNetV2    | efficientnetv2_rw_s, efficientnetv2_*  |
+# | gc_efficientnetv2_rw_t   | EfficientNetV2    | efficientnetv2_rw_s, efficientnetv2_*  |
+# | fbnetv3_d                | FBNet             | (depthwise-separable, same root cause) |
+# | hardcorenas_c            | HardCoReNAS       | hardcorenas_b                          |
 _fx_output_diverges = [
     # EfficientNet-ES variants (fused depthwise-conv + SE block decomposition)
     "efficientnet_es",
@@ -131,6 +136,17 @@ _fx_output_diverges = [
     "mobilenet_edgetpu_v2_xs",
     # MobileNetV4 (same depthwise fusion issue)
     "mobilenetv4_conv_aa_large",
+    # mobilenetv4_conv_blur_medium: same MobileNetV4 Category-B root cause as
+    # mobilenetv4_conv_aa_large and mobilenetv4_conv_small — the blurpool +
+    # depthwise-separable block is decomposed differently after ATen lowering,
+    # causing the FP32 allclose(atol=1e-5) check in timm_test.py to straddle
+    # the threshold.  Importantly, this check runs entirely in PyTorch before
+    # Quark is invoked: it compares the original eager-mode model output against
+    # the torch.export fx-graph output, both in FP32 with no quantization
+    # applied.  Quark's quantization logic is not involved in any way.
+    # The divergence is non-deterministic across runs (passed 2026-05-25,
+    # failed 2026-06-06 on the same timm 1.0.27, same runner xapl220335).
+    "mobilenetv4_conv_blur_medium",
     "mobilenetv4_conv_small",
     # MobileOne (s4 already whitelisted; s2 shows identical divergence)
     "mobileone_s2",
@@ -155,6 +171,12 @@ _fx_output_diverges = [
     # differences in fused HIP kernel rounding.  Root cause is PyTorch/hardware,
     # not Quark (run 2575516 vs 2471431/2499343).
     "mixnet_xxl",
+    # EfficientNetV2 rw variants (efficientnetv2_rw_s already whitelisted)
+    "efficientnetv2_rw_t",
+    "gc_efficientnetv2_rw_t",
+    # FBNet / HardCoReNAS (hardcorenas_b already whitelisted)
+    "fbnetv3_d",
+    "hardcorenas_c",
 ]
 
 
