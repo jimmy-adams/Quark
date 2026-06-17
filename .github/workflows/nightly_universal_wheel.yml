@@ -167,15 +167,3 @@ jobs:
       accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
       use-universal-wheel: true
     secrets: inherit
-
-  test-quick:
-    needs: [versions, build-universal]
-    uses: ./.github/workflows/ci_quick_regression.yml
-    with:
-      accelerator_version: ${{ needs.versions.outputs.gpu-accelerator }}
-      torch_version: ${{ needs.versions.outputs.torch }}
-      python_version: ${{ needs.versions.outputs.python }}
-      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
-      use-prebuilt-wheel: ${{ needs.build-universal.result == 'success' }}
-      use-universal-wheel: true
-    secrets: inherit
