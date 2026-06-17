@@ -94,6 +94,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(inputs.build_matrix) }}
+    # Build + the optional post-build unit-test gate share this job, and the
+    # tests can run long; raise the cap so GitHub's 360-min (6h) default doesn't
+    # cancel them mid-run.
+    timeout-minutes: 1440  # 24h; default is 360
     env:
       ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
       PYTORCH_VERSION: ${{ inputs.pytorch_version }}
