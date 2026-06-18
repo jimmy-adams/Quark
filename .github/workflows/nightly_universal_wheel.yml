@@ -96,7 +96,7 @@ jobs:
       # runner_labels must be a JSON *string* (the build reusable does
       # fromJSON(matrix.runner_labels)), not a raw array — matches the
       # format()/toJSON() shape pr_prebuilt_wheel_testing.yml builds.
-      build_matrix: '[{"os_version":"manylinux-2.28","runner_labels":"[\"Linux\",\"X64\"]"}]'
+      build_matrix: '[{"os_version":"manylinux-2.28","runner_labels":"[\"Ubuntu\",\"X64\"]"}]'
       build_flavor: regular
       skip_doc_build: "1"
       narrow_to_ci_arches: true

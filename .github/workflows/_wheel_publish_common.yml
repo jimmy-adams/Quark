@@ -114,17 +114,17 @@ jobs:
             *)         echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
           esac
         else
-          # Pin Linux + X64 on every Linux pool; the CUDA / ROCm fleet labels
+          # Pin Ubuntu + X64 on every Linux pool; the CUDA / ROCm fleet labels
           # are shared with other OSes, so the OS+arch pair keeps the build on
-          # a Linux x64 host.
+          # an Ubuntu x64 host.
           case "${ACCELERATOR_VERSION}" in
-            cpu)       runner_labels='[\"Linux\",\"X64\"]' ;;
-            rocm-7*)        runner_labels='[\"Linux\",\"X64\",\"ROCm-7\"]' ;;
-            rocm-[1-6]*)    runner_labels='[\"Linux\",\"X64\",\"ROCm-7\"]' ;;  # ROCm <7 rebuilt on the ROCm-7 fleet (only ROCm pool)
+            cpu)       runner_labels='[\"Ubuntu\",\"X64\"]' ;;
+            rocm-7*)        runner_labels='[\"Ubuntu\",\"X64\",\"ROCm-7\"]' ;;
+            rocm-[1-6]*)    runner_labels='[\"Ubuntu\",\"X64\",\"ROCm-7\"]' ;;  # ROCm <7 rebuilt on the ROCm-7 fleet (only ROCm pool)
             rocm-*)         echo "No Linux runner pool for ${ACCELERATOR_VERSION} (max supported is ROCm-7)" >&2; exit 1 ;;
-            cuda-13*)      runner_labels='[\"Linux\",\"X64\",\"CUDA-13\"]' ;;
-            cuda-1[012]*)  runner_labels='[\"Linux\",\"X64\",\"CUDA-12\"]' ;;  # CUDA 10/11/12 on the CUDA-12 fleet
-            cuda-[1-9]*)   runner_labels='[\"Linux\",\"X64\",\"CUDA-12\"]' ;;  # CUDA <10 rebuilt on the CUDA-12 fleet
+            cuda-13*)      runner_labels='[\"Ubuntu\",\"X64\",\"CUDA-13\"]' ;;
+            cuda-1[012]*)  runner_labels='[\"Ubuntu\",\"X64\",\"CUDA-12\"]' ;;  # CUDA 10/11/12 on the CUDA-12 fleet
+            cuda-[1-9]*)   runner_labels='[\"Ubuntu\",\"X64\",\"CUDA-12\"]' ;;  # CUDA <10 rebuilt on the CUDA-12 fleet
             cuda-*)        echo "No Linux runner pool for ${ACCELERATOR_VERSION} (only CUDA-12/CUDA-13 fleets exist)" >&2; exit 1 ;;
             *)         echo "Unknown accelerator_version: ${ACCELERATOR_VERSION}" >&2; exit 1 ;;
           esac

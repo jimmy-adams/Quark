@@ -153,14 +153,14 @@ jobs:
             torch-version: ${{ needs.versions.outputs.torch }}
             onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
             transformers-version: ${{ needs.versions.outputs.transformers }}
-            runner-labels: '["Linux","X64","ROCm-7"]'
+            runner-labels: '["Ubuntu","X64","ROCm-7"]'
           # ci + onnx reusables (cpu accelerator) — one wheel serves both.
           - accelerator-version: ${{ needs.versions.outputs.cpu-accelerator }}
             python-version: ${{ needs.versions.outputs.python }}
             torch-version: ${{ needs.versions.outputs.torch }}
             onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
             transformers-version: ${{ needs.versions.outputs.transformers }}
-            runner-labels: '["Linux","X64"]'
+            runner-labels: '["Ubuntu","X64"]'
     uses: ./.github/workflows/_wheel_build.yml
     with:
       accelerator_version: ${{ matrix.accelerator-version }}

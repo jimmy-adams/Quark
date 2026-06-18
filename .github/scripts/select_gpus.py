@@ -3,6 +3,11 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
+# Keep annotations lazy so PEP 604 unions (int | None) don't fail to import
+# under the older host Python (e.g. 3.8 on the Ubuntu 20.04 runners) that runs
+# this helper outside the build container.
+from __future__ import annotations
+
 import argparse
 import logging
 import os

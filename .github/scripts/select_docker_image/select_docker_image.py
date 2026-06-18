@@ -45,6 +45,11 @@ Examples:
 }
 """
 
+# Keep annotations lazy so PEP 604 unions (str | None) and builtin generics
+# (list[str]) don't fail to import under the older host Python (e.g. 3.8 on the
+# Ubuntu 20.04 build runners) that runs this helper outside the build container.
+from __future__ import annotations
+
 import argparse
 import json
 import logging
