@@ -62,6 +62,7 @@ from quark.torch.quantization.observer.observer import (
 from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 from quark.torch.utils.llm import preprocess_for_quantization
 from quark.torch.utils.llm.model_preparation import get_model
+from quark.torch.utils.llm.preprocessing import maybe_load_preprocessors, maybe_save_preprocessors
 
 if is_transformers_version_higher_or_equal("5.0"):
     from transformers.initialization import no_init_weights
@@ -2137,3 +2138,10 @@ def test_kimi_loading():
     for name, expected_dtype in expected_dtypes.items():
         assert name in params
         assert params[name].dtype == expected_dtype
+
+
+def test_preprocessors_load_save():
+    _ = maybe_load_preprocessors("facebook/opt-125m")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        maybe_save_preprocessors("facebook/opt-125m", tmpdir)
