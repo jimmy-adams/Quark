@@ -101,7 +101,7 @@ jobs:
           # wheel, so the torch pin never reaches the artifact. Omit torch here;
           # pytorch_version below falls back to the standard catalog pin, which is
           # still installed in the cell for the smoke test's JIT-on-import path.
-          - { accel: cpu,       py: '3.13', os_version: manylinux-2.28, universal: true }
+          - { accel: rocm-7.2,  py: '3.13', os_version: manylinux-2.28, universal: true }
     uses: ./.github/workflows/_wheel_publish_common.yml
     with:
       accelerator_version: ${{ matrix.accel }}
