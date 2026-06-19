@@ -43,7 +43,7 @@ SKILL_DIR=.claude/skills-impl/l1-atomic/onnx/quark-onnx-result-validator
 `run_validation.py` writes JSON to **stdout**; `quant_validation_onnx.py` diagnostics go to
 **stderr** with the prefix `[quant-validation-onnx][tag]`. Never treat stderr as structured output.
 
-Requires the `onnx` Python package in the supported range (`onnx>=1.16.0,<=1.19.0`, per
+Requires the `onnx` Python package in the supported range (`onnx>=1.21.0,<=1.22.0`, per
 `requirements.txt`).
 
 ## Contracts

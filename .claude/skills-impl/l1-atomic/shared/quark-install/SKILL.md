@@ -89,7 +89,7 @@ pip install accelerate datasets evaluate>=0.4.0 gguf>=0.10.0 lm-eval transformer
 ## Core Dependencies (from requirements.txt)
 
 ```text
-evaluate, joblib, ninja, numpy>=2.0, onnx>=1.16.0,<=1.19.0, onnxscript,
+evaluate, joblib, ninja, numpy>=2.0, onnx>=1.21.0,<=1.22.0, onnxscript,
 onnxslim>=0.1.84, pandas, plotly, protobuf, psutil, pydantic, rich, scipy,
 sentencepiece, tqdm, zstandard
 ```

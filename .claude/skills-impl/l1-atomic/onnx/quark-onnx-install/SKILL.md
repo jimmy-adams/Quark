@@ -107,7 +107,7 @@ combinations. Do not memorize version numbers — the matrix changes with each Q
 
 ```bash
 pip install "onnxruntime>=1.23.2,<=1.24.2"
-pip install "onnx>=1.16.0,<=1.19.0" "onnxslim>=0.1.84" onnxscript
+pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
 #### CUDA 12.x / 13.x
@@ -116,7 +116,7 @@ Matches the current `install.rst` recommendation:
 
 ```bash
 pip install onnxruntime-gpu                # default pypi build targets recent CUDA
-pip install "onnx>=1.16.0,<=1.19.0" "onnxslim>=0.1.84" onnxscript
+pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
 #### CUDA 11.x
@@ -126,7 +126,7 @@ Per `install_onnxruntime.sh`:
 ```bash
 pip install --no-cache-dir onnxruntime-gpu \
   --extra-index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-11/pypi/simple/
-pip install "onnx>=1.16.0,<=1.19.0" "onnxslim>=0.1.84" onnxscript
+pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
 #### ROCm 6.x
@@ -148,7 +148,7 @@ Per `install_onnxruntime.sh`, build incompatibilities mean the CPU variant is us
 
 ```bash
 pip install "onnxruntime>=1.23.2,<=1.24.2"   # CPU variant; ROCm EP not available in this case
-pip install "onnx>=1.16.0,<=1.19.0" "onnxslim>=0.1.84" onnxscript
+pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
 Make this trade-off explicit to the user (no `ROCMExecutionProvider`, calibration runs on CPU).
