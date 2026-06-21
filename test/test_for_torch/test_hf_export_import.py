@@ -22,6 +22,7 @@ from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 from quark.common.utils.import_utils import (
     is_transformers_available,
     is_transformers_version_higher_or_equal,
+    is_triton_available,
 )
 from quark.common.utils.testing_utils import (
     PatchEverywhere,
@@ -1963,11 +1964,16 @@ def _run_prequantized_export_import_test(
 @pytest.mark.parametrize(
     "model_id, expected_layer_type",
     [
-        ("Qwen/Qwen3-4B-FP8", "FP8Linear"),
-        ("RedHatAI/Qwen2.5-0.5B-quantized.w4a16", "compressed-tensors"),
-        ("RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic", "compressed-tensors"),
+        pytest.param(
+            "Qwen/Qwen3-4B-FP8",
+            "FP8Linear",
+            id="fp8-native",
+            # transformers FP8Linear dequant path pulls in a Triton kernel; absent on CPU-only builds.
+            marks=pytest.mark.skipif(not is_triton_available(), reason="Triton is not installed."),
+        ),
+        pytest.param("RedHatAI/Qwen2.5-0.5B-quantized.w4a16", "compressed-tensors", id="compressed-w4a16"),
+        pytest.param("RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic", "compressed-tensors", id="compressed-fp8-dynamic"),
     ],
-    ids=["fp8-native", "compressed-w4a16", "compressed-fp8-dynamic"],
 )
 @pytest.mark.parametrize("weight_format", ["real_quantized"])
 @retry_flaky_test()

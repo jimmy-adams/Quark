@@ -104,6 +104,7 @@ def compressed_int4_model() -> Iterator[nn.Module]:
 
 
 @pytest.fixture(scope="module")
+@require_torch_cuda
 def fp8_linear_model() -> Iterator[nn.Module]:
     """Load the transformers FP8Linear model once per module (requires CUDA)."""
     model = AutoModelForCausalLM.from_pretrained(
