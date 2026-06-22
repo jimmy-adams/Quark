@@ -30,6 +30,7 @@ from onnxruntime.quantization.quant_utils import load_model_with_shape_infer as 
 from onnxruntime.quantization.tensor_quant_overrides import TensorQuantOverridesHelper
 from packaging import version as pv
 
+from quark import __version__ as versions
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration.methods import ExtendedCalibrationMethod, Int16Method, PowerOfTwoMethod
 from quark.onnx.operators.custom_ops import (
@@ -43,7 +44,6 @@ from quark.onnx.operators.custom_ops import (
     _COP_VERSION,
 )
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.version import __version__ as versions
 
 
 def is_version_below(package: types.ModuleType, target_version: str) -> bool:
