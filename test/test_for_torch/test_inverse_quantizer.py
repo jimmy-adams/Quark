@@ -230,6 +230,27 @@ def test_base_class_dequantize_not_implemented() -> None:
         InverseWeightQuantizer().dequantize(torch.randn(4, 4))
 
 
+def _snapshot_download_or_skip(model_id: str) -> str:
+    """Return the local snapshot directory for ``model_id``.
+
+    Skips the test when the model is not available offline -- i.e. running with
+    ``HF_HUB_OFFLINE=1`` (as the CI does) and the model is not in the local HF
+    cache. Pre-populating the shared cache re-enables the test automatically.
+    """
+    try:
+        return huggingface_hub.snapshot_download(model_id)
+    except huggingface_hub.errors.LocalEntryNotFoundError:
+        pytest.skip(
+            f"Model {model_id} is not in the local HF cache and outgoing traffic is disabled "
+            "(HF_HUB_OFFLINE). Pre-cache the model to run this test."
+        )
+
+
+def _dir_size_bytes(path: str) -> int:
+    """Total size, in bytes, of all files under ``path`` (recursively)."""
+    return sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file())
+
+
 # TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
 @pytest.mark.skipif(
     is_transformers_version_higher_or_equal("5.0"),
@@ -247,8 +268,9 @@ def test_base_class_dequantize_not_implemented() -> None:
 )
 def test_kimi_k25_quantize_export(model_id: str) -> None:
     """Full quantize_model + freeze + export_safetensors flow on Kimi models loaded via get_model."""
-    model_storage_bytes = huggingface_hub.model_info(model_id).usedStorage
-    required_disk_space = 2 * model_storage_bytes
+    model_dir = _snapshot_download_or_skip(model_id)
+
+    required_disk_space = 2 * _dir_size_bytes(model_dir)
     available_disk_space = shutil.disk_usage(tempfile.gettempdir()).free
 
     if available_disk_space < required_disk_space:
@@ -257,8 +279,6 @@ def test_kimi_k25_quantize_export(model_id: str) -> None:
             f"Required: {required_disk_space / (1024**3):.1f} GB, "
             f"available: {available_disk_space / (1024**3):.1f} GB."
         )
-
-    model_dir = huggingface_hub.snapshot_download(model_id)
 
     model, _ = get_model(model_dir, multi_gpu=True)
 
@@ -354,14 +374,14 @@ def test_kimi_k25_nvfp4_quantization_and_export() -> None:
     """NVFP4 quantize_model + freeze + export_safetensors flow on Kimi-K2.5 loaded via get_model."""
     model_id = "amd-quark/Kimi-K2.5-2-layers-tiny"
 
-    model_dir = huggingface_hub.snapshot_download(model_id)
+    model_dir = _snapshot_download_or_skip(model_id)
     model, _ = get_model(model_dir, device=torch_device)
 
     template = LLMTemplate.get(model.config.model_type)
     quant_config = template.get_config("nvfp4")
 
     text = "Hello, how are you?"
-    tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, trust_remote_code=True)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
     calib_dataloader = DataLoader(tokenized_outputs["input_ids"].to(torch_device))
 
