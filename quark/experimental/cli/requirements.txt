@@ -13,7 +13,7 @@ onnxruntime_extensions
 onnxruntime_genai
 opencv-python
 Pillow
-protobuf>=7.35.0
+protobuf
 psutil
 py7zr
 pydantic
