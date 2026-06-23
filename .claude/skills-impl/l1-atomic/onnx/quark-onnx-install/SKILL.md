@@ -85,8 +85,8 @@ combinations. Do not memorize version numbers — the matrix changes with each Q
 
 | Package | Range (verify against requirements.txt / install.rst) |
 |---------|-------------------------------------------------------|
-| `onnx` | `>=1.16.0, <=1.19.0` |
-| `onnxruntime*` | `>=1.22.2, <=1.24.2` (general); `>=1.23.2, <=1.24.2` per current install docs |
+| `onnx` | `>=1.21.0, <=1.22.0` |
+| `onnxruntime*` | `>=1.22.2, <=1.25.1` |
 | `onnxslim` | `>=0.1.84` |
 | `onnxscript` | unpinned |
 
@@ -106,7 +106,7 @@ combinations. Do not memorize version numbers — the matrix changes with each Q
 #### CPU
 
 ```bash
-pip install "onnxruntime>=1.23.2,<=1.24.2"
+pip install "onnxruntime>=1.22.2,<=1.25.1"
 pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
@@ -147,7 +147,7 @@ not silently fall back to a CPU build.
 Per `install_onnxruntime.sh`, build incompatibilities mean the CPU variant is used:
 
 ```bash
-pip install "onnxruntime>=1.23.2,<=1.24.2"   # CPU variant; ROCm EP not available in this case
+pip install "onnxruntime>=1.22.2,<=1.25.1"   # CPU variant; ROCm EP not available in this case
 pip install "onnx>=1.21.0,<=1.22.0" "onnxslim>=0.1.84" onnxscript
 ```
 
@@ -206,7 +206,7 @@ python -c "import quark.onnx.operators.custom_ops"
 - **Bind ORT variant and accelerator to the same backend.** Never mix `onnxruntime-gpu` (CUDA) with a
   ROCm environment or vice versa. If multiple `onnxruntime*` variants are detected installed,
   uninstall all of them before installing the correct one.
-- **Pin within the supported ranges.** `onnx` must be `>=1.16.0,<=1.19.0` per `requirements.txt`;
+- **Pin within the supported ranges.** `onnx` must be `>=1.21.0,<=1.22.0` per `requirements.txt`;
   ORT must be in the range stated in `docs/source/install.rst`. Versions outside these ranges
   silently break Quark's QDQ insertion or custom-op registration.
 - **Never skip verification.** After installation, always run the verification commands below,
@@ -263,7 +263,7 @@ python -c "import onnxruntime_genai; print('GenAI:', onnxruntime_genai.__version
 - **If `import quark.onnx.operators.custom_ops` fails to compile**: Check `g++` (Linux) or VS 2022
   (Windows) is installed and on PATH; for GPU builds, check `ROCM_PATH` / `CUDA_HOME` is set.
 - **If `onnx` import succeeds but Quark complains about a schema mismatch**: `onnx` version is
-  outside `>=1.16.0,<=1.19.0`. Reinstall to a pinned version inside the range.
+  outside `>=1.21.0,<=1.22.0`. Reinstall to a pinned version inside the range.
 - **If on ROCm 6.x and the Artifactory wheel is unreachable**: The user is off the AMD internal
   network. Surface the gap — do not silently install the CPU variant. Document the ROCm-EP loss
   before proceeding if the user accepts CPU fallback.
