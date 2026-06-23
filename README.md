@@ -57,6 +57,8 @@ pip install amd-quark
 
 > [!NOTE]\
 > For full instructions to install AMD Quark from Python wheels or ZIP files, refer to our [🛠️Installation Guide](https://quark.docs.amd.com/latest/install.html). The Installation Guide also contains verification steps that apply to building from source.
+>
+> Not sure which command to run for your OS, Python, PyTorch, and accelerator? Use the interactive [Quick Install Selector](https://quark.docs.amd.com/latest/install.html#qk-selector) to generate the exact `pip install` command.
 
 ### Installing from Source
 
