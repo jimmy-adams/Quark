@@ -85,6 +85,12 @@ cli = [
   "transformers>5,<5.3",
 ]
 
+# Optional ONNX crypto mode (AES-256 model encryption). Floor pinned to
+# 48.0.1 for GHSA-537c-gmf6-5ccf (vulnerable OpenSSL bundled in older wheels).
+crypto = [
+  "cryptography>=48.0.1",
+]
+
 [project.scripts]
 quark-cli = "quark.experimental.cli.main:main"
 

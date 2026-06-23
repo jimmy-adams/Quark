@@ -150,7 +150,9 @@ def check_crypto_mode_arguments(
     if extra_options.get("EncryptionAlgorithm", "") == "AES-256":
         if not _is_package_available("cryptography")[0]:
             raise ImportError(
-                "The 'cryptography' is required but not installed. Please install it via 'pip install cryptography'."
+                "The 'cryptography' package is required for crypto mode but not installed. "
+                "Please install it via 'pip install \"amd-quark[crypto]\"' (pins the patched "
+                "cryptography>=48.0.1 floor)."
             )
 
     if extra_options.get("FastFinetune", {}).get("MemOptLevel", 1) == 2:
