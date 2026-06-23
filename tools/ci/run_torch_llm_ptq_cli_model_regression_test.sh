@@ -56,7 +56,7 @@ verify_quark_import_with_kernel_build
 
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
 cd ${WORKSPACE_ROOT_DIR}
-pip install -r quark/experimental/cli/requirements.txt
+pip install -r requirements-cli.txt
 
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_cli"
 LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_cli.log"

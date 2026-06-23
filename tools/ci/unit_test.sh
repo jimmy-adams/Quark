@@ -302,7 +302,7 @@ unit_test() {
             coverage combine .coverage_onnx_*
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests..."
-            pip install -r quark/experimental/cli/requirements.txt
+            pip install -r requirements-cli.txt
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
@@ -391,7 +391,7 @@ unit_test() {
             fi
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r quark/experimental/cli/requirements.txt
+            pip install -r requirements-cli.txt
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
@@ -506,7 +506,7 @@ unit_test() {
             )
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests without coverage..."
-            pip install -r quark/experimental/cli/requirements.txt
+            pip install -r requirements-cli.txt
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
@@ -598,7 +598,7 @@ unit_test() {
             fi
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r quark/experimental/cli/requirements.txt
+            pip install -r requirements-cli.txt
             (
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \

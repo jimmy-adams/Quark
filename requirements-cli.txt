@@ -1,0 +1,25 @@
+# AMD Quark CLI optional dependencies.
+# Keep in sync with the [project.optional-dependencies] cli section in pyproject.toml.
+#
+# Install via:
+#   pip install amd-quark[cli]          # recommended (wheel / editable install)
+#   pip install -r requirements-cli.txt  # alternative for source checkouts / CI
+accelerate
+gguf
+immutabledict
+langdetect
+onnx
+onnx_ir
+onnxruntime>=1.22.2,<=1.25.1
+onnxruntime_extensions
+onnxruntime_genai
+opencv-python
+Pillow
+protobuf
+psutil
+py7zr
+pydantic
+rich
+rouge_score
+timm
+transformers>5,<5.3
