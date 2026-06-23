@@ -99,7 +99,7 @@
     var outEl = root.querySelector("#qk-cmd-out");
 
     if (wheel === "prebuilt") {
-      outEl.textContent = "pip install amd-quark --extra-index-url https://pypi.amd.com/simple/" + platform + "/";
+      outEl.textContent = "pip install amd-quark --extra-index-url https://pypi.amd.com/quark/" + platform + "/simple";
     } else {
       outEl.textContent = "pip install amd-quark";
     }

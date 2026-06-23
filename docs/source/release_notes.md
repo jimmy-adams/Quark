@@ -21,7 +21,7 @@ AMD Quark 0.12 is tested against PyTorch 2.10 and 2.11, and compatible with upst
 
 #### Packaging
 
-**Pre-built wheels** are now published for PyTorch 2.10 and newer, hosted on the [AMD package index](https://pypi.amd.com/simple/). They ship pre-compiled C++ extensions, which means:
+**Pre-built wheels** are now published for PyTorch 2.10 and newer, hosted on the **AMD package index**. They ship pre-compiled C++ extensions, which means:
 
 - **No C++ compiler is needed** — no `g++` / `build-essential`, Visual Studio, `nvcc`, or `hipcc` required.
 - **No first-run compilation** — the first `import quark` no longer triggers a one-time build of the fast quantization kernels and ONNX custom operators library.

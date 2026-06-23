@@ -249,7 +249,7 @@ flavors, hosted on **different package indexes**:
   *ONNX custom operators library* are compiled the first time they are imported, which requires a C++
   compiler (and ``nvcc`` / ``hipcc`` for GPU builds) on your machine — see *Install a C++ Compiler* above.
 * The **pre-built wheels** are an optional optimization for PyTorch 2.10 and newer, and are hosted on
-  the `AMD package index <https://pypi.amd.com/simple/>`__ rather than PyPI. They ship pre-compiled C++ extensions, which means:
+  the **AMD package index** rather than PyPI. They ship pre-compiled C++ extensions, which means:
 
   * **No C++ compiler is needed** — you can skip the *Install a C++ Compiler* step entirely, with no
     ``g++`` / ``build-essential``, Visual Studio, ``nvcc``, or ``hipcc`` required.
@@ -285,13 +285,13 @@ the safe, preferred choice.
       * - Universal (PyPI) — recommended, any OS / Python / accelerator
         - ``pip install amd-quark``
       * - Pre-built, CPU
-        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/simple/cpu/``
+        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cpu/simple``
       * - Pre-built, CUDA 12.8
-        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/simple/cu128/``
+        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cu128/simple``
       * - Pre-built, ROCm 7.1 (Linux only)
-        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/simple/rocm71/``
+        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm71/simple``
       * - Pre-built, ROCm 7.2 (Linux only)
-        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/simple/rocm72/``
+        - ``pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm72/simple``
 
    Pre-built wheels require PyTorch 2.10+ and Python 3.11–3.13; otherwise use the universal
    wheel.
