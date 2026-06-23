@@ -7,6 +7,31 @@ on:
   schedule:
   - cron: '00 20 * * 5'
   workflow_dispatch:
+    inputs:
+      quark_wheel_url:
+        description: 'Direct wheel URL to install, e.g. a pinned release wheel https://.../com/amd/quark/release/0.11/amd_quark-0.11rc2-py3-none-any.whl. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: 'How to install quark. Ignored when quark_wheel_url is set. Choose "source" to build from source. The scheduled weekly run always uses amd-quark-nightly regardless of this field.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Second arg for the artifactory install. For amd-quark-nightly: exact dev version (e.g. 0.12.dev20260601), empty=latest. For amd-quark: the REQUIRED release branch (e.g. release/0.12). Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel matching this runner (accelerator/torch/python/os below). Only used on the artifactory path (quark_package).'
+        type: string
+        required: false
+        default: 'true'
 
 permissions:
   contents: write
@@ -83,41 +108,157 @@ jobs:
         pip install -r requirements.txt
         pip install -r test\requirements.txt
         pip install build setuptools wheel
-    - name: Install quark from artifactory
-      if: github.event_name == 'schedule'
+    # Single install step selecting HOW to install quark, in priority order
+    # (mirrors tools/ci/install_quark.sh::install_quark for the Linux flow):
+    #   1) QUARK_WHEEL_URL set        -> pip install that wheel URL directly
+    #   2) QUARK_PACKAGE == nightly   -> universal wheel from the artifactory pip index
+    #   3) QUARK_PACKAGE == amd-quark -> universal release wheel from artifactory
+    #   4) QUARK_PACKAGE == source    -> build from source
+    # The scheduled run always uses amd-quark-nightly (latest); manual dispatch
+    # honours the workflow_dispatch inputs.
+    - name: Install quark
+      env:
+        QUARK_WHEEL_URL: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
+        QUARK_PACKAGE: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package }}
+        QUARK_PACKAGE_VERSION: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
+        # Wheel-variant selection (artifactory path only). Schedule always uses
+        # the universal wheel; manual dispatch honours quark_wheel_universal.
+        QUARK_WHEEL_UNIVERSAL: ${{ github.event_name == 'schedule' && 'true' || inputs.quark_wheel_universal }}
+        # Native-variant dimensions for this runner (used only when universal=false).
+        QUARK_WHEEL_ACCELERATOR: cpu
+        QUARK_WHEEL_PYTORCH: "2.11.0"
+        QUARK_WHEEL_PYTHON: "3.12"
+        QUARK_WHEEL_OS: windows
       run: |
         echo ${env:PATH}
-        $base_url = "https://xcoartifactory.xilinx.com/artifactory"
-        $search_url = "/api/storage"
-        $base_part_url = "/uai-pip-local/com/amd/quark"
-        $branch_name = "${{ github.ref_name }}"
-        if ($branch_name -match "^release") {
-          $part_url = "/$branch_name"
-        } else {
-          $part_url = "/main/nightly"
+        $ErrorActionPreference = 'Stop'
+        $artifactory_host = "xcoartifactory.xilinx.com"
+        $base_url = "https://$artifactory_host/artifactory"
+
+        # PEP 440 LOCAL version segment of a native wheel, from accelerator+torch
+        # (mirrors install_quark.sh::quark_wheel_local_tag). cpu+2.11 -> torch2.11;
+        # cuda-12.8.1+2.11 -> cu128.torch2.11; rocm-7.1+2.11 -> rocm71.torch2.11.
+        function Get-WheelLocalTag([string]$accel, [string]$torch) {
+            $accel = $accel.ToLower()
+            $torch_mm = ([regex]::Match($torch, '^[0-9]+\.[0-9]+')).Value
+            if (-not $torch_mm) { throw "Cannot parse torch minor version from '$torch'." }
+            if ($accel -eq "cpu") { return "torch$torch_mm" }
+            elseif ($accel -like "cuda-*") {
+                $v = $accel.Substring(5).Split('.'); return "cu$($v[0])$($v[1]).torch$torch_mm"
+            }
+            elseif ($accel -like "rocm-*") {
+                $v = $accel.Substring(5).Split('.'); return "rocm$($v[0])$($v[1]).torch$torch_mm"
+            }
+            else { throw "Unsupported accelerator '$accel'." }
         }
-        $artifact_metadata = Invoke-RestMethod -Uri "$base_url$search_url$base_part_url$part_url?lastModified" -UseBasicParsing
-        $whlname = [System.IO.Path]::GetFileName($artifact_metadata.uri)
-        $whl_with_url = "$base_url$base_part_url$part_url/$whlname"
-        Invoke-WebRequest -Uri $whl_with_url -OutFile $whlname -UseBasicParsing
-        if ($whlname -like "*.whl") {
-          pip install --trusted-host xcoartifactory.xilinx.com $whlname
-        } elseif ($whlname -like "*.zip") {
-          Expand-Archive -Path $whlname -DestinationPath .
-          $zip_name = $whlname -replace '\.zip$'
-          pip install --trusted-host xcoartifactory.xilinx.com (Get-ChildItem "$zip_name\*.whl").FullName
-        } else {
-          throw "Unsupported artifact format: $whlname"
+        # Wheel platform tag from python+os (mirrors quark_wheel_platform_tag).
+        # 3.12 + windows -> cp312-cp312-win_amd64.
+        function Get-WheelPlatformTag([string]$py, [string]$os) {
+            $cp = "cp" + ($py -replace '\.', '')
+            $os = $os.ToLower()
+            if ($os -in @("win", "windows", "win_amd64")) { return "$cp-$cp-win_amd64" }
+            elseif ($os -like "linux*" -or $os -like "ubuntu*") { return "$cp-$cp-manylinux_2_28_x86_64" }
+            else { throw "Unsupported os '$os'." }
         }
-        python -c 'import quark'
-    - name: Install quark from source
-      if: github.event_name == 'workflow_dispatch'
-      run: |
-        echo ${env:PATH}
-        $env:QUARK_NIGHTLY = "TRUE"
-        python -m build . --sdist --wheel --outdir output_whl
-        Get-ChildItem "output_whl\*.whl"
-        pip install (Get-ChildItem "output_whl\*.whl").FullName
+
+        $universal_raw = "$($env:QUARK_WHEEL_UNIVERSAL)".ToLower()
+        $want_universal = $universal_raw -in @("true", "1", "yes", "")
+        if ($want_universal) {
+            Write-Host "Wheel variant: universal (py3-none-any; torch/accelerator-agnostic, JIT on import)."
+        } else {
+            $localtag = Get-WheelLocalTag $env:QUARK_WHEEL_ACCELERATOR $env:QUARK_WHEEL_PYTORCH
+            $plattag = Get-WheelPlatformTag $env:QUARK_WHEEL_PYTHON $env:QUARK_WHEEL_OS
+            Write-Host "Wheel variant: native (+$localtag $plattag)."
+        }
+
+        if ($env:QUARK_WHEEL_URL) {
+            # 1) Direct wheel URL (highest priority). Derive the trusted host from
+            # the URL so pip skips SSL verification for internal artifactory hosts.
+            $wheel_url = $env:QUARK_WHEEL_URL
+            $url_host = ([System.Uri]$wheel_url).Host
+            Write-Host "Installing quark from wheel URL $wheel_url (trusted-host: $url_host)..."
+            pip install --no-cache --trusted-host $url_host $wheel_url
+            if ($LASTEXITCODE -ne 0) { throw "pip install from wheel URL failed" }
+        }
+        elseif ($env:QUARK_PACKAGE -eq "amd-quark-nightly") {
+            # 2) Nightly: install from the artifactory pip simple index. The
+            # universal wheel carries no local (+...) segment; a native wheel is
+            # selected with === on "<version>+<localtag>". We pin with arbitrary
+            # equality (===) so the universal pin never matches a +local wheel.
+            $simple_index = "$base_url/api/pypi/uai-pip-local/simple"
+            $package_version = $env:QUARK_PACKAGE_VERSION
+            if ($want_universal) {
+                $pin_re = 'amd_quark_nightly-([^"#+]*)-py3-none-any\.whl'
+            } else {
+                $localtag_re = [regex]::Escape($localtag); $plattag_re = [regex]::Escape($plattag)
+                $pin_re = "amd_quark_nightly-([^`"#]*)\+$localtag_re-$plattag_re\.whl"
+            }
+            if (-not $package_version) {
+                Write-Host "Discovering latest matching amd-quark-nightly wheel from $simple_index/amd-quark-nightly/ ..."
+                $listing = (Invoke-WebRequest -Uri "$simple_index/amd-quark-nightly/" -UseBasicParsing).Content
+                $versions = [regex]::Matches($listing, $pin_re) |
+                    ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+                # Pick the newest by the trailing dev date (devYYYYMMDD).
+                $package_version = $versions | Sort-Object { [int]($_ -replace '.*\.dev', '') } | Select-Object -Last 1
+                if (-not $package_version) { throw "Could not find any matching amd-quark-nightly wheel on the index." }
+                if (-not $want_universal) { $package_version = "$package_version+$localtag" }
+            } elseif (-not $want_universal) {
+                # Date pinned + native: append the local segment for an exact ===.
+                $package_version = "$package_version+$localtag"
+            }
+            Write-Host "Selected amd-quark-nightly version: $package_version"
+            # Two-step install keeps --pre scoped to the nightly package only, so
+            # dependencies still resolve to stable releases.
+            pip install "amd-quark-nightly===$package_version" --pre --no-cache --no-deps --trusted-host $artifactory_host -i "$simple_index/"
+            if ($LASTEXITCODE -ne 0) { throw "pip install amd-quark-nightly (package) failed" }
+            pip install "amd-quark-nightly===$package_version" --no-cache --trusted-host $artifactory_host -i "$simple_index/" --extra-index-url https://pypi.org/simple/
+            if ($LASTEXITCODE -ne 0) { throw "pip install amd-quark-nightly (deps) failed" }
+        }
+        elseif ($env:QUARK_PACKAGE -eq "amd-quark") {
+            # 3) Release: download the matching wheel from the release folder.
+            $branch_name = $env:QUARK_PACKAGE_VERSION
+            if ($branch_name -notmatch "^release") {
+                throw "amd-quark only supports a release branch version (e.g. release/0.12), got '$branch_name'."
+            }
+            $search_url = "/api/storage"
+            $base_part_url = "/uai-pip-local/com/amd/quark"
+            $part_url = "/$branch_name"
+            if ($want_universal) {
+                $release_re = 'amd_quark-[^"/]*-py3-none-any\.whl'; $release_desc = "universal (py3-none-any)"
+            } else {
+                $localtag_re = [regex]::Escape($localtag); $plattag_re = [regex]::Escape($plattag)
+                $release_re = "amd_quark-[^`"/]*\+$localtag_re-$plattag_re\.whl"; $release_desc = "native (+$localtag $plattag)"
+            }
+            $children = (Invoke-RestMethod -Uri "$base_url$search_url$base_part_url$part_url" -UseBasicParsing).children
+            $whlname = $children.uri |
+                ForEach-Object { $_.TrimStart('/') } |
+                Where-Object { $_ -match "^$release_re$" } |
+                Sort-Object -Unique | Select-Object -Last 1
+            if (-not $whlname) { throw "No $release_desc amd-quark wheel found under $base_part_url$part_url." }
+            $whl_with_url = "$base_url$base_part_url$part_url/$whlname"
+            Write-Host "Selected $release_desc release wheel: $whlname"
+            Invoke-WebRequest -Uri $whl_with_url -OutFile $whlname -UseBasicParsing
+            pip install --no-cache --trusted-host $artifactory_host $whlname
+            if ($LASTEXITCODE -ne 0) { throw "pip install amd-quark release wheel failed" }
+        }
+        elseif ($env:QUARK_PACKAGE -eq "source") {
+            # 4) Build from source by reusing the shared Windows source-install
+            # logic (tools/ci/install_quark.ps1::Install-QuarkFromCurrentSrc),
+            # the same path test_kernel_build.ps1 uses and the analog of Linux's
+            # install_quark.sh::install_quark_from_current_src. "false" = build a
+            # wheel and install it (not editable). It builds with --no-isolation
+            # (reusing the conda env's torch instead of re-downloading it into an
+            # isolated build env -- which fails on this runner) and pre-installs
+            # the protobuf build tools. Requires Visual Studio (see install_quark.ps1).
+            $env:QUARK_NIGHTLY = "TRUE"
+            & "$env:GITHUB_WORKSPACE\tools\ci\install_quark.ps1" install_quark_from_current_src "false"
+            if ($LASTEXITCODE -ne 0) { throw "install_quark.ps1 install_quark_from_current_src failed" }
+        }
+        else {
+            throw "Unsupported QUARK_PACKAGE value: '$($env:QUARK_PACKAGE)'."
+        }
+        python -c 'import quark; print(quark.__version__)'
+        if ($LASTEXITCODE -ne 0) { throw "import quark failed after install" }
     - name: Record env
       run: |
         if (-not (Test-Path $env:LOG_DIR)) {

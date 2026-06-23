@@ -717,6 +717,13 @@ function Install-QuarkFromCurrentSrc {
 
     # Determine workspace directory and set up build environment
     ${workspaceDir} = if (${env:WORKSPACE_ROOT_DIR}) { ${env:WORKSPACE_ROOT_DIR} } else { (Resolve-Path "${HERE}\..\..\").Path }
+    # Strip any trailing backslash. The build commands below are wrapped in quotes
+    # as "${workspaceDir}", and in cmd a trailing '\' turns the closing quote into
+    # an escaped \" -- which swallows the following args (e.g. --no-isolation gets
+    # dropped, silently re-enabling isolation) and corrupts the srcdir/outdir
+    # ("...Quark\\output_whl", "Source ... is not a directory"). Seen when
+    # WORKSPACE_ROOT_DIR is passed with a trailing slash.
+    ${workspaceDir} = ${workspaceDir}.TrimEnd('\')
     Set-Location ${workspaceDir}
 
     if (-not (Test-Path ${VS_VCVARS_PATH})) {

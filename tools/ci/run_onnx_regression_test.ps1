@@ -78,6 +78,31 @@ Assert-LastExitCode 'pip install "optimum[exporters,onnxruntime]"'
 Log "Running notebook: $NOTEBOOK_NAME.ipynb"
 Log "Log is: $LOG_FILE"
 
+# The runner executes as NT AUTHORITY\NETWORK SERVICE, whose profile temp dir
+# (C:\WINDOWS\ServiceProfiles\NetworkService\AppData\Local\Temp) is not writable
+# by this process. jupyter writes the kernel connection file there by default,
+# which fails with "PermissionError: [Errno 13]". Point jupyter's runtime/data/
+# config dirs AND TEMP/TMP at a writable, per-runner workspace location so the
+# connection file (and any temp file) lands somewhere we can write -- this also
+# isolates each concurrent matrix job from the shared service-account temp.
+$jupyterDir = Join-Path $WORKSPACE_ROOT_DIR ".jupyter"
+$env:JUPYTER_RUNTIME_DIR = Join-Path $jupyterDir "runtime"
+$env:JUPYTER_DATA_DIR = Join-Path $jupyterDir "data"
+$env:JUPYTER_CONFIG_DIR = Join-Path $jupyterDir "config"
+$tempDir = Join-Path $WORKSPACE_ROOT_DIR ".tmp"
+$env:TEMP = $tempDir
+$env:TMP = $tempDir
+New-Item -ItemType Directory -Force -Path `
+    $env:JUPYTER_RUNTIME_DIR, $env:JUPYTER_DATA_DIR, $env:JUPYTER_CONFIG_DIR, $tempDir | Out-Null
+
+# jupyter_core's secure_write restricts the connection file's ACL to the file
+# owner (win32_restrict_file_to_user) before reopening it. Under the runner's
+# NT AUTHORITY\NETWORK SERVICE service account that restricted ACL denies the
+# process its own reopen -> "PermissionError: [Errno 13]", no matter how
+# writable the directory is. Allow plain (non-ACL-restricted) writes so the
+# kernel connection file can be created.
+$env:JUPYTER_ALLOW_INSECURE_WRITES = "true"
+
 $nbconvertArgs = @(
     "nbconvert"
     "--to", "notebook"
@@ -99,7 +124,16 @@ if ($FREQUENCY) {
 
 $nbconvertArgs += "$NOTEBOOK_NAME.ipynb"
 
+# jupyter (with --debug) writes its normal progress/log lines to stderr. With
+# 2>&1 merging stderr into the success stream AND $ErrorActionPreference='Stop',
+# PowerShell turns the first such stderr line into a terminating
+# NativeCommandError -- failing the step before the notebook even runs. Relax the
+# preference for this call only; a genuine failure is still caught below via
+# $LASTEXITCODE.
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 jupyter @nbconvertArgs 2>&1 | Tee-Object -FilePath $LOG_FILE -Append
+$ErrorActionPreference = $prevEAP
 Assert-LastExitCode "jupyter nbconvert"
 
 $end = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
