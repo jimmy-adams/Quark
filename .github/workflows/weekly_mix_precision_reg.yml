@@ -224,7 +224,7 @@ jobs:
         shell: bash
         run: |
           LOG_DIR="${GITHUB_WORKSPACE}/logs_mix_precision_${{ matrix.model_name }}_${{ matrix.cfg_name }}"
-          LOG="${LOG_DIR}/output.log"
+          LOG="${LOG_DIR}/mix_precision_search.log"
           BODY="${GITHUB_WORKSPACE}/email_body.txt"
 
           {
@@ -252,7 +252,7 @@ jobs:
               | sed -E 's/.*run_helpers - //' \
               >> "${BODY}"
           else
-            echo "(output.log not found at ${LOG})" >> "${BODY}"
+            echo "(log file not found at ${LOG})" >> "${BODY}"
           fi
 
       - name: Generate email recipients

@@ -35,7 +35,7 @@ MIX_PRECISION_ARGS="${MIX_PRECISION_ARGS:?MIX_PRECISION_ARGS env var must be set
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_mix_precision_${MODEL_NAME}_${CFG_NAME}"
 mkdir -p "${LOG_DIR}"
-LOG_FILE="${LOG_DIR}/output.log"
+LOG_FILE="${LOG_DIR}/mix_precision_search.log"
 
 source "${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh"
 # Sourcing install_quark.sh requires (python_version, workspace_root_dir,
@@ -61,5 +61,24 @@ SECONDS=0
 eval "${CMD}" 2>&1 | tee "${LOG_FILE}"
 duration=$SECONDS
 date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_FILE}"
+
+# --- CI regression gate (C+E) ---------------------------------------------
+# mix_precision.py always exits 0 even when the search errors out or finds no
+# valid config (it must not be modified here), so derive pass/fail from its log.
+#   C: a candidate errored          -> log line "Error evaluating config ..."
+#   E: nothing passed the threshold -> no "valid: True" log line
+gate_failed=0
+if grep -q "Error evaluating config" "${LOG_FILE}"; then
+    echo "[CI-GATE][FAIL] A candidate config errored during evaluation."
+    gate_failed=1
+fi
+if ! grep -q "valid: True" "${LOG_FILE}"; then
+    echo "[CI-GATE][FAIL] No candidate config passed --eval_threshold."
+    gate_failed=1
+fi
+if [ "${gate_failed}" -ne 0 ]; then
+    echo "Mix precision regression FAILED the CI gate."
+    exit 1
+fi
 
 echo "Mix precision regression finished."
