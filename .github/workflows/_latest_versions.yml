@@ -49,9 +49,10 @@ on:
 
 jobs:
   # accel/torch/ort follows the wheel catalog + published build images:
-  # rocm-7.2 -> torch 2.11.0, ort 1.25.1 (no torch2.11.0 build image exists for
-  # ort 1.23.2). The gpu accelerator serves the torch/cli/contrib legs; the cpu
-  # accelerator serves the ci/onnx legs.
+  # rocm-7.2 -> torch 2.11.0; the rocm-7.2 image rows publish ort 1.22.2 /
+  # 1.23.2 / 1.24.2 / 1.25.1 (see docker_image_mapping.yaml), and we pick 1.25.1
+  # here simply because it is the latest. The gpu accelerator serves the
+  # torch/cli/contrib legs; the cpu accelerator serves the ci/onnx legs.
   set:
     runs-on: [Ubuntu]
     outputs:
