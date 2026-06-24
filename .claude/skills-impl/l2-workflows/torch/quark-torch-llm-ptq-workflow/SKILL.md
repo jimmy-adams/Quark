@@ -1,13 +1,12 @@
 ---
 name: quark-torch-llm-ptq-workflow
 description: >
-  End-to-end Torch LLM PTQ workflow for AMD Quark — from model selection to quantized output.
-  Use when the user wants a complete PTQ pipeline: model inspection, quantization planning,
-  script generation, and optional execution. Trigger for "quantize my model", "run PTQ end to end",
-  "run model quantization", "full quantization pipeline", "quantize Llama/Qwen/Mistral with
-  FP8/INT4", or any request that spans more than one PTQ step. When in doubt between routing to
-  an atomic skill vs. the workflow, prefer this workflow if the user's request implies they want
-  to go from model to quantized output.
+  Torch LLM PTQ workflow for AMD Quark — from model selection to quantized output. Use when the user wants
+  a complete PTQ pipeline: model inspection, quantization planning, script generation, and optional execution.
+  Stops at the quantized output. Trigger for "quantize my model", "run PTQ", "run model quantization", "full quantization pipeline",
+  "quantize Llama/Qwen/Mistral with FP8/INT4", or any request that spans more than one PTQ step.
+  When in doubt between routing to an atomic skill vs. the workflow, prefer this workflow if the user's
+  request implies they want to go from model to quantized output.
 layer: l2-workflows
 primary_artifact: run_manifest.yaml
 source_knowledge:
@@ -20,7 +19,7 @@ source_knowledge:
 
 ## Purpose
 
-Chain the MVP PTQ path — model intake → quantization planning → manifest generation → confirmed execution — while keeping the user informed at each checkpoint. This workflow orchestrates the atomic skills so the user does not have to manually chain them.
+Chain the full PTQ path — model intake → quantization planning → manifest generation → confirmed execution — while keeping the user informed at each checkpoint. This workflow orchestrates the atomic skills so the user does not have to manually chain them. It stops at the quantized output; for a run that also validates and evaluates the result, use the `quark-torch-llm-ptq-eval` recipe.
 
 ## Inputs
 
@@ -40,10 +39,10 @@ Schema: [`run_manifest.schema.json`](../../../shared/contracts/run_manifest.sche
 
 ## Interaction Flow
 
-1. **Intake** — call quark-torch-model-intake to produce `model_analysis.json`
-2. **Plan** — call quark-torch-quant-plan to produce `quant_plan.json`
-3. **Confirm** — generate `run_manifest.yaml` and stop for user approval
-4. **Execute** — run the confirmed command and report the artifact paths
+1. **Intake** → `quark-torch-model-intake` → `model_analysis.json`
+2. **Plan** → `quark-torch-quant-plan` → `quant_plan.json`
+3. **Confirm** → `run_manifest.yaml` (stop for user approval)
+4. **Execute** → run the confirmed command, write quantized model
 
 ## CRITICAL RULES
 
@@ -55,92 +54,43 @@ Schema: [`run_manifest.schema.json`](../../../shared/contracts/run_manifest.sche
 
 ## Upstream Quark Code is Read-Only
 
-The Quark repository is the upstream source of truth. This workflow may read it freely (config files, source for diagnostics, example commands) but must not write into it. That includes:
+The Quark repository (`quark/`, `examples/`, `tools/`, `docs/`, `tests/`, `pyproject.toml`, `requirements.txt`) may be read freely but never modified. This includes "just to make the script accept my flag" patches to `examples/torch/language_modeling/llm_ptq/quantize_quark.py` — they break reproducibility against a clean Quark install.
 
-- No edits to `quark/` package source.
-- No edits to anything under `examples/` — including `examples/torch/language_modeling/llm_ptq/quantize_quark.py`. Even small "just to make the script accept my flag" patches are forbidden, because they make the run irreproducible against a clean Quark install.
-- No edits to `tools/`, `docs/`, `tests/`, or `pyproject.toml` / `requirements.txt`.
-
-**If the Quark example as shipped does not cover what the user needs**, write a fresh standalone script in the user's working directory (or `/tmp/`) that imports from `quark` rather than patching the example. Pattern:
+**When the shipped example does not cover the user's needs**, write a fresh standalone script in the user's working directory (or `/tmp/`) that imports from `quark`:
 
 ```python
 # user_workspace/my_custom_ptq.py — NOT inside the Quark repo
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config
-# ... user-specific logic that the shipped example doesn't handle ...
+# ... user-specific logic ...
 ```
 
-Then reference *that* script in the `run_manifest.yaml` instead of a modified example. The shipped `quantize_quark.py` stays untouched, the user's customization is local to their workspace, and the run remains reproducible against any Quark version.
-
-If the user actually needs an upstream Quark change (a new flag, a new model template), surface it as a Quark contribution — do not silently patch their local checkout.
+Reference *that* script in `run_manifest.yaml`. The shipped `quantize_quark.py` stays untouched; the run remains reproducible against any Quark version. If the user actually needs an upstream Quark change, surface it as a contribution — do not silently patch their local checkout.
 
 ## Required Artifact Flow
 
 ```text
 Step 1 (Intake)   ──► model_analysis.json
 Step 2 (Plan)     ──► quant_plan.json
-Step 3 (Manifest) ──► run_manifest.yaml  (contains the exact command)
-Step 4 (Execute)  ──► quantized model output  (only after user says yes)
+Step 3 (Manifest) ──► run_manifest.yaml      (contains the exact command)
+Step 4 (Execute)  ──► quantized model output (only after user says yes)
 ```
 
 ---
 
 ## Step 1: Model Intake
 
-**Goal**: Analyze the model architecture and produce `model_analysis.json`.
+**Goal**: Produce `model_analysis.json`.
 
 ### Actions
 
-1. **Locate the Quark PTQ script.** Find `quantize_quark.py` — it is typically at:
+1. Locate the Quark PTQ script (`quantize_quark.py`) under `<Quark repo>/examples/torch/language_modeling/llm_ptq/` — `find / -name quantize_quark.py -path "*/llm_ptq/*" 2>/dev/null | head -1` if the path is unknown. Record it for Step 3.
 
-   ```text
-   <Quark repo>/examples/torch/language_modeling/llm_ptq/quantize_quark.py
-   ```
-
-   If the path is unknown, search for it:
-
-   ```bash
-   find / -name "quantize_quark.py" -path "*/llm_ptq/*" 2>/dev/null | head -5
-   ```
-
-2. **Read model config WITHOUT loading weights.** Run:
-
-   ```bash
-   python3 -c "
-   from transformers import AutoConfig
-   config = AutoConfig.from_pretrained('<MODEL_PATH>', trust_remote_code=True)
-   import json
-   info = {
-       'model_type': config.model_type,
-       'num_hidden_layers': config.num_hidden_layers,
-       'hidden_size': config.hidden_size,
-       'intermediate_size': getattr(config, 'intermediate_size', None),
-       'num_attention_heads': config.num_attention_heads,
-       'num_key_value_heads': getattr(config, 'num_key_value_heads', None),
-       'vocab_size': config.vocab_size,
-       'num_experts': getattr(config, 'num_local_experts', getattr(config, 'num_experts', None)),
-       'torch_dtype': str(getattr(config, 'torch_dtype', 'unknown')),
-   }
-   print(json.dumps(info, indent=2))
-   "
-   ```
-
-3. **Check against Quark's supported templates.** Quark supports 36 model families:
-   - Standard: llama, mistral, opt, phi, phi3, qwen, qwen2, gptj, cohere, olmo
-   - Advanced: qwen3, qwen3_next, deepseek, deepseek_v2, deepseek_v3, deepseek_v32
-   - MoE: mixtral, dbrx, llama4, qwen2_moe, qwen3_moe, qwen3_5_moe, gpt_oss, granitemoehybrid, glm4_moe
-   - Vision-Language: mllama, deepseek_vl_v2, qwen3_vl_moe
-   - Other: chatglm, gemma2, gemma3, gemma3_text, grok-1, instella, kimi_k25, minimax_m2
-
-4. **Identify risks:**
-   - MoE models → need `prepare_for_moe_quant()`, flag this
-   - Very large models (>70B) → may need `--multi_gpu` or `--file2file_quantization`
-   - Transformer version constraints (e.g., llama4 needs >=4.51.0, qwen3_5_moe needs >=5.2.0)
-   - All models require `transformers < 5.3`
+2. Call `quark-torch-model-intake` with the model path. It handles config parsing (no weight load), supported-template matching, and risk identification (MoE, >70B, transformers version constraints) and emits `model_analysis.json`.
 
 ### Output to Show User
 
-Present a summary table:
+Render the summary from `model_analysis.json`:
 
 ```text
 Model Analysis:
@@ -150,8 +100,8 @@ Model Analysis:
   Linear layers:    ~224 (quantization targets)
   MoE:              No
   Exclude defaults: [lm_head]
-  Risks:            None / <list any>
-  Compatibility:    OK (transformers >=4.48.0,<5.3)
+  Risks:            <list>
+  Compatibility:    OK
 ```
 
 ### >>> CHECKPOINT 1: Confirm model analysis is correct before continuing
@@ -237,16 +187,7 @@ Wait for the user to say "ok", "confirm", "looks good", "continue", or similar. 
 
    **Note on `layer_quant_config` patterns.** Patterns are wildcard module-name matches against the model's `named_modules()`. Common LLaMA-style picks: `'*self_attn*'` (attention block), `'*experts*'` (MoE experts — covers all expert FFN submodules in one entry), `'lm_head'` (output head). For models with different naming (e.g. `attention`, `attn`, `self_attention`, DeepSeek MLA), the pattern matches nothing silently and no override is applied — inspect `named_modules()` and adjust the pattern before running.
 
-3. **Show expected output:**
-
-   ```text
-   Output directory: <OUTPUT>/
-     ├── config.json
-     ├── model.safetensors (or sharded)
-     ├── tokenizer.json
-     ├── tokenizer_config.json
-     └── quark_profile.yaml
-   ```
+3. **Show expected output** — `config.json` + `model.safetensors` (possibly sharded) + tokenizer files + `quark_profile.yaml` under `<OUTPUT>/`.
 
 ### >>> CHECKPOINT 3: Show the command and ask "shall I run this?"
 
@@ -272,18 +213,20 @@ If the user says "no" or wants changes, go back to the relevant step.
    mkdir -p <OUTPUT_DIR>
    ```
 
-2. **Run the quantization command** from Step 3. Monitor for:
+2. **Pick the accelerator and GPU.** Read `env_context.json` for the backend. On ROCm, pin with `HIP_VISIBLE_DEVICES` (not `CUDA_VISIBLE_DEVICES`) — `--device cuda` still works on ROCm torch. On a shared host, check for a free GPU first and pin to it.
+
+3. **Run the quantization command** from Step 3. Monitor for:
    - CUDA/ROCm OOM → suggest reducing `--num_calib_data` or using `--multi_gpu`
    - Transformers version errors → report the version mismatch
    - Model loading failures → check `trust_remote_code` or model path
 
-3. **After completion, verify outputs exist:**
+4. **After completion, verify outputs exist:**
 
    ```bash
    ls -lh <OUTPUT_DIR>/
    ```
 
-4. **Report results:**
+5. **Report results:**
 
    ```text
    Quantization complete:
@@ -309,6 +252,5 @@ For an end-to-end walkthrough (FP8 quantization of Qwen3-8B), see
 ## Recovery
 
 - If any upstream artifact is missing, stop and name the missing producer skill. Do not improvise a partial artifact.
-- If the workflow reaches a blocked state (e.g., model cannot be loaded, scheme is incompatible), report the blocker and suggest fixes.
-- If execution fails, report the error with diagnostic context rather than attempting ad-hoc fixes.
+- If the workflow hits a blocker (model cannot be loaded, scheme incompatible, execution fails), report it with diagnostic context rather than attempting ad-hoc fixes.
 - If the user wants to change a decision mid-workflow (e.g., switch from FP8 to INT4 after seeing model analysis), go back to the relevant step — do not restart from scratch.

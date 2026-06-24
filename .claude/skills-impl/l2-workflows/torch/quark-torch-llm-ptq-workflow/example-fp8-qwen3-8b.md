@@ -1,6 +1,8 @@
 # Complete Example: FP8 Quantization of Qwen3-8B
 
-End-to-end walkthrough of `quark-torch-llm-ptq-workflow` for an FP8 PTQ run.
+Walkthrough of `quark-torch-llm-ptq-workflow` for an FP8 PTQ run — model intake
+through confirmed execution. For an end-to-end run that also validates and
+evaluates the quantized model, see the `quark-torch-llm-ptq-eval` recipe.
 
 ```text
 User: "Quantize Qwen/Qwen3-8B with FP8, output to ./output/qwen3-8b-fp8"
@@ -12,7 +14,7 @@ Model Analysis:
   Model path:       Qwen/Qwen3-8B
   Model type:       qwen3
   Hidden layers:    36
-  Linear layers:    ~224
+  Linear layers:    ~252
   MoE:              No
   Exclude defaults: [lm_head]
   Risks:            None

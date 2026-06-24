@@ -24,7 +24,8 @@ Skills are grouped by **backend scope** (`shared` / `torch` / `onnx`) and **laye
 | `quark-torch-result-validator` | L1 | Validate exported HF safetensors + `config.json` via aux-file alignment, MD5 byte-identity on excluded tensors, config diff, and header pattern checks. | "validate quantization result", "check quantized model output", "verify exported weights" |
 | `quark-torch-llm-eval` | L1 | End-to-end LLM accuracy evaluation on AMD ROCm using `vLLM` / `SGLang` / `ATOM` with `lm-eval` / `lighteval` / `evalscope`. | "evaluate this model", "run gsm8k/mmlu", "measure perplexity" |
 | `quark-torch-file2file-quantization` | L1 | Low-memory file2file quantization for very large safetensors LLMs that cannot be loaded whole; supports external `LLMTemplate` registration. | "run file2file quantization", "quantize without loading the model", "file2file for DeepSeek/Qwen/MoE" |
-| `quark-torch-ptq` | L2 | End-to-end Torch LLM PTQ pipeline: intake → plan → script → optional execution. | "quantize my model", "run PTQ end to end", "quantize Llama/Qwen/Mistral with FP8/INT4" |
+| `quark-torch-ptq` | L2 | End-to-end Torch LLM PTQ pipeline: intake → plan → script → optional execution. Stops at the quantized output. | "quantize my model", "run PTQ end to end", "quantize Llama/Qwen/Mistral with FP8/INT4" |
+| `quark-torch-llm-ptq-eval` | L3 | Full PTQ lifecycle: delegates PTQ to `quark-torch-ptq`, then mandatory validation via `quark-torch-result-validator`, then opt-in accuracy eval via `quark-torch-llm-eval`. | "quantize and validate", "quantize and evaluate", "PTQ end to end with accuracy check" |
 
 ### ONNX backend (`quark-onnx-*`)
 

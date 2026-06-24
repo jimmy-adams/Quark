@@ -34,6 +34,7 @@ Every layer is subdivided by **backend scope**: `shared/`, `torch/`, `onnx/`. Sk
     │   ├── torch/                   # quark-torch-llm-ptq-workflow
     │   └── onnx/                    # quark-onnx-ptq-workflow (vision/CNN)
     ├── l3-recipes/
+    │   ├── torch/                   # quark-torch-llm-ptq-eval (PTQ + validate + eval recipe)
     │   └── onnx/                    # quark-onnx-autosearch-pro (AutoSearchPro / Optuna recipe)
     ├── meta/
     │   ├── shared/                  # quark-skill-creator
