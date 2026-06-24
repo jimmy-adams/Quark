@@ -1138,196 +1138,18 @@ jobs:
       quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
       quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit
-  Prepare-ptq-cli-matrix:
+  Run-ptq-cli:
     needs:
       - Select_branch_to_test
       - Check_run_authorization
-    runs-on: [Ubuntu]
-    outputs:
-      cli_matrix_yaml: ${{ steps.set-matrix.outputs.cli_matrix_yaml }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Print Runner Environment
-        uses: ./.github/actions/print_runner_environment
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.13'
-      - name: Install PyYAML
-        run: python -m pip install --upgrade pip pyyaml
-      - name: Prepare matrix configuration
-        id: set-matrix
-        run: |
-          cat << 'EOF' > cli_matrix.yaml
-          include:
-            - cfg_name: "w_int4_per_group_sym_with_awq"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym_with_awq"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym_with_awq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym_with_gptq"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym_with_gptq"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym_with_gptq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_group_sym"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_channel_sym"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_channel_sym"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_channel_sym"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_channel_sym_with_awq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_int4_per_channel_sym_with_gptq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_awq"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_awq"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_awq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_gptq"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_gptq"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_gptq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym"
-              model_name: Gemma3_1B
-              model_path_suffix: google/gemma-3-1b-it
-              quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_with_awq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_with_gptq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
-              require_gpu_count: 1
-          EOF
-          python3 -c "import yaml; yaml.safe_load(open('cli_matrix.yaml'))" || exit 1
-          {
-            echo "cli_matrix_yaml<<EOF"
-            cat cli_matrix.yaml
-            echo "EOF"
-          } >> $GITHUB_OUTPUT
-  Run-ptq-cli-tests:
-    needs: Prepare-ptq-cli-matrix
-    uses: ./.github/workflows/_torch_llm_ptq_cli_regression_tests.yml
+    uses: ./.github/workflows/ci_quick_cli_regression.yml
     with:
-      caller_name: ${{ github.workflow }}
-      matrix_yaml: ${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.23.2    # The latest version
       torch_version: ${{ inputs.torch_version || '2.11.0' }}
-      transformers_version: 5.2.0    # The latest version
       accelerator_version: ${{ inputs.accelerator_version || 'rocm-7.2' }}
-      os_version: ubuntu-22.04
-      # Automatic main run always installs the freshly published nightly wheel;
-      # manual runs use the dispatch inputs (empty => build from source).
+      # Automatic main run (workflow_run) always installs the freshly published
+      # nightly wheel; manual runs use the dispatch inputs (empty => source).
       quark_package: ${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
       quark_wheel_url: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_wheel_url }}
       quark_package_version: ${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
@@ -1452,7 +1274,7 @@ jobs:
   # This job runs after all matrix jobs are complete.
   # It consolidates logs, generates reports, and sends notifications.
   Consolidate-and-report:
-    needs: [Prepare-ptq-matrix, Run-ptq-tests, Prepare-ptq-cli-matrix, Run-ptq-cli-tests, Prepare-vision-matrix, Run-vision-tests, Prepare-diffusers-matrix, Run-diffusers-tests]
+    needs: [Prepare-ptq-matrix, Run-ptq-tests, Run-ptq-cli, Prepare-vision-matrix, Run-vision-tests, Prepare-diffusers-matrix, Run-diffusers-tests]
     if: always() && !cancelled() # Run even if some tests in the matrix fail
     runs-on: [Ubuntu]
     steps:
@@ -1472,7 +1294,7 @@ jobs:
     - name: Restore matrix.yaml
       run: |
         echo "${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}" > matrix.yml
-        echo "${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}" > cli_matrix.yml
+        echo "${{ needs.Run-ptq-cli.outputs.cli_matrix_yaml }}" > cli_matrix.yml
     - name: Consolidate Reports and Send Email
       uses: ./.github/actions/docker_run_with_gpu
       with:

@@ -1,0 +1,379 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) CLI Small Regression Tests
+
+# Reusable workflow and single source of truth for the CLI PTQ regression
+# matrix. Called both by pr_prebuilt_wheel_testing.yml (PR fan-out, label-gated)
+# and by nightly_main_reg.yml (workflow_run / workflow_dispatch), and can also be
+# run standalone via its own workflow_dispatch (defaults to the published
+# amd-quark-nightly universal wheel, overridable). Mirrors ci_quick_regression.yml
+# but exercises the quantize_quark CLI flow via
+# _torch_llm_ptq_cli_regression_tests.yml. Prepare-ptq-cli-matrix keeps its
+# `include-cli-small-regression-tests` label gate so PR callers can invoke this
+# unconditionally and still skip the heavy CLI PTQ tests on ordinary PRs, while
+# schedule / workflow_run / workflow_dispatch runs always execute it.
+
+on:
+  workflow_call:
+    inputs:
+      use-prebuilt-wheel:
+        description: >-
+          When true, install the native wheel build-wheels produced in the same
+          run for this leg's (accelerator_version, python_version, torch_version,
+          onnxruntime_version) tuple instead of compiling Quark from source.
+          Requires the caller to have a matching build-wheels matrix entry; the
+          orchestrator sets it only when build-wheels succeeded. Defaults to false
+          so standalone callers (and nightly) keep building from source / using
+          the artifactory package.
+        type: boolean
+        required: false
+        default: false
+      use-universal-wheel:
+        description: >-
+          With use-prebuilt-wheel, install the accelerator-agnostic universal
+          wheel (SHA-only name, torch-less, JIT _C on import) instead of the
+          native wheel. Forwarded to _torch_llm_ptq_cli_regression_tests.yml.
+        type: boolean
+        required: false
+        default: false
+      torch_version:
+        description: 'PyTorch version for the test env. Drives the Docker image. Default 2.11.0.'
+        type: string
+        required: false
+        default: '2.11.0'
+      python_version:
+        description: 'Python version for the test env. Drives the Docker image. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Drives the Docker image. Default rocm-7.2.'
+        type: string
+        required: false
+        default: 'rocm-7.2'
+      onnxruntime_version:
+        description: 'ONNX Runtime version for the test env. Default 1.25.1.'
+        type: string
+        required: false
+        default: '1.25.1'
+      # Artifactory / direct-wheel install passthrough. These let schedule-driven
+      # callers (nightly) install a PUBLISHED wheel instead of building from
+      # source. All default to the from-source path, so PR callers
+      # (pr_prebuilt_wheel_testing.yml) that omit them are unaffected. They are
+      # forwarded verbatim to _torch_llm_ptq_cli_regression_tests.yml, where the
+      # install priority is use-prebuilt-wheel > quark_wheel_url > quark_package
+      # > source.
+      quark_wheel_url:
+        description: >-
+          Direct wheel URL (or local path) to install instead of building from
+          source. Highest priority: when set, quark_package / quark_package_version
+          are ignored. Default '' (unused).
+        type: string
+        required: false
+        default: ''
+      quark_package:
+        description: >-
+          Artifactory package to install instead of building from source
+          (e.g. amd-quark-nightly). Ignored when quark_wheel_url is set.
+          Default '' (build from source).
+        type: string
+        required: false
+        default: ''
+      quark_package_version:
+        description: >-
+          Optional exact nightly version (e.g. 0.12.dev20260601) for
+          quark_package; empty installs the latest. Ignored when quark_wheel_url
+          is set. Default ''.
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: >-
+          true (default) installs the universal py3-none-any wheel; false installs
+          the native wheel matching this runner's accelerator/torch/python. Only
+          used on the artifactory (quark_package) path. Default 'true'.
+        type: string
+        required: false
+        default: 'true'
+    outputs:
+      cli_matrix_yaml:
+        description: >-
+          The CLI PTQ test matrix (YAML) that Prepare-ptq-cli-matrix produced.
+          Exposed so schedule callers (nightly) can restore it in their
+          consolidation/report job to know which cases to score. Empty when
+          Prepare-ptq-cli-matrix is skipped (unlabeled PR).
+        value: ${{ jobs.Prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
+  # Standalone manual run. Defaults to installing the published amd-quark-nightly
+  # UNIVERSAL wheel; override with quark_wheel_url (a direct wheel), a different
+  # quark_package, or quark_package='source' to build from source. The same-run
+  # prebuilt wheel is unavailable on a standalone dispatch (no build-wheels run),
+  # so this path never uses use-prebuilt-wheel.
+  workflow_dispatch:
+    inputs:
+      quark_package:
+        description: 'Artifactory package to install. Choose "source" to build from source. Ignored when quark_wheel_url is set.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Optional exact version for quark_package (e.g. 0.12.dev20260601 for nightly, or release/0.12 for amd-quark). Empty installs the latest. Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_url:
+        description: 'Direct wheel URL (or local path) to install. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel. Only used on the artifactory (quark_package) path.'
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        description: 'PyTorch version for the test env. Default 2.11.0.'
+        type: string
+        required: false
+        default: '2.11.0'
+      python_version:
+        description: 'Python version for the test env. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Default rocm-7.2.'
+        type: string
+        required: false
+        default: 'rocm-7.2'
+      onnxruntime_version:
+        description: 'ONNX Runtime version. Default 1.25.1.'
+        type: string
+        required: false
+        default: '1.25.1'
+
+permissions:
+  contents: read
+
+jobs:
+  Prepare-ptq-cli-matrix:
+    # Schedule / manual / nightly callers always run the CLI small regression. On
+    # the PR orchestrator (pr_prebuilt_wheel_testing.yml, triggered by push +
+    # pull_request) keep the label gate: run only on PRs carrying
+    # 'include-cli-small-regression-tests', and never on plain push.
+    # github.event_name reflects the CALLER's triggering event inside this
+    # reusable (workflow_run for the automatic nightly run). Without the
+    # schedule/dispatch/workflow_run branch, the label gate is false for those
+    # events, skipping Prepare-ptq-cli-matrix (and the Run-ptq-cli-tests job that
+    # needs it).
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_run' ||
+      contains(github.event.pull_request.labels.*.name, 'include-cli-small-regression-tests')
+    runs-on: [Ubuntu]
+    outputs:
+      cli_matrix_yaml: ${{ steps.set-matrix.outputs.cli_matrix_yaml }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > cli_matrix.yaml
+          include:
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_gptq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_gptq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_gptq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_128
+              base_params: --quant_scheme int4_wo_128 --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: int4_wo_per_channel
+              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: int4_wo_per_channel
+              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_per_channel
+              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym_with_awq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_per_channel
+              base_params: --quant_scheme int4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym_with_gptq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: int4_wo_per_channel
+              base_params: --quant_scheme int4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              quant_scheme: uint4_wo_per_channel
+              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              quant_scheme: uint4_wo_per_channel
+              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_per_channel
+              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym_with_awq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_per_channel
+              base_params: --quant_scheme uint4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym_with_gptq"
+              model_name: Qwen2.5-0.5B-Instruct
+              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
+              quant_scheme: uint4_wo_per_channel
+              base_params: --quant_scheme uint4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              require_gpu_count: 1
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('cli_matrix.yaml'))" || exit 1
+          {
+            echo "cli_matrix_yaml<<EOF"
+            cat cli_matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  Run-ptq-cli-tests:
+    needs: Prepare-ptq-cli-matrix
+    uses: ./.github/workflows/_torch_llm_ptq_cli_regression_tests.yml
+    with:
+      caller_name: ${{ github.workflow }}
+      matrix_yaml: ${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
+      python_version: ${{ inputs.python_version }}
+      onnxruntime_version: ${{ inputs.onnxruntime_version }}
+      torch_version: ${{ inputs.torch_version }}
+      transformers_version: 5.2.0   # The latest version
+      accelerator_version: ${{ inputs.accelerator_version }}
+      os_version: ubuntu-22.04
+      # Install priority in the downstream reusable:
+      #   use-prebuilt-wheel > quark_wheel_url > quark_package > source.
+      # PR callers pass use-prebuilt-wheel (same-run native/universal wheel);
+      # schedule callers (nightly) leave it false and pass quark_package to
+      # install a published artifactory wheel. The artifactory inputs default to
+      # '' so callers that omit them keep the from-source behavior.
+      # The `|| false` guards keep the booleans valid on workflow_dispatch, where
+      # use-prebuilt-wheel / use-universal-wheel are not exposed (no same-run
+      # build-wheels) and so resolve to empty in the `inputs` context.
+      use-prebuilt-wheel: ${{ inputs.use-prebuilt-wheel || false }}
+      use-universal-wheel: ${{ inputs.use-universal-wheel || false }}
+      quark_wheel_url: ${{ inputs.quark_wheel_url }}
+      # 'source' (a workflow_dispatch choice) maps to empty so install_quark
+      # builds from source instead of treating "source" as a package name.
+      quark_package: ${{ inputs.quark_package == 'source' && '' || inputs.quark_package }}
+      quark_package_version: ${{ inputs.quark_package_version }}
+      quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
+    secrets: inherit

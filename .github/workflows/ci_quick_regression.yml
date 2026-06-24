@@ -3,7 +3,9 @@
 
 name: (Reusable) Small Regression Tests
 
-# Reusable workflow called by pr_prebuilt_wheel_testing.yml. Prepare-ptq-matrix keeps its
+# Reusable workflow called by pr_prebuilt_wheel_testing.yml, and also runnable
+# standalone via its own workflow_dispatch (defaults to the published
+# amd-quark-nightly universal wheel, overridable). Prepare-ptq-matrix keeps its
 # `include-small-regression-tests` label gate so the orchestrator can call this
 # unconditionally and still skip the heavy PTQ tests on ordinary PRs.
 
@@ -99,6 +101,57 @@ on:
           consolidation/report job to know which cases to score. Empty when
           Prepare-ptq-matrix is skipped (unlabeled PR).
         value: ${{ jobs.Prepare-ptq-matrix.outputs.matrix_yaml }}
+  # Standalone manual run. Defaults to installing the published amd-quark-nightly
+  # UNIVERSAL wheel; override with quark_wheel_url (a direct wheel), a different
+  # quark_package, or quark_package='source' to build from source. The same-run
+  # prebuilt wheel is unavailable on a standalone dispatch (no build-wheels run),
+  # so this path never uses use-prebuilt-wheel.
+  workflow_dispatch:
+    inputs:
+      quark_package:
+        description: 'Artifactory package to install. Choose "source" to build from source. Ignored when quark_wheel_url is set.'
+        type: choice
+        required: false
+        options:
+          - amd-quark-nightly
+          - amd-quark
+          - source
+        default: amd-quark-nightly
+      quark_package_version:
+        description: 'Optional exact version for quark_package (e.g. 0.12.dev20260601 for nightly, or release/0.12 for amd-quark). Empty installs the latest. Ignored when quark_wheel_url is set.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_url:
+        description: 'Direct wheel URL (or local path) to install. Highest priority: when set, quark_package is ignored.'
+        type: string
+        required: false
+        default: ''
+      quark_wheel_universal:
+        description: 'true (default) installs the universal py3-none-any wheel; false installs the native wheel. Only used on the artifactory (quark_package) path.'
+        type: string
+        required: false
+        default: 'true'
+      torch_version:
+        description: 'PyTorch version for the test env. Default 2.11.0.'
+        type: string
+        required: false
+        default: '2.11.0'
+      python_version:
+        description: 'Python version for the test env. Default 3.13.'
+        type: string
+        required: false
+        default: '3.13'
+      accelerator_version:
+        description: 'Accelerator for the test env, e.g. rocm-7.1 | cuda-12.8.1 | cpu. Default rocm-7.2.'
+        type: string
+        required: false
+        default: 'rocm-7.2'
+      onnxruntime_version:
+        description: 'ONNX Runtime version. Default 1.25.1.'
+        type: string
+        required: false
+        default: '1.25.1'
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -452,10 +505,15 @@ jobs:
       # false and pass quark_package to install a published artifactory wheel.
       # The artifactory inputs default to '' so callers that omit them keep the
       # prebuilt-wheel / from-source behavior.
-      use-prebuilt-wheel: ${{ inputs.use-prebuilt-wheel }}
-      use-universal-wheel: ${{ inputs.use-universal-wheel }}
+      # The `|| false` guards keep the booleans valid on workflow_dispatch, where
+      # use-prebuilt-wheel / use-universal-wheel are not exposed (no same-run
+      # build-wheels) and so resolve to empty in the `inputs` context.
+      use-prebuilt-wheel: ${{ inputs.use-prebuilt-wheel || false }}
+      use-universal-wheel: ${{ inputs.use-universal-wheel || false }}
       quark_wheel_url: ${{ inputs.quark_wheel_url }}
-      quark_package: ${{ inputs.quark_package }}
+      # 'source' (a workflow_dispatch choice) maps to empty so install_quark
+      # builds from source instead of treating "source" as a package name.
+      quark_package: ${{ inputs.quark_package == 'source' && '' || inputs.quark_package }}
       quark_package_version: ${{ inputs.quark_package_version }}
       quark_wheel_universal: ${{ inputs.quark_wheel_universal }}
     secrets: inherit

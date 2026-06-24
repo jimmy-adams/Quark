@@ -254,6 +254,25 @@ jobs:
       use-prebuilt-wheel: ${{ needs.build-wheels.result == 'success' }}
     secrets: inherit
 
+  # CLI small regression — single source of truth lives in
+  # ci_quick_cli_regression.yml (shared with nightly_main_reg.yml). Label-gated
+  # inside that reusable on 'include-cli-small-regression-tests', so calling it
+  # unconditionally is safe: unlabeled PRs skip the heavy CLI PTQ jobs.
+  test-quick-cli:
+    needs: [versions, build-wheels]
+    uses: ./.github/workflows/ci_quick_cli_regression.yml
+    with:
+      # Reuse the gpu native wheel build-wheels already produces for the
+      # torch/cli/contrib legs — same (accel, py, torch, ort) tuple from the
+      # `versions` job, so no dedicated build-wheels entry is needed. Falls back
+      # to from-source when build-wheels didn't run (e.g. label-gated PRs).
+      accelerator_version: ${{ needs.versions.outputs.gpu-accelerator }}
+      torch_version: ${{ needs.versions.outputs.torch }}
+      python_version: ${{ needs.versions.outputs.python }}
+      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
+      use-prebuilt-wheel: ${{ needs.build-wheels.result == 'success' }}
+    secrets: inherit
+
   # Docs build/deploy runs on push (deploy), PRs (preview comment) and manual
   # dispatch (with forwarded notebook-build inputs).
   #
