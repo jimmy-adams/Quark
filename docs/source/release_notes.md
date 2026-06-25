@@ -47,9 +47,12 @@ The **universal wheel** remains the default on [PyPI](https://pypi.org/project/a
 #### New Features
 
 - Support for Python 3.11 up to 3.13
-- Support NVFP4 quantization
+- Support NVFP4 quantization (scheme: `nvfp4`).
+- Support FP4 quantization with E5M3 per-block scales, called AMDFP4 quantization (`amdfp4`, `amdfp4_g32`).
+- Support FP4 quantization with E5M3 per-block scales and a global FP32 scale (schemes: `amdfp4_global16`, `amdfp4_global32`).
 - Support native inference for xDiT and Diffusers workflows
 - Pre-quantized layers excluded from quantization (`FP8Linear`, compressed-tensors, HF-dequantized MXFP4) are now preserved in their original format on export instead of being dequantized to bf16/fp16.
+- Support for `compressed-tensors==0.15` in PyTorch export/import and file-to-file quantization flows.
 
 #### Model Support
 
@@ -57,9 +60,16 @@ Supported out-of-box model architectures:
 
 - DeepSeek-V4-Pro, DeepSeek-V4-Flash
 - GLM-5, GLM-5.1
-- Kimi-K2.6
+- Kimi-K2.5, Kimi-K2.6 ([Reference](https://quark.docs.amd.com/latest/pytorch/quantizing_large_models.html))
 - Minimax-M2.5, Minimax-M2.7
 - Qwen3.5-397B-A17B, Qwen3.5-35B-A3B
+
+#### Bug fixes and minor improvements
+
+- Fixed MXFP4 dequantization kernel failures for large tensor shapes.
+- Fixed E5M3 Triton kernel dispatch on correct device in multi-device setting.
+- Fixed `LLMTemplate` validation to raise a clear error when a required algorithm configuration is missing.
+- Fixed a bug where MOE calibration diagnostics was not warning when static activation quantizers were not receiving calibration tokens.
 
 #### Diffusion model quantization and Hugging Face Diffusers integration
 
