@@ -49,6 +49,7 @@ The **universal wheel** remains the default on [PyPI](https://pypi.org/project/a
 - Support for Python 3.11 up to 3.13
 - Support NVFP4 quantization
 - Support native inference for xDiT and Diffusers workflows
+- Pre-quantized layers excluded from quantization (`FP8Linear`, compressed-tensors, HF-dequantized MXFP4) are now preserved in their original format on export instead of being dequantized to bf16/fp16.
 
 #### Model Support
 
