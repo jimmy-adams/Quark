@@ -12,23 +12,20 @@ AMD Quark 0.12 is tested against PyTorch 2.10 and 2.11, and compatible with upst
 
 - Support for Python 3.11 up to 3.13
 - Bumped the minimum required `numpy` to `>= 2.0` across the ONNX and PyTorch flows.
+- **Pre-built wheels** are now published for PyTorch 2.10+ on the **AMD package index** (CPU, CUDA 12.8, ROCm 7.1, ROCm 7.2; Linux/Windows; Python 3.11–3.13). They ship pre-compiled C++ extensions, so no C++ compiler is needed and the first `import quark` no longer triggers a one-time kernel/custom-op build. To fetch a pre-built wheel, point `pip` at the matching index:
+
+  ```bash
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cpu/simple    # CPU
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cu128/simple  # CUDA 12.8
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm71/simple # ROCm 7.1 (Linux only)
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm72/simple # ROCm 7.2 (Linux only)
+  ```
 
 #### Deprecations and breaking changes
 
 - The `quark.testing` module has been deprecated and removed. All testing utilities have been consolidated into `quark.common.utils.testing_utils`. Update your imports as follows:
   - `from quark.testing import skip_if_no_gpu, slow_test, slow_test_if` → `from quark.common.utils.testing_utils import skip_if_no_gpu, slow_test, slow_test_if`
   - `from quark.testing.common_utils import TestCase` → `from quark.common.utils.testing_utils import TestCase`
-
-#### Packaging
-
-**Pre-built wheels** are now published for PyTorch 2.10 and newer, hosted on the **AMD package index**. They ship pre-compiled C++ extensions, which means:
-
-- **No C++ compiler is needed** — no `g++` / `build-essential`, Visual Studio, `nvcc`, or `hipcc` required.
-- **No first-run compilation** — the first `import quark` no longer triggers a one-time build of the fast quantization kernels and ONNX custom operators library.
-
-Pre-built wheels are available for CPU, CUDA 12.8, ROCm 7.1, and ROCm 7.2 on Linux and Windows for Python 3.11–3.13.
-
-The **universal wheel** remains the default on [PyPI](https://pypi.org/project/amd-quark/): a plain `pip install amd-quark` still pulls it, and it stays the safe, portable choice for any OS / Python / PyTorch combination. It ships no pre-compiled extensions, so the kernels and custom-op library are built on first import (C++ compiler required). To get a pre-built wheel instead, point `pip` at the AMD package index.
 
 ### Quark Shapeshifter (formerly Quark ONNX Adapter)
 

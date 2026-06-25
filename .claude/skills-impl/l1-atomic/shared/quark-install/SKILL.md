@@ -53,7 +53,16 @@ On failure, set `status: "failed"` and include a `failure_reason` with the exact
 ## Quark Package Info
 
 - **PyPI package**: `amd-quark` (current version: 0.12)
-- **Install from PyPI**: `pip install amd-quark`
+- **Install from PyPI (universal wheel, recommended default)**: `pip install amd-quark`. Works on any OS/Python/accelerator regardless of PyTorch version, but compiles the fast quantization kernels and ONNX custom-op library on first import (requires a C++ compiler, plus `nvcc`/`hipcc` for GPU).
+- **Install a pre-built wheel (optional, PyTorch 2.10+)**: ships pre-compiled C++ extensions, so no C++ compiler and no first-run compilation are needed. Hosted on the AMD package index (Python 3.11–3.13); point `pip` at the matching index:
+
+  ```bash
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cpu/simple     # CPU
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/cu128/simple   # CUDA 12.8
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm71/simple  # ROCm 7.1, Linux only
+  pip install amd-quark --extra-index-url https://pypi.amd.com/quark/rocm72/simple  # ROCm 7.2, Linux only
+  ```
+
 - **Install from source**:
 
   ```bash
