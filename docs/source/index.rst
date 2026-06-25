@@ -138,6 +138,7 @@ Key Features
 
    Quark CLI <quark_cli>
    Mix Precision Auto-Search <mix_precision>
+   Blockwise Joint Tuning <pytorch/blockwise_joint_tuning>
    Built-in Profiling <builtin_profiling>
    ONNX Examples <onnx/onnx_examples>
 
