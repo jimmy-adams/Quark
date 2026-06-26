@@ -86,6 +86,21 @@ if [[ "${build_universal}" == "universal" || "${build_universal}" == "1" || "${b
     build_extra_args="--skip-dependency-check"
 fi
 
+# manylinux wheels (platform_tag set) compile inside the manylinux2_28-builder
+# image, whose gcc-toolset links the C++ runtime DYNAMICALLY. The extension then
+# references that toolset's libstdc++ symbol versions (e.g. GLIBCXX_3.4.32 from
+# gcc-toolset-13), which exceed the manylinux_2_28 baseline (GLIBCXX_3.4.25) and
+# make `auditwheel repair` fail with "too-recent versioned symbols" -- and this
+# floats with whatever gcc-toolset the (rebuilt) base image happens to ship.
+# Statically linking libstdc++/libgcc embeds those symbols into the .so so it
+# only dynamically depends on base glibc, keeping it manylinux_2_28-compliant
+# regardless of the toolset version baked into the build image. The universal
+# (py3-none-any) wheel carries no _C, so this is a no-op there.
+if [[ -n "${platform_tag}" ]]; then
+    export LDFLAGS="${LDFLAGS:+${LDFLAGS} }-static-libstdc++ -static-libgcc"
+    echo "manylinux build (platform_tag=${platform_tag}): statically linking C++ runtime, LDFLAGS=${LDFLAGS}"
+fi
+
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
 
