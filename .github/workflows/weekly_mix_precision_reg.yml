@@ -85,9 +85,11 @@ jobs:
                 --calib_seq_len 2048
                 --min_kv_scale 0.0
                 --no-kv-cache-quant
+                --gsm8k_max_new_tokens 512
                 --search_configs native ptpc_fp8 fp8 mxfp4_fp8 mxfp4
                 --exclude "lm_head" "*mlp.gate" "mtp.*" "model.visual.*" "*mlp.gate.linear" "*shared_expert_gate*" "*.shared_expert.*"
                 --gpu-memory-utilization 0.8
+                --reasoning-parser qwen3
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           python3 -c "
