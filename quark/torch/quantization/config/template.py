@@ -705,6 +705,7 @@ class LLMTemplate:
             - deepseek_v2
             - deepseek_v3
             - deepseek_v32
+            - deepseek_v4
             - deepseek_vl_v2
             - gemma2
             - gemma3
@@ -1058,6 +1059,18 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
         "exclude_layers_name": ["lm_head", "*mlp.gate", "*mlp.gate.linear", "model.layers.61.*", "*self_attn*"],
+    },
+    "deepseek_v4": {
+        "kv_layers_name": ["*wkv"],
+        "q_layer_name": ["*wq_a", "*wq_b"],
+        "exclude_layers_name": [
+            "*attn*",
+            "embed",
+            "head",
+            "*ffn.gate*",
+            "hc_*",
+            "mtp.*",
+        ],
     },
     "deepseek_vl_v2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],

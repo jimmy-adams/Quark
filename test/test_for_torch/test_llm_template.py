@@ -890,6 +890,7 @@ def test_builtin_templates_exist():
         "deepseek_v2",
         "deepseek_v3",
         "deepseek_v32",
+        "deepseek_v4",
         "deepseek_vl_v2",
         "gemma2",
         "gemma3",
