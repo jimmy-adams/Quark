@@ -18,7 +18,7 @@ This script:
      tensor layout:
         layers.<L>.ffn.experts.<E>.<wK>.input_scale          (routed, F32 scalar)
         layers.<L>.ffn.shared_experts.<wK>.input_scale       (shared, F32 scalar)
-     so it can be merged (Stage 3) with the weight-only NVFP4 result (Stage 1).
+     so it can be merged (Stage 3) into the NVFP4 weights from Stage 1.
 
 Missing experts: with few calibration tokens some routed experts never fire.
 Each missing (layer, projection) is filled with the MAX input_scale over the
@@ -228,7 +228,7 @@ def main():
     # ------------------------------------------------------------------
     logger.info("[5] Quark: replace proxy nn.Linear -> QuantLinear (NVFp4 input observer) …")
 
-    # NVFp4 input quantization config (unchanged from the W4A4 recipe):
+    # NVFp4 input quantization config:
     #   first_stage : FP4PerGroup(group_size=16, dynamic) — per-group micro-scale
     #   second_stage: FP8E4M3PerTensor(static, min_max)   — per-tensor global scale
     # We quantize the INPUT only; weight=None (no weight quant → saves GPU mem).

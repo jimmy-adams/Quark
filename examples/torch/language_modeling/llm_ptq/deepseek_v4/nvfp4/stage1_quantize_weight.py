@@ -28,7 +28,8 @@ else (attention, the router gate, norms, embeddings, the output head, the MTP
 block) is excluded and kept in its original checkpoint format via
 ``keep_excluded_layers_as_original_model_state=True``.
 
-NVFP4 weight spec (two-stage scale-quant, weight-only):
+NVFP4 weight spec (two-stage scale-quant; the activation ``input_scale`` is
+calibrated separately in Stage 2):
 
 * first stage:  FP4 per-group (group_size=16, static, fp32 scale)
 * second stage: FP8 E4M3 per-tensor (static, fp32 scale) applied to the per-group
@@ -87,7 +88,7 @@ MOE_ONLY_EXCLUDE_PATTERNS = [
 
 def build_nvfp4_quant_config() -> QConfig:
     """
-    Build a QConfig that quantizes only MoE expert weights to NVFP4 (weight-only).
+    Build a QConfig that quantizes the MoE expert weights to NVFP4.
 
     Weight spec is a two-stage scale-quant spec:
 
@@ -117,7 +118,7 @@ def build_nvfp4_quant_config() -> QConfig:
 
 def quantize_weights(args: argparse.Namespace) -> None:
     """
-    Run Stage 1: NVFP4 weight-only quantization of the MoE expert weights.
+    Run Stage 1: NVFP4 quantization of the MoE expert weights.
 
     :param argparse.Namespace args: Parsed CLI arguments (input/output paths, device).
 
@@ -155,8 +156,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "End-to-end NVFP4 quantization for DeepSeek-V4-Pro. Stage 1 (this entry "
-            "point) does file-to-file NVFP4 weight-only quantization of the MoE "
-            "expert weights, dequantizing the source MXFP4/FP8 weights on the fly "
+            "point) does file-to-file NVFP4 quantization of the MoE expert "
+            "weights, dequantizing the source MXFP4/FP8 weights on the fly "
             "and re-quantizing to NVFP4 (FP4 per-group + FP8 E4M3 per-tensor scale)."
         )
     )
