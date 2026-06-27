@@ -30,7 +30,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "latest-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "20260612-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.1
 
@@ -44,7 +44,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "latest-rocm7.2-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "20260612-rocm7.2-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.2
 
@@ -62,7 +62,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "latest-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "20260612-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for CUDA 12.8
 
@@ -74,7 +74,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "latest-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "20260612-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for CPU
 
