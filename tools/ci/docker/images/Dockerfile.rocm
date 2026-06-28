@@ -40,7 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends file git build-
     ln -s /opt/conda/etc/profile.d/conda.sh /etc/profile.d/conda.sh && \
     conda init bash && \
     echo "conda activate ${CONDA_ENV}" >> ~/.bashrc && \
-    conda create -n ${CONDA_ENV} python=${PYTHON_VERSION} -y && \
+    conda create -n ${CONDA_ENV} python=${PYTHON_VERSION} libstdcxx-ng -y && \
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
     source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} && \
@@ -58,7 +58,6 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
         echo "Installing Quark..."; \
         source /opt/conda/bin/activate ${CONDA_ENV} && \
         pip install --no-cache-dir build setuptools wheel && \
-        conda install -y -c conda-forge libstdcxx-ng && \
         git clone https://${GIT_TOKEN}@gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git /opt/amd_quark_repo && \
         cd /opt/amd_quark_repo && \
         if [[ -n "${IS_QUARK_FROM_SOURCE}" && ( "${IS_QUARK_FROM_SOURCE}" == "1" || "${IS_QUARK_FROM_SOURCE,,}" == "true" || "${IS_QUARK_FROM_SOURCE,,}" == "yes" ) ]]; then \
