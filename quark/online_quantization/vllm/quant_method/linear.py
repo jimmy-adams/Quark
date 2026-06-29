@@ -82,12 +82,12 @@ def _row_parallel_split(layer: torch.nn.Module) -> tuple[bool, int, int]:
 # ---------------------------------------------------------------------------
 
 
-# Quark scheme dicts equivalent to the user-facing "fp8_ptpc" preset.
-_FP8_PTPC_WEIGHT_CFG: dict[str, object] = {
+# Quark scheme dicts equivalent to the user-facing "ptpc_fp8" preset.
+_PTPC_FP8_WEIGHT_CFG: dict[str, object] = {
     "qscheme": "per_channel",
     "dtype": "fp8_e4m3",
 }
-_FP8_PTPC_INPUT_CFG: dict[str, object] = {
+_PTPC_FP8_INPUT_CFG: dict[str, object] = {
     "qscheme": "per_channel",
     "dtype": "fp8_e4m3",
     "is_dynamic": True,
@@ -107,8 +107,8 @@ class QuarkVllmOnlineFp8Method(QuarkW8A8Fp8):
 
     def __init__(self) -> None:
         super().__init__(
-            weight_config=_FP8_PTPC_WEIGHT_CFG,
-            input_config=_FP8_PTPC_INPUT_CFG,
+            weight_config=_PTPC_FP8_WEIGHT_CFG,
+            input_config=_PTPC_FP8_INPUT_CFG,
         )
 
     def create_weights(

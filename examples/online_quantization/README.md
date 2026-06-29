@@ -4,7 +4,7 @@
 
 vLLM's built-in online quantization (`quantization="online"`) supports per-tensor FP8, block-scale FP8, and MXFP8. It does not cover per-channel FP8, MXFP4, or mixed linear/MoE schemes.
 
-A second gap: checkpoints that already carry an offline quantization config (e.g., DeepSeek-R1 ships with FP8 block-scale weights) cannot be re-quantized to a different scheme at load time — for example, to per-channel FP8 to match Quark's offline `fp8_ptpc` output and reuse the same inference kernels.
+A second gap: checkpoints that already carry an offline quantization config (e.g., DeepSeek-R1 ships with FP8 block-scale weights) cannot be re-quantized to a different scheme at load time — for example, to per-channel FP8 to match Quark's offline `ptpc_fp8` output and reuse the same inference kernels.
 
 ## Design
 
@@ -40,9 +40,11 @@ Three presets are available via `HF_QUANTIZATION_CONFIGS`:
 
 | Python key | Scheme |
 |------------|--------|
-| `fp8_ptpc` | FP8 E4M3, per-channel weight + dynamic per-channel activation |
+| `ptpc_fp8` | FP8 E4M3, per-channel weight + dynamic per-channel activation |
 | `mxfp4` | MXFP4, per-group (group size 32) with E8M0 block scale |
-| `linear_fp8_ptpc_moe_mxfp4` | Mixed: attention in FP8, MoE experts in MXFP4 |
+| `linear_ptpc_fp8_moe_mxfp4` | Mixed: attention in FP8, MoE experts in MXFP4 |
+
+> **Note:** The Python API and the native vLLM CLI both use `ptpc_fp8` for the per-channel FP8 online quantization scheme.
 
 ### Python API example
 
@@ -50,7 +52,7 @@ Three presets are available via `HF_QUANTIZATION_CONFIGS`:
 python3 vllm_online_quantization.py
 ```
 
-The script runs `fp8_ptpc` on `Qwen/Qwen3-30B-A3B-Thinking-2507` by default.
+The script runs `ptpc_fp8` on `Qwen/Qwen3-30B-A3B-Thinking-2507` by default.
 
 To use a different model, edit the `model_name` variable inside `main()`.
 
@@ -83,12 +85,12 @@ if __name__ == "__main__":
 
 ### Native vLLM CLI example
 
-After AMD Quark is installed, the Quark online quantization plugin can also be used through native vLLM commands. Pass `online_quant_config` with `--additional-config`; the example below corresponds to the `fp8_ptpc` preset:
+After AMD Quark is installed, the Quark online quantization plugin can also be used through native vLLM commands. Pass `online_quant_config` with `--additional-config`; the example below corresponds to the `ptpc_fp8` preset:
 
 ```bash
 export VLLM_PLUGINS="${VLLM_PLUGINS:-quark_online_quant}"
 
-ONLINE_QUANT_CONFIG='{"online_quant_config": {"global_quant_config": "fp8_ptpc", "exclude_layer": ["lm_head"]}}'
+ONLINE_QUANT_CONFIG='{"online_quant_config": {"global_quant_config": "ptpc_fp8", "exclude_layer": ["lm_head"]}}'
 
 vllm serve Qwen/Qwen3-8B \
   --trust-remote-code \
@@ -107,7 +109,7 @@ from quark.online_quantization.vllm import HF_QUANTIZATION_CONFIGS
 llm = LLM(
     model="deepseek-ai/DeepSeek-R1",   # carries quant_method: "fp8" in HF config
     quantization="quark_online",
-    hf_overrides=HF_QUANTIZATION_CONFIGS["fp8_ptpc"],
+    hf_overrides=HF_QUANTIZATION_CONFIGS["ptpc_fp8"],
     tensor_parallel_size=8,
 )
 ```

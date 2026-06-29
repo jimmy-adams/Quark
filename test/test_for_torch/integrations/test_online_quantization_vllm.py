@@ -54,9 +54,9 @@ from quark.online_quantization.vllm import (  # noqa: E402
     QuarkVllmOnlineConfig,
     QuarkVllmOnlineFp8Method,
     QuarkVllmOnlineMxfp4Method,
-    hf_quantization_config_fp8_ptpc,
-    hf_quantization_config_linear_fp8_ptpc_moe_mxfp4,
+    hf_quantization_config_linear_ptpc_fp8_moe_mxfp4,
     hf_quantization_config_mxfp4,
+    hf_quantization_config_ptpc_fp8,
     online_quant_overrides,
 )
 from quark.online_quantization.vllm.dequant import (  # noqa: E402
@@ -241,7 +241,7 @@ class TestPresets:
     @pytest.mark.parametrize(
         "preset, expected_weight_dtype",
         [
-            (hf_quantization_config_fp8_ptpc, "fp8_e4m3"),
+            (hf_quantization_config_ptpc_fp8, "fp8_e4m3"),
             (hf_quantization_config_mxfp4, "fp4"),
         ],
     )
@@ -262,7 +262,7 @@ class TestPresets:
         # Current preset shape: global=MXFP4 (everything defaults to it),
         # ``*self_attn*`` overrides to FP8 per-channel. Matches the
         # checkpoint shape the preset is meant to emulate at load time.
-        cfg = hf_quantization_config_linear_fp8_ptpc_moe_mxfp4
+        cfg = hf_quantization_config_linear_ptpc_fp8_moe_mxfp4
         assert cfg["global_quant_config"]["weight"]["dtype"] == "fp4"
         assert "*self_attn*" in cfg["layer_quant_config"]
         override = cfg["layer_quant_config"]["*self_attn*"]
@@ -273,7 +273,7 @@ class TestPresets:
 class TestOverridesCallable:
     def test_class_is_picklable(self):
         # vLLM's spawn engine pickles hf_overrides; closures break, classes don't.
-        cb = HF_QUANTIZATION_CONFIGS["fp8_ptpc"]
+        cb = HF_QUANTIZATION_CONFIGS["ptpc_fp8"]
         assert isinstance(cb, _OnlineQuantHfOverride)
         # Round-trip
         cb2 = pickle.loads(pickle.dumps(cb))
@@ -281,7 +281,7 @@ class TestOverridesCallable:
         assert cb2._online_quant_cfg["quant_method"] == "quark_online"
 
     def test_scenario_a_no_offline(self):
-        cb = online_quant_overrides(hf_quantization_config_fp8_ptpc)
+        cb = online_quant_overrides(hf_quantization_config_ptpc_fp8)
         fake = SimpleNamespace(quantization_config=None)
         cb(fake)
         qc = fake.quantization_config
@@ -323,9 +323,9 @@ class TestOverridesCallable:
 
     def test_registry_has_expected_keys(self):
         assert set(HF_QUANTIZATION_CONFIGS.keys()) == {
-            "fp8_ptpc",
+            "ptpc_fp8",
             "mxfp4",
-            "linear_fp8_ptpc_moe_mxfp4",
+            "linear_ptpc_fp8_moe_mxfp4",
         }
 
 
@@ -343,7 +343,7 @@ def _make_merged_cfg(online_dict, offline_dict=None):
 
 class TestQuarkVllmOnlineConfig:
     def test_from_config_scenario_a(self):
-        qc = QuarkVllmOnlineConfig.from_config(_make_merged_cfg(hf_quantization_config_fp8_ptpc))
+        qc = QuarkVllmOnlineConfig.from_config(_make_merged_cfg(hf_quantization_config_ptpc_fp8))
         assert qc._online_quant_config is not None
         assert qc._offline_quant_config is None
 
@@ -385,7 +385,7 @@ class TestQuarkVllmOnlineConfig:
     def test_packed_modules_mapping_setter_propagates_to_inner(self):
         qc = QuarkVllmOnlineConfig.from_config(
             _make_merged_cfg(
-                hf_quantization_config_fp8_ptpc,
+                hf_quantization_config_ptpc_fp8,
                 offline_dict={
                     "quant_method": "fp8",
                     "fmt": "e4m3",
@@ -418,7 +418,7 @@ class TestQuarkVllmOnlineConfig:
         mapper = _RecordingMapper()
         qc = QuarkVllmOnlineConfig.from_config(
             _make_merged_cfg(
-                hf_quantization_config_fp8_ptpc,
+                hf_quantization_config_ptpc_fp8,
                 offline_dict={
                     "quant_method": "fp8",
                     "fmt": "e4m3",
@@ -436,7 +436,7 @@ class TestQuarkVllmOnlineConfig:
         # unknown names → we should still terminate without exception.
         qc = QuarkVllmOnlineConfig.from_config(
             _make_merged_cfg(
-                hf_quantization_config_fp8_ptpc,
+                hf_quantization_config_ptpc_fp8,
                 offline_dict={
                     "quant_method": "fp8",
                     "fmt": "e4m3",
@@ -471,14 +471,14 @@ class TestQuarkVllmOnlineFp8Method:
         # drive the parent to pick ``kFp8StaticTokenSym`` (per-channel) over
         # the default ``kFp8StaticTensorSym``.
         from quark.online_quantization.vllm.quant_method.linear import (
-            _FP8_PTPC_INPUT_CFG,
-            _FP8_PTPC_WEIGHT_CFG,
+            _PTPC_FP8_INPUT_CFG,
+            _PTPC_FP8_WEIGHT_CFG,
         )
 
-        assert _FP8_PTPC_WEIGHT_CFG["qscheme"] == "per_channel"
-        assert _FP8_PTPC_WEIGHT_CFG["dtype"] == "fp8_e4m3"
-        assert _FP8_PTPC_INPUT_CFG["qscheme"] == "per_channel"
-        assert _FP8_PTPC_INPUT_CFG["is_dynamic"] is True
+        assert _PTPC_FP8_WEIGHT_CFG["qscheme"] == "per_channel"
+        assert _PTPC_FP8_WEIGHT_CFG["dtype"] == "fp8_e4m3"
+        assert _PTPC_FP8_INPUT_CFG["qscheme"] == "per_channel"
+        assert _PTPC_FP8_INPUT_CFG["is_dynamic"] is True
 
 
 class TestQuarkVllmOnlineMxfp4Method:
@@ -752,7 +752,7 @@ def _online_plus_fp8_block_qc(preset):
 class TestBuildOnlineMethod:
     def test_picks_fp8_for_fp8_dtype(self):
         with _vllm_ctx():
-            qc = _online_only_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_only_qc(hf_quantization_config_ptpc_fp8)
             matched = {"weight": {"dtype": "fp8_e4m3"}}
             m = qc._build_online_method(matched)
         assert isinstance(m, QuarkVllmOnlineFp8Method)
@@ -766,7 +766,7 @@ class TestBuildOnlineMethod:
 
     def test_defaults_to_fp8_for_unknown_dtype(self):
         with _vllm_ctx():
-            qc = _online_only_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_only_qc(hf_quantization_config_ptpc_fp8)
             matched = {"weight": {"dtype": "made-up"}}
             m = qc._build_online_method(matched)
         assert isinstance(m, QuarkVllmOnlineFp8Method)
@@ -781,7 +781,7 @@ class TestOfflineDictHelper:
         assert d.get("quant_method") == "fp8"
 
     def test_offline_dict_none_when_no_offline(self):
-        qc = _online_only_qc(hf_quantization_config_fp8_ptpc)
+        qc = _online_only_qc(hf_quantization_config_ptpc_fp8)
         assert qc._offline_dict() is None
 
 
@@ -791,7 +791,7 @@ class TestGetQuantMethodDispatch:
         from vllm.model_executor.layers.linear import UnquantizedLinearMethod
 
         with _vllm_ctx():
-            qc = _online_only_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_only_qc(hf_quantization_config_ptpc_fp8)
             layer = _FakeLinearBase()
             # "lm_head" is in the preset's exclude list.
             out = qc.get_quant_method(layer, "lm_head")
@@ -799,14 +799,14 @@ class TestGetQuantMethodDispatch:
 
     def test_linear_scenario_a_returns_online_method(self):
         with _vllm_ctx():
-            qc = _online_only_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_only_qc(hf_quantization_config_ptpc_fp8)
             layer = _FakeLinearBase()
             out = qc.get_quant_method(layer, "model.layers.0.self_attn.q_proj")
         assert isinstance(out, QuarkVllmOnlineFp8Method)
 
     def test_linear_scenario_b_returns_requant(self):
         with _vllm_ctx():
-            qc = _online_plus_fp8_block_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_plus_fp8_block_qc(hf_quantization_config_ptpc_fp8)
             layer = _FakeLinearBase()
             out = qc.get_quant_method(layer, "model.layers.0.self_attn.q_proj")
         assert isinstance(out, OnlineRequantMethod)
@@ -819,7 +819,7 @@ class TestGetQuantMethodDispatch:
         # requant wrapper. Whether that's Unquantized or Fp8LinearMethod
         # depends on the offline config; the key invariant is no wrapping.
         with _vllm_ctx():
-            qc = _online_plus_fp8_block_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_plus_fp8_block_qc(hf_quantization_config_ptpc_fp8)
             layer = _FakeLinearBase()
             out = qc.get_quant_method(layer, "lm_head")
         assert not isinstance(out, OnlineRequantMethod)
@@ -831,7 +831,7 @@ class TestGetQuantMethodDispatch:
         # An arbitrary nn.Module (not LinearBase, not FusedMoE). Dispatch
         # should fall through to "return offline_method" without wrapping.
         with _vllm_ctx():
-            qc = _online_plus_fp8_block_qc(hf_quantization_config_fp8_ptpc)
+            qc = _online_plus_fp8_block_qc(hf_quantization_config_ptpc_fp8)
 
             class _Other(torch.nn.Module):
                 pass
@@ -924,7 +924,7 @@ class TestGetCacheScale:
     def test_returns_offline_value_when_offline_has_mapping(self):
         # Build a config + monkey-patch the offline's get_cache_scale to
         # return a known value; proxy must surface it.
-        qc = _online_plus_fp8_block_qc(hf_quantization_config_fp8_ptpc)
+        qc = _online_plus_fp8_block_qc(hf_quantization_config_ptpc_fp8)
         qc._offline_quant_config.get_cache_scale = lambda name: (
             "remapped.k_scale" if name.endswith(".kv_scale") else None
         )
@@ -1031,7 +1031,7 @@ class TestOnlineQuantConfigToQuark:
         # Mutating the output must not corrupt the shared preset blocks.
         out = online_quant_config_to_quark({"global_quant_config": "ptpc_fp8"})
         out["global_quant_config"]["weight"]["dtype"] = "MUTATED"
-        assert hf_quantization_config_fp8_ptpc["global_quant_config"]["weight"]["dtype"] == "fp8_e4m3"
+        assert hf_quantization_config_ptpc_fp8["global_quant_config"]["weight"]["dtype"] == "fp8_e4m3"
 
 
 # ---------------------------------------------------------------------------
@@ -1182,7 +1182,7 @@ class TestPackageSurface:
             "QuarkVllmOnlineMxfp4Method",
             "OnlineRequantMethod",
             "HF_QUANTIZATION_CONFIGS",
-            "hf_quantization_config_fp8_ptpc",
+            "hf_quantization_config_ptpc_fp8",
             "hf_quantization_config_mxfp4",
             "online_quant_overrides",
             "online_quant_config_to_quark",

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from fnmatch import translate as fnmatch_translate
 from typing import Any
 
-hf_quantization_config_fp8_ptpc: dict[str, Any] = {
+hf_quantization_config_ptpc_fp8: dict[str, Any] = {
     "algo_config": None,
     "exclude": ["lm_head"],
     "export": {
@@ -119,7 +119,7 @@ hf_quantization_config_mxfp4: dict[str, Any] = {
 }
 
 
-hf_quantization_config_linear_fp8_ptpc_moe_mxfp4: dict[str, Any] = {
+hf_quantization_config_linear_ptpc_fp8_moe_mxfp4: dict[str, Any] = {
     "algo_config": None,
     "exclude": ["lm_head"],
     "export": {
@@ -139,8 +139,8 @@ hf_quantization_config_linear_fp8_ptpc_moe_mxfp4: dict[str, Any] = {
     # resolves the override per-layer at dispatch time via fnmatch.
     "layer_quant_config": {
         "*self_attn*": {
-            "weight": hf_quantization_config_fp8_ptpc["global_quant_config"]["weight"],
-            "input_tensors": hf_quantization_config_fp8_ptpc["global_quant_config"]["input_tensors"],
+            "weight": hf_quantization_config_ptpc_fp8["global_quant_config"]["weight"],
+            "input_tensors": hf_quantization_config_ptpc_fp8["global_quant_config"]["input_tensors"],
         },
     },
     "layer_type_quant_config": {},
@@ -206,9 +206,9 @@ def online_quant_overrides(online_quant_cfg: dict[str, Any]) -> Callable[[Any], 
 
 
 HF_QUANTIZATION_CONFIGS: dict[str, Callable[[Any], Any]] = {
-    "fp8_ptpc": online_quant_overrides(hf_quantization_config_fp8_ptpc),
+    "ptpc_fp8": online_quant_overrides(hf_quantization_config_ptpc_fp8),
     "mxfp4": online_quant_overrides(hf_quantization_config_mxfp4),
-    "linear_fp8_ptpc_moe_mxfp4": online_quant_overrides(hf_quantization_config_linear_fp8_ptpc_moe_mxfp4),
+    "linear_ptpc_fp8_moe_mxfp4": online_quant_overrides(hf_quantization_config_linear_ptpc_fp8_moe_mxfp4),
 }
 
 
@@ -220,19 +220,19 @@ HF_QUANTIZATION_CONFIGS: dict[str, Callable[[Any], Any]] = {
 #    "exclude_layer": ["lm_head"]}                        # optional, str or list
 
 _FORMAT_TO_GLOBAL_QUANT_CONFIG: dict[str, dict[str, Any]] = {
-    "ptpc_fp8": hf_quantization_config_fp8_ptpc["global_quant_config"],
+    "ptpc_fp8": hf_quantization_config_ptpc_fp8["global_quant_config"],
     "mxfp4": hf_quantization_config_mxfp4["global_quant_config"],
 }
 
 # Envelope = the verbose dict minus the quant blocks, filled in per call.
 _QUARK_ONLINE_ENVELOPE: dict[str, Any] = {
     "algo_config": None,
-    "export": hf_quantization_config_fp8_ptpc["export"],
+    "export": hf_quantization_config_ptpc_fp8["export"],
     "layer_type_quant_config": {},
     "quant_method": "quark_online",
     "quant_mode": "eager_mode",
     "softmax_quant_spec": None,
-    "version": hf_quantization_config_fp8_ptpc["version"],
+    "version": hf_quantization_config_ptpc_fp8["version"],
 }
 
 
