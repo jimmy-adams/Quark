@@ -524,12 +524,29 @@ def save_and_reload_model_with_shape_infer(model: ModelProto) -> ModelProto:
     return load_model_with_shape_infer(model_path)
 
 
+def model_size_exceeds(model: ModelProto) -> bool:
+    """
+    :param model: the model proto
+    :return: whether the model size is bigger than the maximum of protobuf
+    """
+    exceed_flag = False
+    try:
+        if model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
+            exceed_flag = True
+    except Exception as e:
+        if "Failed to serialize proto" in str(e):
+            exceed_flag = True
+        else:
+            logger.warning(f"Failed to get the model size due to '{e}'")
+    return exceed_flag
+
+
 def infer_shape(model: ModelProto) -> ModelProto:
     """
     :param model: the source model
     :return: the target model contains inferred shape
     """
-    if model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
+    if model_size_exceeds(model):
         inferred_model = save_and_reload_model_with_shape_infer(model)
     else:
         inferred_model = shape_inference.infer_shapes(model)
@@ -1565,7 +1582,7 @@ def inference_sub_model_with_data(
         end_node = node_name_map[end_node_name]
         end_node_tensor.append(end_node.output[0])
 
-    if input_model.ByteSize() < onnx.checker.MAXIMUM_PROTOBUF:
+    if not model_size_exceeds(input_model):
         extractor = onnx.utils.Extractor(input_model)
         sub_model = extractor.extract_model(start_node_tensor, end_node_tensor)
         session = create_infer_session_for_onnx_model(sub_model)
@@ -1593,7 +1610,7 @@ def extract_sub_model(
 ) -> onnx.ModelProto:
     if isinstance(input_model, ModelProto):
         model = input_model
-        if input_model.ByteSize() < onnx.checker.MAXIMUM_PROTOBUF:
+        if not model_size_exceeds(input_model):
             model = onnx.shape_inference.infer_shapes(input_model)
         extractor = onnx.utils.Extractor(model)
         sub_model = extractor.extract_model(start_tensors, end_tensors)
