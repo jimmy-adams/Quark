@@ -265,10 +265,14 @@ GptqProcessor
 GraphModule
 GroupNorm
 GroupSize
+GSM8K
 HOSTNAME
 HPS
 HQQ
 HW
+gsm
+gz
+hadamard
 Hadamard
 Haness
 HardSigmoid
@@ -292,6 +296,9 @@ InputDataset
 InstanceNorm
 InstanceNormalization
 Instella
+INTK
+INTS
+Int8
 InvalidGraph
 IoU
 JIRA
@@ -397,6 +404,9 @@ ModifiedModel
 ModuleList
 MostCommon
 Mrinal's
+int8
+integrations
+mse
 Mul
 MultiHeadAttention
 MultihotCriteo
@@ -629,6 +639,8 @@ ScaleType
 SelectMaxMemLayer
 SelectiveUpdate
 SessionOptions
+SFT
+SGLang
 SgModule
 Shapeshifter
 Shapeshifter's
@@ -695,6 +707,7 @@ UseRandomHad
 UseUnsignedReLU
 UserCustomOpLibPath
 Utils
+V4
 VAE
 VL
 VLMs
