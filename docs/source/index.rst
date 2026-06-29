@@ -94,6 +94,7 @@ Key Features
    :caption: Advanced AMD Quark Features for PyTorch
    :maxdepth: 1
 
+   Using Quark Agent Skills (Claude Code) <pytorch/agent_skills_torch>
    Configuring PyTorch Quantization for Large Language Models <pytorch/user_guide_config_for_llm>
    Configuring PyTorch Quantization from Scratch <pytorch/user_guide_config_description>
    Save and Load Quantized Models <pytorch/quark_save_load>
