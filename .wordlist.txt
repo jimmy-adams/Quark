@@ -1361,3 +1361,5 @@ Zhu
 MTP
 Overridable
 gfx
+ScaleQuantSpec
+numel
