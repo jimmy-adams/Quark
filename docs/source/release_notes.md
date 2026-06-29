@@ -56,9 +56,9 @@ AMD Quark 0.12 is tested against PyTorch 2.10 and 2.11, and compatible with upst
 Supported out-of-box model architectures:
 
 - DeepSeek-V4-Pro, DeepSeek-V4-Flash
-- GLM-5, GLM-5.1
+- GLM-5, GLM-5.1, GLM-5.2
 - Kimi-K2.5, Kimi-K2.6 ([Reference](https://quark.docs.amd.com/latest/pytorch/quantizing_large_models.html))
-- Minimax-M2.5, Minimax-M2.7
+- MiniMax-M2.5, MiniMax-M2.7, MiniMax-M3
 - Qwen3.5-397B-A17B, Qwen3.5-35B-A3B
 
 #### Bug fixes and minor improvements

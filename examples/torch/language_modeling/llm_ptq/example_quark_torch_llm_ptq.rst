@@ -26,15 +26,6 @@ Supported Models
      - SmoothQuant
      - AutoSmoothQuant
      - Rotation
-   * - meta-llama/Llama-2-\*-hf ⑥
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
    * - meta-llama/Llama-3-\*B(-Instruct)
      - ✓
      - ✓
@@ -80,15 +71,6 @@ Supported Models
      - ✓
      - ✓
      -
-   * - facebook/opt-\*
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     -
-     -
    * - EleutherAI/gpt-j-6b
      - ✓
      - ✓
@@ -105,33 +87,6 @@ Supported Models
      - ✓
      - ✓
      - ✓
-     -
-     -
-   * - Qwen/Qwen-\*
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     -
-     -
-   * - Qwen/Qwen1.5-\*
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     -
-     -
-   * - Qwen/Qwen1.5-MoE-A2.7B
-     - ✓
-     - ✓
-     - ✓
-     - ✓
-     -
-     -
      -
      -
    * - Qwen/Qwen2-\*
@@ -353,6 +308,87 @@ Supported Models
    * - deepseek-ai/DeepSeek-V3.2-\*
      -
      -
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - deepseek-ai/DeepSeek-V4-Flash
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - deepseek-ai/DeepSeek-V4-Pro
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - zai-org/GLM-5
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - zai-org/GLM-5.1
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - zai-org/GLM-5.2
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - MiniMaxAI/MiniMax-M2.1
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - MiniMaxAI/MiniMax-M2.5
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - MiniMaxAI/MiniMax-M2.7
+     -
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+   * - MiniMaxAI/MiniMax-M3
+     -
+     - ✓
      - ✓
      -
      -
