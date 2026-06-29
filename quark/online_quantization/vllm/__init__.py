@@ -14,6 +14,7 @@ from .hf_quantization_configs import (
     hf_quantization_config_fp8_ptpc,
     hf_quantization_config_linear_fp8_ptpc_moe_mxfp4,
     hf_quantization_config_mxfp4,
+    online_quant_config_to_quark,
     online_quant_overrides,
 )
 from .quant_method.linear import (
@@ -33,4 +34,5 @@ __all__ = [
     "hf_quantization_config_mxfp4",
     "hf_quantization_config_linear_fp8_ptpc_moe_mxfp4",
     "online_quant_overrides",
+    "online_quant_config_to_quark",
 ]

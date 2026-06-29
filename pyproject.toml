@@ -94,6 +94,10 @@ crypto = [
 [project.scripts]
 quark-cli = "quark.experimental.cli.main:main"
 
+[project.entry-points."vllm.general_plugins"]
+# ATOM-style CLI for Quark online quant; disable with QUARK_DISABLE_VLLM_PLUGIN=1.
+quark_online_quant = "quark.online_quantization.vllm.plugin:register"
+
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 # `[project].dynamic = ["version"]` declares version as dynamic; the value is
