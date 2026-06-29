@@ -67,6 +67,7 @@ jobs:
               - '.github/workflows/ci_build_and_unittest_torch.yml'
               - 'quark/torch/**'
               - 'quark/common/**'
+              - 'quark/online_quantization/**'
               - 'quark/__init__.py'
               - 'test/requirements.txt'
               - 'test/test_for_torch/**'

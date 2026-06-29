@@ -33,6 +33,7 @@ jobs:
               - '.github/workflows/_ci_unittest_main.yml'
               - 'quark/torch/**'
               - 'quark/common/**'
+              - 'quark/online_quantization/**'
               - 'quark/__init__.py'
               - 'test/test_for_torch/**'
               - 'test/test_for_common/**'
