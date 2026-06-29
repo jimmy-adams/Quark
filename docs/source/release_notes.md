@@ -67,6 +67,7 @@ Supported out-of-box model architectures:
 - Fixed E5M3 Triton kernel dispatch on correct device in multi-device setting.
 - Fixed `LLMTemplate` validation to raise a clear error when a required algorithm configuration is missing.
 - Fixed a bug where MOE calibration diagnostics was not warning when static activation quantizers were not receiving calibration tokens.
+- Fixed AWQ scaling for Qwen3.5-style RMSNorm.
 
 #### Diffusion model quantization and Hugging Face Diffusers integration
 
@@ -91,6 +92,19 @@ Supported out-of-box model architectures:
 - A **calibration / grid-search helper**, `examples/torch/diffusers/svdquant_calibrate.py`, sweeps the smoothing alpha, GPTQ on/off, and the number of calibration samples, scoring each configuration by reference-image quality (PSNR / MSE, plus `lpips` when installed) or quantized-submodule MSE, and reports the best.
 - On FLUX.1-dev, SVDQuant in W4A4 / MXFP4 / NVFP4 nearly matches the FP16 CLIP score.
 - **Native inference**: SVDQuant-MXFP4 models can run with real low-bit `aiter` GEMM kernels (ROCm) via `quark.torch.enable_native_inference` — the MXFP4 residual GEMM plus the low-rank correction branch — replacing the emulation/QDQ path for faster, lower-memory inference.
+
+#### Agent Skills
+
+Added a Claude Code skill suite for the PyTorch flow, auto-discovered from `.claude/skills/` and routed by file type (HuggingFace / safetensors / PyTorch checkpoints → Torch skills, never silently mixed with the ONNX flow):
+
+- `quark-torch-ptq` — end-to-end PTQ pipeline for HF / safetensors models (FP8, INT4, MXFP4, etc.), stopping at the quantized output.
+- `quark-torch-llm-ptq-eval` — PTQ plus validation and perplexity evaluation in one flow.
+- `quark-torch-file2file-quantization` — file-to-file quantization for ultra-large models.
+- `quark-torch-model-intake` — inspects a model and assesses quantization support.
+- `quark-torch-export` — exports quantized models (e.g. GGUF, ONNX).
+- `quark-torch-install` / `quark-torch-debug` — set up the matching PyTorch build and diagnose failed PTQ runs.
+
+The backend-neutral `quark-env-preflight` and `quark-install` skills apply to both the Torch and ONNX flows.
 
 ### AMD Quark for ONNX
 
