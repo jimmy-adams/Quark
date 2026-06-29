@@ -723,6 +723,7 @@ class LLMTemplate:
             - llama
             - llama4
             - minimax_m2
+            - minimax_m3_vl
             - mistral
             - mixtral
             - mllama
@@ -1202,6 +1203,18 @@ DEFAULT_TEMPLATES = {
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*block_sparse_moe.gate*", "*self_attn*"],
         "gate_up_layers_name": ["w1", "w3"],
+    },
+    "minimax_m3_vl": {
+        "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
+        "q_layer_name": "*language_model.*q_proj",
+        "exclude_layers_name": [
+            "*lm_head",
+            "*vision_tower*",
+            "*multi_modal_projector*",
+            "*patch_merge_mlp*",
+            "*block_sparse_moe.gate",
+            "*self_attn*",
+        ],
     },
     "mistral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
