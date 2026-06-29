@@ -714,6 +714,7 @@ VLMs
 VMAF
 Vaiml
 ValueError
+VINT
 Vit
 VitisDequantizeLinear
 VitisInstanceNormalization
