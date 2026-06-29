@@ -111,6 +111,7 @@ Key Features
    Extensions <pytorch/extensions>
    Using MX (Microscaling) <pytorch/adv_mx>
    Two Level Quantization Formats <pytorch/adv_two_level>
+   Using Quark Agent Skills (Claude Code) <onnx/agent_skills_onnx>
 
 .. _advanced-quark-features-onnx:
 .. toctree::
