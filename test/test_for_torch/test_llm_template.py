@@ -909,6 +909,7 @@ def test_builtin_templates_exist():
         "llama",
         "llama4",
         "minimax_m2",
+        "minimax_m3_vl",
         "mistral",
         "mixtral",
         "mllama",
