@@ -596,9 +596,10 @@ def test_algorithm_config_missing_raises_error():
         # No algorithm configs provided
     )
 
-    # Test that missing Qronos config raises error
+    # Test that missing Qronos config raises NotImplementedError
     with pytest.raises(
-        ValueError, match="no default configuration is available for this algorithm for test_missing_configs"
+        NotImplementedError,
+        match="No built-in qronos configuration is available for the 'test_missing_configs' architecture",
     ):
         template.get_config("int4_wo_128", algorithm="qronos")
 

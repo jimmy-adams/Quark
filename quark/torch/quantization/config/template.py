@@ -943,8 +943,11 @@ class LLMTemplate:
                 )
 
             if effective_algo_config[algorithm_name] is None:
-                raise ValueError(
-                    f"Requested the algorithm {algorithm_name}, but no default configuration is available for this algorithm for {self.model_type} architecture and no custom configuration was found in the provided `algo_configs: dict[str, AlgoConfig]` (algo_configs={algo_configs}). Consider using the argument `algo_configs` in `LLMTemplate.get_config` or open an issue."
+                raise NotImplementedError(
+                    f"No built-in {algorithm_name} configuration is available for the '{self.model_type}' architecture. "
+                    f"Pass a custom configuration via `algo_configs={{'{algorithm_name}': <your AlgoConfig>}}` "
+                    f"to `LLMTemplate.get_config()`. "
+                    f"See the Quark documentation for details."
                 )
 
             config.algo_config.append(effective_algo_config[algorithm_name])
