@@ -4,6 +4,7 @@ Simple test for model loading using get_model() function.
 
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -13,6 +14,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../e
 
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.torch.utils.llm import get_model
+from quark.torch.utils.llm import model_preparation as model_preparation_module
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
@@ -72,3 +74,103 @@ if __name__ == "__main__":
             raise
     else:
         print("⚠ CUDA not available, skipping tests")
+
+
+def test_get_model_minimax_m3_vl_uses_image_text_loader(monkeypatch):
+    """Test MiniMax-M3-VL is loaded through AutoModelForImageTextToText."""
+    ckpt_path = "MiniMaxAI/MiniMax-M3-VL"
+    config = SimpleNamespace(model_type="minimax_m3_vl")
+    calls = {}
+
+    class DummyAutoConfig:
+        """Dummy AutoConfig class for testing purposes."""
+
+        @staticmethod
+        def from_pretrained(path, **kwargs):
+            """Mock from_pretrained method that records calls.
+            Args:
+                path: Path to the model checkpoint.
+                **kwargs: Additional keyword arguments.
+            Returns:
+                SimpleNamespace: A config object with model_type attribute.
+            """
+            calls["config"] = {"path": path, **kwargs}
+            return config
+
+    class DummyModel(torch.nn.Module):
+        """Dummy model for testing purposes.
+        This is a minimal torch.nn.Module implementation used for testing
+        model loading functionality without requiring actual model weights.
+        """
+
+        def __init__(self):
+            """Initialize the DummyModel.
+            Creates a minimal model with a simple config, a single weight parameter,
+            and initializes registered_auto_class to None.
+            """
+            super().__init__()
+            self.config = SimpleNamespace(_name_or_path="")
+            self.weight = torch.nn.Parameter(torch.ones(1, dtype=torch.float32))
+            self.registered_auto_class = None
+
+        def register_for_auto_class(self, auto_class):
+            """Register the model for auto class.
+            Args:
+                auto_class: The auto class to register the model with.
+            """
+            self.registered_auto_class = auto_class
+
+    class DummyImageTextLoader:
+        """Dummy class to mock AutoModelForImageTextToText loader for testing."""
+
+        @staticmethod
+        def from_pretrained(path, **kwargs):
+            """
+            Mock the from_pretrained method to capture call arguments.
+            Args:
+                path: The model checkpoint path.
+                **kwargs: Additional keyword arguments passed to the loader.
+            Returns:
+                DummyModel: A dummy model instance for testing.
+            """
+            calls["image_text_loader"] = {"path": path, **kwargs}
+            return DummyModel()
+
+    monkeypatch.setattr(model_preparation_module, "AutoConfig", DummyAutoConfig)
+    monkeypatch.setattr(model_preparation_module, "AutoModelForImageTextToText", DummyImageTextLoader)
+    monkeypatch.setattr(model_preparation_module, "_is_compressed_tensors_model", lambda _: False)
+    monkeypatch.setattr(model_preparation_module, "_set_hf_loader_workers", lambda _: "saved-workers")
+    monkeypatch.setattr(
+        model_preparation_module,
+        "_restore_hf_loader_workers",
+        lambda saved: calls.setdefault("restored", saved),
+    )
+
+    model, model_dtype = get_model(
+        ckpt_path=ckpt_path,
+        data_type="float32",
+        device="cpu",
+        multi_gpu=False,
+        multi_device=False,
+        attn_implementation="eager",
+        trust_remote_code=True,
+    )
+
+    assert calls["config"] == {
+        "path": ckpt_path,
+        "trust_remote_code": True,
+        "attn_implementation": "eager",
+    }
+    assert calls["image_text_loader"] == {
+        "path": ckpt_path,
+        "device_map": "cpu",
+        "torch_dtype": torch.float32,
+        "max_memory": None,
+        "trust_remote_code": True,
+        "attn_implementation": "eager",
+    }
+    assert calls["restored"] == "saved-workers"
+    assert model.config._name_or_path == ckpt_path
+    assert model.registered_auto_class is None
+    assert not model.training
+    assert model_dtype is torch.float32
