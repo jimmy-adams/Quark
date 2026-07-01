@@ -94,7 +94,7 @@ Key Features
    :caption: Advanced AMD Quark Features for PyTorch
    :maxdepth: 1
 
-   Using Quark Agent Skills (Claude Code) <pytorch/agent_skills_torch>
+
    Configuring PyTorch Quantization for Large Language Models <pytorch/user_guide_config_for_llm>
    Configuring PyTorch Quantization from Scratch <pytorch/user_guide_config_description>
    Save and Load Quantized Models <pytorch/quark_save_load>
@@ -111,7 +111,7 @@ Key Features
    Extensions <pytorch/extensions>
    Using MX (Microscaling) <pytorch/adv_mx>
    Two Level Quantization Formats <pytorch/adv_two_level>
-   Using Quark Agent Skills (Claude Code) <onnx/agent_skills_onnx>
+   Using Quark Agent Skills (Claude Code) <pytorch/agent_skills_torch>
 
 .. _advanced-quark-features-onnx:
 .. toctree::
@@ -125,6 +125,7 @@ Key Features
    Accuracy Improvement <onnx/accuracy_improvement>
    Efficiency Improvement <onnx/efficiency_improvement>
    Tooling <onnx/tooling>
+   Using Quark Agent Skills (Claude Code) <onnx/agent_skills_onnx>
 
 .. toctree::
    :hidden:
