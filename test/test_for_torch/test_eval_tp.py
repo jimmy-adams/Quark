@@ -321,7 +321,7 @@ class TestTensorParallel(TestCasePlus):
 
 if __name__ == "__main__":
     # The script below is meant to be run under torch.distributed, on a machine with multiple GPUs:
-    # CUDA_VISIBLE_DEVICES=0,1 RUN_SLOW=1 pytest -sv ./test_eval_tp.py
+    # CUDA_VISIBLE_DEVICES=0,1 QUARK_TEST_WITH_SLOW=1 pytest -sv ./test_eval_tp.py
     # or
     # PYTHONPATH="src" python -m torch.distributed.run --nproc_per_node 2 ./tests/tp/test_tp.py
 
