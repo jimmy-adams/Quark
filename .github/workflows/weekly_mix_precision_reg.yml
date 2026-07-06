@@ -184,8 +184,31 @@ jobs:
             '${{ matrix.vllm_accelerator_version }}' \
             '${{ matrix.transformers_version }}'"
 
+          # Reserve a few CPU cores on the host for the self-hosted runner agent.
+          # Very large models (e.g. 397B MoE) can otherwise saturate all CPU
+          # cores during load + calibration, starving the runner's heartbeat
+          # thread -- GitHub then reports the job as "lost communication" or
+          # cancels it ("The operation was canceled") even though the container
+          # is healthy.
+          #
+          # We use --cpuset-cpus (hard CPU affinity) rather than --cpus (a CFS
+          # time quota): a quota still lets container threads land on every core
+          # and can momentarily starve the runner, whereas pinning the container
+          # to cores [RESERVE_CPUS .. N-1] leaves cores [0 .. RESERVE_CPUS-1]
+          # exclusively for the host + runner agent so its heartbeat always runs.
+          RESERVE_CPUS=8
+          TOTAL_CPUS="$(nproc)"
+          CPUSET_ARG=""
+          if [ "${TOTAL_CPUS}" -gt "${RESERVE_CPUS}" ]; then
+            CPUSET_ARG="--cpuset-cpus ${RESERVE_CPUS}-$(( TOTAL_CPUS - 1 ))"
+          fi
+          CONTAINER_NAME="mixprec-${{ github.run_id }}-${{ matrix.cfg_name }}"
+          echo "Host: ${TOTAL_CPUS} CPUs -> container pinned to '${CPUSET_ARG:-all cores}' (reserving ${RESERVE_CPUS} CPUs for the runner agent)"
+
           docker run \
           --rm \
+          --name "${CONTAINER_NAME}" \
+          ${CPUSET_ARG} \
           --network=host \
           --device=/dev/kfd \
           --device=/dev/dri \
@@ -213,6 +236,14 @@ jobs:
           --entrypoint /bin/bash \
           ${{ steps.docker-pull.outputs.image }} \
           -c "${TEST_CMD}"
+
+      # Force-remove the container even if the job was cancelled or the runner
+      # briefly lost communication -- otherwise a still-running container is
+      # left holding all GPUs and blocks subsequent runs. `--rm` only fires on a
+      # clean exit, so this covers the cancel / lost-heartbeat paths.
+      - name: Clean up container
+        if: always()
+        run: docker rm -f "mixprec-${{ github.run_id }}-${{ matrix.cfg_name }}" 2>/dev/null || true
 
       - name: Upload logs
         if: always()
