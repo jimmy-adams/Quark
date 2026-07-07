@@ -143,3 +143,10 @@ $elapsedTime = [TimeSpan]::FromSeconds($elapsed)
 Write-Host ("Time elapsed: {0:hh\:mm\:ss}" -f $elapsedTime)
 
 Log "Test finished."
+
+# Tee-Object in PowerShell 5.1 writes UTF-16 LE, which breaks downstream
+# Python/Sphinx readers that expect UTF-8. Re-encode the log file to UTF-8.
+if (Test-Path $LOG_FILE) {
+    $content = [System.IO.File]::ReadAllText($LOG_FILE, [System.Text.Encoding]::Unicode)
+    [System.IO.File]::WriteAllText($LOG_FILE, $content, (New-Object System.Text.UTF8Encoding $false))
+}

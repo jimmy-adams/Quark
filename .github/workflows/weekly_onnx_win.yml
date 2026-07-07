@@ -265,9 +265,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:LOG_DIR | Out-Null
         }
         $hostname = hostname
-        "hostname: $hostname" | Out-File -FilePath "$env:LOG_DIR\quant_env.md"
-        conda env export | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
-        pip freeze | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+        "hostname: $hostname" | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Encoding utf8
+        conda env export | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append -Encoding utf8
+        pip freeze | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append -Encoding utf8
     - name: Run Regression Test
       run: |
         & "${{ github.workspace }}\tools\ci\run_onnx_regression_test.ps1" `
@@ -305,10 +305,11 @@ jobs:
         repository: AMDNeuralOpt/Dashboard
         token: ${{ steps.app-token.outputs.token }}
         path: Dashboard
-    - name: Set up Python
-      uses: actions/setup-python@v4
+    - name: Set up conda
+      uses: ./.github/actions/setup_conda
       with:
-        python-version: '3.12'
+        env-name: quark_report
+        python-version: "3.12"
     - name: Download all logs
       uses: actions/download-artifact@v3
       with:
