@@ -315,7 +315,6 @@ if is_triton_available():
         s: torch.Tensor,
         block_size: int = 128,
         *,
-        model_dtype: torch.dtype,
         chunk_rows: int | None = None,
     ) -> torch.Tensor:
         """
@@ -351,7 +350,7 @@ if is_triton_available():
                 f"ceil(chunk_rows / block_size) ({chunk_scale_rows}) "
                 f"for presharded dequant"
             )
-            y = torch.empty_like(x, dtype=model_dtype)
+            y_fp32 = torch.empty_like(x, dtype=torch.float32)
 
             def chunk_grid(meta: dict[str, int]) -> tuple[int, int]:
                 return (
@@ -362,18 +361,18 @@ if is_triton_available():
             for ci in range(n_chunks):
                 cw = x[ci * chunk_rows : (ci + 1) * chunk_rows].contiguous()
                 cs = s[ci * chunk_scale_rows : (ci + 1) * chunk_scale_rows].contiguous()
-                cy = torch.empty_like(cw, dtype=model_dtype)
-                _weight_dequant_kernel[chunk_grid](cw, cs, cy, chunk_rows, N, BLOCK_SIZE=block_size)
-                y[ci * chunk_rows : (ci + 1) * chunk_rows] = cy
-            return y
+                cy_fp32 = torch.empty_like(cw, dtype=torch.float32)
+                _weight_dequant_kernel[chunk_grid](cw, cs, cy_fp32, chunk_rows, N, BLOCK_SIZE=block_size)
+                y_fp32[ci * chunk_rows : (ci + 1) * chunk_rows] = cy_fp32
+            return y_fp32
 
-        y = torch.empty_like(x, dtype=model_dtype)
+        y_fp32 = torch.empty_like(x, dtype=torch.float32)
 
         def grid(meta: dict[str, int]) -> tuple[int, int]:
             return (triton.cdiv(M, meta["BLOCK_SIZE"]), triton.cdiv(N, meta["BLOCK_SIZE"]))
 
-        _weight_dequant_kernel[grid](x, s, y, M, N, BLOCK_SIZE=block_size)
-        return y
+        _weight_dequant_kernel[grid](x, s, y_fp32, M, N, BLOCK_SIZE=block_size)
+        return y_fp32
 
 else:
 
@@ -864,8 +863,9 @@ def _recover_fp8_weights(
         (pre-quantized) weights during recovery instead of being skipped or zeroed out.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must bypass FP8
         dequantization and keep source tensors unchanged. Defaults to ``None``.
-    :param torch.dtype model_dtype: Floating-point dtype to use for dequantized FP8
-        output tensors. Defaults to explicit ``torch.float32``.
+    :param torch.dtype model_dtype: Floating-point dtype used for pass-through tensors
+        (excluded layers not re-quantized by Quark). Dequantized FP8 weights are
+        always returned as ``float32`` to preserve precision for downstream quantizers.
     :param dict[str, int] | None presharded_weights: Optional ``{glob: chunk_rows}``
         map identifying weight tensors stored in a presharded TP layout
         (i.e. row-wise concatenation of ``n_chunks`` chunks of
@@ -990,7 +990,6 @@ def _recover_fp8_weights(
                     recovered_tensors[weight_name] = _weight_dequant_fp8(
                         weight,
                         scale_inv,
-                        model_dtype=model_dtype,
                         **_extra_kwargs,
                     )
                     fp8_weight_count += 1
@@ -1004,7 +1003,6 @@ def _recover_fp8_weights(
                     recovered_tensors[weight_name] = _weight_dequant_fp8(
                         weight,
                         scale_inv,
-                        model_dtype=model_dtype,
                     )
                     fp8_weight_count += 1
                     del weight, scale_inv
@@ -1016,7 +1014,6 @@ def _recover_fp8_weights(
                     recovered_tensors[weight_name] = _weight_dequant_fp8(
                         weight,
                         scale_inv,
-                        model_dtype=model_dtype,
                         **_extra_kwargs,
                     )
                     fp8_weight_count += 1
@@ -1088,8 +1085,9 @@ def _load_safetensor_with_recover(
         Defaults to ``True``.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
         source data and bypass recovery logic. Defaults to ``None``.
-    :param torch.dtype model_dtype: Floating-point dtype to use for recovered FP8
-        tensors. Defaults to explicit ``torch.float32``.
+    :param torch.dtype model_dtype: Floating-point dtype used for pass-through tensors
+        that are not re-quantized by Quark. Dequantized FP8 weights are always
+        ``float32`` to preserve precision for downstream quantizers.
 
     :return: Dictionary of tensor name to tensor with decompressed/dequantized weights.
     :rtype: dict[str, torch.Tensor]
@@ -1566,6 +1564,8 @@ def _quantize_and_save_safetensor_shard(
                 else:
                     logger.warning(f"Input scale not found for layer: {layer_name}")
         else:
+            if tensor.is_floating_point() and tensor.dtype != model_dtype:
+                tensor = tensor.to(model_dtype)
             quantized_tensors[tensor_name] = tensor
 
     # Free device memory before saving

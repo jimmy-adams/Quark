@@ -7,6 +7,7 @@ import json
 import sys
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 import torch
@@ -105,8 +106,9 @@ def test_get_model_dtype_from_hf_model_config_defaults_when_config_is_missing() 
     assert _get_model_dtype_from_hf_model_config(None) == torch.float32
 
 
-def test_weight_dequant_fp8_allocates_output_in_requested_model_dtype(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify that FP8 dequantization allocates the output buffer in the requested model dtype."""
+def test_weight_dequant_fp8_always_returns_fp32(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that FP8 dequantization always returns fp32 so downstream quantizers
+    receive full-precision input regardless of model storage dtype."""
     import quark.common.utils.import_utils as import_utils
     import quark.torch.quantization.file2file_quantization as file2file_quantization
 
@@ -149,13 +151,12 @@ def test_weight_dequant_fp8_allocates_output_in_requested_model_dtype(monkeypatc
             output = file2file_quantization._weight_dequant_fp8(
                 torch.ones((2, 2), dtype=torch.float16).contiguous(),
                 torch.ones((1, 1), dtype=torch.float32).contiguous(),
-                model_dtype=torch.bfloat16,
             )
     finally:
         importlib.reload(file2file_quantization)
 
-    assert output.dtype == torch.bfloat16
-    assert captured["dtype"] == torch.bfloat16
+    assert output.dtype == torch.float32
+    assert captured["dtype"] == torch.float32
     assert captured["grid"] == (1, 1)
     assert captured["shape"] == (2, 2)
 
@@ -560,7 +561,7 @@ def test_recover_fp8_weights_dequantizes_same_file_scale_inv(monkeypatch: pytest
         weight_name: torch.ones((2, 2), dtype=torch.float16),
         scale_inv_name: torch.full((2, 2), 2.0, dtype=torch.float16),
     }
-    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor]] = []
     emptied_devices: list[str] = []
 
     def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
@@ -572,11 +573,10 @@ def test_recover_fp8_weights_dequantizes_same_file_scale_inv(monkeypatch: pytest
         weight: torch.Tensor,
         scale_inv: torch.Tensor,
         block_size: int = 128,
-        *,
-        model_dtype: torch.dtype,
+        **_kwargs: Any,
     ) -> torch.Tensor:
         assert block_size == 128
-        recorded_calls.append((weight, scale_inv, model_dtype))
+        recorded_calls.append((weight, scale_inv))
         return expected_weight
 
     monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
@@ -598,7 +598,6 @@ def test_recover_fp8_weights_dequantizes_same_file_scale_inv(monkeypatch: pytest
     assert len(recorded_calls) == 1
     assert torch.equal(recorded_calls[0][0], tensor_map[weight_name])
     assert torch.equal(recorded_calls[0][1], tensor_map[scale_inv_name])
-    assert recorded_calls[0][2] == torch.float16
     assert torch.equal(recovered_tensors[weight_name], expected_weight)
     assert emptied_devices == ["cpu"]
 
@@ -612,7 +611,7 @@ def test_recover_fp8_weights_uses_cross_file_scale_inv_cache(monkeypatch: pytest
         weight_name: torch.ones((2, 2), dtype=torch.float16),
     }
     cached_scale_inv = torch.full((2, 2), 3.0, dtype=torch.float16)
-    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor]] = []
     emptied_devices: list[str] = []
 
     def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
@@ -624,11 +623,10 @@ def test_recover_fp8_weights_uses_cross_file_scale_inv_cache(monkeypatch: pytest
         weight: torch.Tensor,
         scale_inv: torch.Tensor,
         block_size: int = 128,
-        *,
-        model_dtype: torch.dtype,
+        **_kwargs: Any,
     ) -> torch.Tensor:
         assert block_size == 128
-        recorded_calls.append((weight, scale_inv, model_dtype))
+        recorded_calls.append((weight, scale_inv))
         return expected_weight
 
     monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
@@ -651,7 +649,6 @@ def test_recover_fp8_weights_uses_cross_file_scale_inv_cache(monkeypatch: pytest
     assert len(recorded_calls) == 1
     assert torch.equal(recorded_calls[0][0], tensor_map[weight_name])
     assert torch.equal(recorded_calls[0][1], cached_scale_inv)
-    assert recorded_calls[0][2] == torch.float16
     assert torch.equal(recovered_tensors[weight_name], expected_weight)
     assert emptied_devices == ["cpu"]
 
@@ -665,7 +662,7 @@ def test_recover_fp8_weights_dequantizes_dsv4_sibling_scale(monkeypatch: pytest.
         weight_name: torch.ones((2, 2), dtype=torch.float8_e4m3fn),
         sibling_scale_name: torch.full((2, 2), 3.0, dtype=torch.float32),
     }
-    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor]] = []
     emptied_devices: list[str] = []
 
     def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
@@ -677,11 +674,10 @@ def test_recover_fp8_weights_dequantizes_dsv4_sibling_scale(monkeypatch: pytest.
         weight: torch.Tensor,
         scale_inv: torch.Tensor,
         block_size: int = 128,
-        *,
-        model_dtype: torch.dtype,
+        **_kwargs: Any,
     ) -> torch.Tensor:
         assert block_size == 128
-        recorded_calls.append((weight, scale_inv, model_dtype))
+        recorded_calls.append((weight, scale_inv))
         return expected_weight
 
     monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
@@ -704,7 +700,6 @@ def test_recover_fp8_weights_dequantizes_dsv4_sibling_scale(monkeypatch: pytest.
     # FP8 tensors do not support torch.equal; compare via uint8 view
     assert torch.equal(recorded_calls[0][0].view(torch.uint8), tensor_map[weight_name].view(torch.uint8))
     assert torch.equal(recorded_calls[0][1], tensor_map[sibling_scale_name])
-    assert recorded_calls[0][2] == torch.float16
     assert torch.equal(recovered_tensors[weight_name], expected_weight)
     # Sibling scale tensor must NOT appear in recovered output (it is consumed, not stored)
     assert sibling_scale_name not in recovered_tensors
@@ -850,7 +845,7 @@ def test_quantize_and_save_safetensor_shard_applies_weight_converters(
 ) -> None:
     """Verify shard processing applies weight converters before quantization/copying."""
     loaded_tensors = {
-        "model.layers.0.q_proj.weight": torch.arange(8, dtype=torch.float32).reshape(4, 2),
+        "model.layers.0.q_proj.weight": torch.arange(8, dtype=torch.float16).reshape(4, 2),
     }
     saved_payload: dict[str, torch.Tensor] = {}
 
@@ -1876,7 +1871,7 @@ def test_weight_dequant_fp8_e8m0_upcast_preserves_scale_values_bitexactly(
 
     # 1×4 weight, 1×4 scale (one-block-per-element to keep things simple);
     weight = torch.zeros((1, 4), dtype=torch.float8_e4m3fn)
-    f2f._weight_dequant_fp8(weight, scale_e8m0, model_dtype=torch.float32)
+    f2f._weight_dequant_fp8(weight, scale_e8m0)
 
     # The kernel was launched with the upcasted scale, not the original e8m0.
     assert "s" in captured, "triton kernel launcher was not invoked"
@@ -1991,8 +1986,7 @@ def test_recover_fp8_weights_routes_real_fp8_attn_through_existing_path_when_mxf
         weight: torch.Tensor,
         _scale: torch.Tensor,
         block_size: int = 128,
-        *,
-        model_dtype: torch.dtype,
+        **_kwargs: Any,
     ) -> torch.Tensor:
         fp8_dequant_calls.append(weight)
         return fp8_output
