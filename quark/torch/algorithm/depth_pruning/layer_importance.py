@@ -14,8 +14,12 @@ from tqdm import tqdm
 
 from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import move_to_device
-from quark.torch.algorithm.utils.prepare import get_model_layers, init_blockwise_algo, init_device_map
+from quark.torch.algorithm.utils.module import move_to_device, resolve_per_layer_kwargs
+from quark.torch.algorithm.utils.prepare import (
+    get_model_layers,
+    init_blockwise_algo,
+    init_device_map,
+)
 from quark.torch.pruning.config import LayerImportancePruneConfig
 from quark.torch.utils import getattr_recursive, setattr_recursive
 
@@ -103,8 +107,9 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
                 else CUDA
             )
             move_to_device(layer, layer_device)
+            layer_kwargs = resolve_per_layer_kwargs(layer, self.module_kwargs)  # pragma: no cover
             additional_layer_inputs = {}
-            for k, v in self.module_kwargs.items():
+            for k, v in layer_kwargs.items():  # pragma: no cover
                 if isinstance(v, torch.Tensor):
                     additional_layer_inputs[k] = move_to_device(v, layer_device)
                 elif isinstance(v, tuple) and all(isinstance(x, torch.Tensor) for x in v):

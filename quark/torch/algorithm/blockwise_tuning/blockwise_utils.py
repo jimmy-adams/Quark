@@ -17,7 +17,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 
 from quark.common.utils.log import ScreenLogger
-from quark.torch.algorithm.utils.module import get_device, get_dtype, move_to_device
+from quark.torch.algorithm.utils.module import get_device, get_dtype, move_to_device, resolve_per_layer_kwargs
 from quark.torch.algorithm.utils.utils import TensorData, clear_memory
 
 logger = ScreenLogger(__name__)
@@ -26,6 +26,7 @@ logger = ScreenLogger(__name__)
 def block_batch_forward(
     layer: nn.Module, module_kwargs: dict[str, Any], input: torch.Tensor, device: torch.device
 ) -> torch.Tensor:
+    module_kwargs = resolve_per_layer_kwargs(layer, module_kwargs)
     additional_layer_inputs: dict[str, None | torch.Tensor | nn.Module] = {}
     for k, v in module_kwargs.items():
         if isinstance(v, torch.Tensor):
