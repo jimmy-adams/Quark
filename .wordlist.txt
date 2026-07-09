@@ -6,6 +6,7 @@ ADAROUND
 AES
 AGGR
 AIE
+AIME
 AITER
 AMDFP
 APIs
@@ -248,6 +249,7 @@ GGML
 GGUF
 GHE
 GLM
+GPQA
 GPTQConfig
 GPTQParams
 GPUS
@@ -931,6 +933,7 @@ eps
 erf
 esrgan
 eval
+evalscope
 exe
 executables
 facebook
@@ -1028,6 +1031,7 @@ len
 lfloor
 lfs
 lifecycle
+lighteval
 lin
 linter
 listdir
