@@ -328,12 +328,17 @@ class RotationProcessor(BaseAlgoProcessor):
         logger.debug(f"Using smooth_first={self.smooth_first}")
 
         online_rotation_layers = self.get_online_rotation_layers(rotation_config, model)
-        if rotation_config.online_config is None:
-            rotation_config.online_config = OnlineRotationConfig(
-                shared_parallel=None, online_rotation_layers=online_rotation_layers
-            )
-        else:
-            rotation_config.online_config.online_rotation_layers = online_rotation_layers
+        # Online rotation only applies to R1 (online) / R4. For R2-only configs there are no
+        # online rotation layers, and attaching an online_config there would later fail
+        # RotationConfig.__post_init__ validation ("online_config has no effect" when
+        # r1=False, r4=False). Only materialize online_config when there is something to rotate.
+        if online_rotation_layers:
+            if rotation_config.online_config is None:
+                rotation_config.online_config = OnlineRotationConfig(
+                    shared_parallel=None, online_rotation_layers=online_rotation_layers
+                )
+            else:
+                rotation_config.online_config.online_rotation_layers = online_rotation_layers
 
     def apply(self) -> None:
         # R1 needs to be applied on embed_tokens as:
