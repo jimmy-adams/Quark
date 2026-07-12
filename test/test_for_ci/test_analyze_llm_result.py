@@ -237,3 +237,30 @@ def test_merge_experiment_reports_handles_existing_corrupt_and_missing_json(tmp_
     assert "Warning: failed to read" in stdout
     assert "Missing JSON (test likely failed): experiment_report_llm_ptq_model_c_cfg1.json" in stdout
     assert "Merged experiment report written to:" in stdout
+
+
+def test_merge_experiment_reports_normalises_explicit_none_quant_algo(tmp_path):
+    module = _load_analyze_module()
+
+    config_csv = tmp_path / "config.csv"
+    output_json = tmp_path / "merged.json"
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+
+    # Explicit quant_algo="None" must be dropped from the stub name/settings so
+    # it never leaks into downstream reporting as a literal "None".
+    config_csv.write_text(
+        "config_name,quant_scheme,quant_algo,base_params,hf_models,quant_models,onnx_models,gguf_models\n"
+        "cfg1,w_fp8_a_fp8,None,--num_calib_data 128,model_a,,,\n",
+        encoding="utf-8",
+    )
+
+    result = module.merge_experiment_reports(
+        str(config_csv),
+        str(log_dir),
+        str(output_json),
+    )
+
+    stub = result["data"][0]
+    assert stub["experiment"]["name"] == "model_a/w_fp8_a_fp8"
+    assert stub["experiment"]["settings"]["quantization_algorithm"] is None

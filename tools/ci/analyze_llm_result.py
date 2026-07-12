@@ -502,7 +502,12 @@ def merge_experiment_reports(
                 continue
 
             quant_scheme = row.get("quant_scheme", "").strip() or None
-            quant_algo = _parse_quant_algo(row.get("base_params", ""))
+            # Prefer the first-class quant_algo column; fall back to parsing it out
+            # of base_params for older matrices that still embed it inline.
+            quant_algo = (row.get("quant_algo", "") or "").strip() or _parse_quant_algo(row.get("base_params", ""))
+            if quant_algo and quant_algo.lower() == "none":
+                quant_algo = None
+            quant_algo = quant_algo or None
 
             # CLI CSV only has hf_models; regular CSV has all four columns.
             # split_models_field handles missing/empty columns gracefully.

@@ -200,145 +200,161 @@ jobs:
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_gptq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_gptq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_128
-              base_params: --quant_scheme int4_wo_128 --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: int4_wo_per_channel
-              base_params: --quant_scheme int4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_128
-              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
               quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
               quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --num_calib_data 128
+              base_params: --num_calib_data 128
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --seq_len 512 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              quant_algo: awq
+              base_params: --seq_len 512 --num_calib_data 128 --dataset pileval_for_awq_benchmark
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               quant_scheme: uint4_wo_per_channel
-              base_params: --quant_scheme uint4_wo_per_channel --seq_len 2048 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              quant_algo: gptq
+              base_params: --seq_len 2048 --num_calib_data 128 --dataset wikitext_for_gptq_benchmark
               require_gpu_count: 1
           EOF
           python3 -c "import yaml; yaml.safe_load(open('cli_matrix.yaml'))" || exit 1

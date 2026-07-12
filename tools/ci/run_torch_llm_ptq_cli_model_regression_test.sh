@@ -4,8 +4,8 @@
 
 set -eo pipefail
 
-if [ "$#" -lt 9 ]; then
-    echo "Usage: $0 <cfg_name> <model_name> <model_path> <base_params> [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version]"
+if [ "$#" -lt 11 ]; then
+    echo "Usage: $0 <cfg_name> <model_name> <model_path> <base_params> <quant_scheme> <quant_algo> [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version] [path_or_url_to_quark_wheel]"
     exit 1
 fi
 
@@ -13,12 +13,27 @@ CFG_NAME="$1"
 MODEL_NAME="$2"
 MODEL_PATH="$3"
 BASE_PARAMS="$4"
-PYTHON_VERSION="$5"
-ONNXRUNTIME_VERSION="$6"
-PYTORCH_VERSION="$7"
-ACCELERATOR_VERSION="$8"
-TRANSFORMERS_VERSION="$9"
-PATH_OR_URL_TO_QUARK_WHEEL=${10:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
+# quant_scheme and quant_algo are first-class matrix fields kept next to
+# base_params. Appended to the command only when set (quant_scheme empty/"none"
+# for skip-quantization; quant_algo empty for schemes with no PTQ algorithm).
+# Callers embedding these inside base_params leave them empty for back-compat.
+QUANT_SCHEME="$5"
+QUANT_ALGO="$6"
+PYTHON_VERSION="$7"
+ONNXRUNTIME_VERSION="$8"
+PYTORCH_VERSION="$9"
+ACCELERATOR_VERSION="${10}"
+TRANSFORMERS_VERSION="${11}"
+PATH_OR_URL_TO_QUARK_WHEEL=${12:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
+
+SCHEME_PARAM=""
+if [ -n "$QUANT_SCHEME" ] && [ "$QUANT_SCHEME" != "none" ]; then
+    SCHEME_PARAM="--quant_scheme $QUANT_SCHEME"
+fi
+ALGO_PARAM=""
+if [ -n "$QUANT_ALGO" ] && [ "$QUANT_ALGO" != "none" ]; then
+    ALGO_PARAM="--quant_algo $QUANT_ALGO"
+fi
 
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
@@ -78,7 +93,7 @@ if needs_no_trust_remote_code "$MODEL_NAME"; then
     EXTRA_PARAMS="$EXTRA_PARAMS --no_trust_remote_code"
 fi
 SECONDS=0
-CMD="quark-cli torch-llm-ptq --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+CMD="quark-cli torch-llm-ptq --model_dir ${MODEL_PATH} ${BASE_PARAMS} ${SCHEME_PARAM} ${ALGO_PARAM} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
 echo ">>> Running Export: ${CMD}"
 eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
 duration=$SECONDS

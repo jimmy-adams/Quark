@@ -4,8 +4,8 @@
 
 set -eo pipefail
 
-if [ "$#" -lt 11 ]; then
-    echo "Usage: $0 <cfg_name> <model_name> <model_path> <base_params> [export_flag] [export_format] [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version]"
+if [ "$#" -lt 13 ]; then
+    echo "Usage: $0 <cfg_name> <model_name> <model_path> <base_params> <quant_scheme> <quant_algo> [export_flag] [export_format] [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version] [path_or_url_to_quark_wheel]"
     exit 1
 fi
 
@@ -13,14 +13,31 @@ CFG_NAME="$1"
 MODEL_NAME="$2"
 MODEL_PATH="$3"
 BASE_PARAMS="$4"
-EXPORT_FLAG="$5"
-EXPORT_FORMAT="$6"
-PYTHON_VERSION="$7"
-ONNXRUNTIME_VERSION="$8"
-PYTORCH_VERSION="$9"
-ACCELERATOR_VERSION="${10}"
-TRANSFORMERS_VERSION="${11}"
-PATH_OR_URL_TO_QUARK_WHEEL=${12:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
+# quant_scheme and quant_algo are first-class matrix fields kept next to
+# base_params (which carries the remaining run params). They are appended to the
+# quantization command only when set: quant_scheme is empty/"none" for the
+# skip-quantization case, quant_algo is empty for schemes with no PTQ algorithm.
+# Callers that still embed --quant_scheme / --quant_algo inside base_params leave
+# these empty for back-compat.
+QUANT_SCHEME="$5"
+QUANT_ALGO="$6"
+EXPORT_FLAG="$7"
+EXPORT_FORMAT="$8"
+PYTHON_VERSION="$9"
+ONNXRUNTIME_VERSION="${10}"
+PYTORCH_VERSION="${11}"
+ACCELERATOR_VERSION="${12}"
+TRANSFORMERS_VERSION="${13}"
+PATH_OR_URL_TO_QUARK_WHEEL=${14:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
+
+SCHEME_PARAM=""
+if [ -n "$QUANT_SCHEME" ] && [ "$QUANT_SCHEME" != "none" ]; then
+    SCHEME_PARAM="--quant_scheme $QUANT_SCHEME"
+fi
+ALGO_PARAM=""
+if [ -n "$QUANT_ALGO" ] && [ "$QUANT_ALGO" != "none" ]; then
+    ALGO_PARAM="--quant_algo $QUANT_ALGO"
+fi
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
@@ -135,7 +152,7 @@ if [ "$EXPORT_FLAG" == "true" ]; then
     fi
     LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_export_${EXPORT_FORMAT}.log"
     SECONDS=0
-    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} ${SCHEME_PARAM} ${ALGO_PARAM} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Export: ${CMD}"
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
     duration=$SECONDS
@@ -149,7 +166,7 @@ if [ "$EXPORT_FLAG" == "true" ]; then
             unset QUARK_EVAL_SAVE_TO_JSON_PATH
             LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
             IMPORT_CMD="python3 ../../examples/torch/language_modeling/llm_ptq/quantize_quark.py --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
-            if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then
+            if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [ "$QUANT_ALGO" == "awq" ]; then
                 IMPORT_CMD="${IMPORT_CMD} --quant_algo awq"
             fi
             echo ">>> Running Import: ${IMPORT_CMD}"
@@ -170,7 +187,7 @@ else
     if needs_multi_device "$MODEL_NAME"; then
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_device"
     fi
-    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} ${SCHEME_PARAM} ${ALGO_PARAM} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Quantization: ${CMD}"
     SECONDS=0
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"

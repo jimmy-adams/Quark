@@ -6,8 +6,26 @@
 import argparse
 import csv
 import os
+import re
 
 import yaml
+
+
+# Fallback for matrices that still embed --quant_algo inside base_params.
+def _parse_quant_algo(base_params):
+    if not base_params:
+        return ""
+    m = re.search(r"--quant_algo\s+(\S+)", base_params)
+    return m.group(1) if m else ""
+
+
+def _resolve_quant_algo(item):
+    algo = str(item.get("quant_algo", "") or "").strip()
+    if not algo:
+        algo = _parse_quant_algo(item.get("base_params", ""))
+    if algo.lower() == "none":
+        algo = ""
+    return algo
 
 
 def generate_stage_csv(yaml_paths, csv_path):
@@ -43,33 +61,41 @@ def generate_stage_csv(yaml_paths, csv_path):
         for item in config["include"]:
             config_name = item.get("cfg_name", "")
             quant_scheme = item.get("quant_scheme", "")
+            quant_algo = _resolve_quant_algo(item)
             base_params = item.get("base_params", "")
             model_name = item.get("model_name", "")
 
-            if config_name not in config_dict:
-                config_dict[config_name] = {
+            # Key by the full (cfg, scheme, algo, base_params) tuple, not cfg_name
+            # alone: a single cfg_name can carry different schemes across models, so
+            # collapsing on cfg_name would record the wrong scheme/algo for some.
+            key = (config_name, quant_scheme, quant_algo, base_params)
+
+            if key not in config_dict:
+                config_dict[key] = {
                     "config_name": config_name,
                     "quant_scheme": quant_scheme,
+                    "quant_algo": quant_algo,
                     "base_params": base_params,
                     "hf_models": [],
                     "source_files": set(),
                 }
 
-            config_dict[config_name]["source_files"].add(os.path.basename(yaml_path))
+            config_dict[key]["source_files"].add(os.path.basename(yaml_path))
 
             if model_name:
-                config_dict[config_name]["hf_models"].append(model_name)
+                config_dict[key]["hf_models"].append(model_name)
 
     all_csv_data = []
-    for config_name, config_data in config_dict.items():
+    for config_data in config_dict.values():
         model_count = len(config_data["hf_models"])
 
         source_files = ",".join(sorted(config_data["source_files"]))
 
         all_csv_data.append(
             {
-                "config_name": config_name,
+                "config_name": config_data["config_name"],
                 "quant_scheme": config_data["quant_scheme"],
+                "quant_algo": config_data["quant_algo"],
                 "base_params": config_data["base_params"],
                 "hf_models": ",".join(config_data["hf_models"]) if config_data["hf_models"] else "",
                 "model_count": model_count,
@@ -82,6 +108,7 @@ def generate_stage_csv(yaml_paths, csv_path):
         fieldnames = [
             "config_name",
             "quant_scheme",
+            "quant_algo",
             "base_params",
             "hf_models",
             "model_count",
