@@ -12,7 +12,7 @@ format.
 |-------|--------|----------|
 | 1. Weight quantization | `stage1_quantize_weight.py` | `weight` / `weight_scale` / `weight_scale_2` |
 | 2. Activation calibration | `stage2_calibrate_input_scale.py` | `input_scale.safetensors` (one F32 scalar per expert projection) |
-| 3. Merge | `stage3_merge.py` | final NVFP4 checkpoint (attaches `input_scale`) |
+| 3. Merge | `stage3_merge.py` | final NVFP4 checkpoint |
 | 4. PPL eval (optional) | `stage4_ppl.py` | wikitext-2 perplexity of the NVFP4 model |
 
 One GPU is enough: every stage streams a single decoder block to the GPU at a
