@@ -965,6 +965,7 @@ class QuarkFakeQuantWorker(BaseWorker):
             NewRequestData,
             req_id=req_id,
             prompt_token_ids=input_ids_list,
+            prefill_token_ids=input_ids_list,
             mm_kwargs=[],  # TODO: remove this when vllm <= 0.11 is outdated
             mm_hashes=[],  # TODO: remove this when vllm <= 0.11 is outdated
             mm_positions=[],  # TODO: remove this when vllm <= 0.11 is outdated

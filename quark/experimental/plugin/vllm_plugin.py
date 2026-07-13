@@ -4,6 +4,8 @@
 #
 """Support quantization for vLLM layers."""
 
+from __future__ import annotations
+
 import contextvars
 import copy
 import inspect
@@ -45,7 +47,11 @@ try:
     import vllm
     import vllm.model_executor.layers.fused_moe.fused_moe as vllm_fused_moe
     import vllm.model_executor.layers.fused_moe.layer as vllm_fused_moe_layer
-    import vllm.model_executor.layers.fused_moe.shared_fused_moe as vllm_shared_fused_moe
+
+    try:
+        import vllm.model_executor.layers.fused_moe.shared_fused_moe as vllm_shared_fused_moe
+    except ImportError:
+        vllm_shared_fused_moe = None
     import vllm.model_executor.layers.linear as vllm_linear
 
     try:
@@ -1221,7 +1227,7 @@ class QuantVLLMFusedMoE(QuantMixin):
         layer_quant_config: QLayerConfig,
         device: torch.device | None = None,
         **kwargs: Any,
-    ) -> "QuantVLLMFusedMoE":
+    ) -> QuantVLLMFusedMoE:
         if is_prequantized_vllm_moe(float_module):
             return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
         if device is None:
@@ -1239,7 +1245,7 @@ class QuantVLLMFusedMoE(QuantMixin):
         layer_quant_config: QLayerConfig,
         device: torch.device | None = None,
         **kwargs: Any,
-    ) -> "QuantVLLMFusedMoE":
+    ) -> QuantVLLMFusedMoE:
         _log_vllm_prequant_wrap(float_module, cls.__name__)
         if device is None:
             device = float_module.w13_weight.device if hasattr(float_module, "w13_weight") else torch.device("cuda")
@@ -1345,7 +1351,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMRowParallelLinear":
+        ) -> QuantVLLMRowParallelLinear:
             if is_prequantized_vllm_linear(float_module):
                 return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
             if device is None:
@@ -1389,7 +1395,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMRowParallelLinear":
+        ) -> QuantVLLMRowParallelLinear:
             _log_vllm_prequant_wrap(float_module, cls.__name__)
             if device is None:
                 device = float_module.weight.device if hasattr(float_module, "weight") else torch.device("cuda")
@@ -1447,7 +1453,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMColumnParallelLinear":
+        ) -> QuantVLLMColumnParallelLinear:
             if is_prequantized_vllm_linear(float_module):
                 return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
             if device is None:
@@ -1488,7 +1494,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMColumnParallelLinear":
+        ) -> QuantVLLMColumnParallelLinear:
             _log_vllm_prequant_wrap(float_module, cls.__name__)
             if device is None:
                 device = float_module.weight.device if hasattr(float_module, "weight") else torch.device("cuda")
@@ -1543,7 +1549,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMMergedColumnParallelLinear":
+        ) -> QuantVLLMMergedColumnParallelLinear:
             if is_prequantized_vllm_linear(float_module):
                 return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
             if device is None:
@@ -1584,7 +1590,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMMergedColumnParallelLinear":
+        ) -> QuantVLLMMergedColumnParallelLinear:
             _log_vllm_prequant_wrap(float_module, cls.__name__)
             if device is None:
                 device = float_module.weight.device if hasattr(float_module, "weight") else torch.device("cuda")
@@ -1691,7 +1697,7 @@ if VLLM_AVAILABLE:
                 layer_quant_config: QLayerConfig,
                 device: torch.device | None = None,
                 **kwargs: Any,
-            ) -> "QuantVLLMDeepSeekV2FusedQkvAProjLinear":
+            ) -> QuantVLLMDeepSeekV2FusedQkvAProjLinear:
                 if is_prequantized_vllm_linear(float_module):
                     return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
                 if device is None:
@@ -1726,7 +1732,7 @@ if VLLM_AVAILABLE:
                 layer_quant_config: QLayerConfig,
                 device: torch.device | None = None,
                 **kwargs: Any,
-            ) -> "QuantVLLMDeepSeekV2FusedQkvAProjLinear":
+            ) -> QuantVLLMDeepSeekV2FusedQkvAProjLinear:
                 _log_vllm_prequant_wrap(float_module, cls.__name__)
                 if device is None:
                     device = float_module.weight.device if hasattr(float_module, "weight") else torch.device("cuda")
@@ -1822,7 +1828,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMQKVParallelLinear":
+        ) -> QuantVLLMQKVParallelLinear:
             if is_prequantized_vllm_linear(float_module):
                 return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
             if device is None:
@@ -1866,7 +1872,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMQKVParallelLinear":
+        ) -> QuantVLLMQKVParallelLinear:
             _log_vllm_prequant_wrap(float_module, cls.__name__)
             if device is None:
                 device = float_module.weight.device if hasattr(float_module, "weight") else torch.device("cuda")
@@ -1917,7 +1923,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMSharedFusedMoE":
+        ) -> QuantVLLMSharedFusedMoE:
             if is_prequantized_vllm_moe(float_module):
                 return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
             if device is None:
@@ -1935,7 +1941,7 @@ if VLLM_AVAILABLE:
             layer_quant_config: QLayerConfig,
             device: torch.device | None = None,
             **kwargs: Any,
-        ) -> "QuantVLLMSharedFusedMoE":
+        ) -> QuantVLLMSharedFusedMoE:
             _log_vllm_prequant_wrap(float_module, cls.__name__)
             if device is None:
                 device = float_module.w13_weight.device if hasattr(float_module, "w13_weight") else torch.device("cuda")
@@ -1988,8 +1994,9 @@ if VLLM_AVAILABLE:
             vllm_linear.MergedColumnParallelLinear: QuantVLLMMergedColumnParallelLinear,
             vllm_linear.QKVParallelLinear: QuantVLLMQKVParallelLinear,
             vllm_fused_moe_layer.FusedMoE: QuantVLLMFusedMoE,
-            vllm_shared_fused_moe.SharedFusedMoE: QuantVLLMSharedFusedMoE,
         }
+        if vllm_shared_fused_moe is not None:
+            layer_map[vllm_shared_fused_moe.SharedFusedMoE] = QuantVLLMSharedFusedMoE
         if vllm_deepseek_v2_fused_qkv_a_proj_linear is not None:
             layer_map[vllm_deepseek_v2_fused_qkv_a_proj_linear] = QuantVLLMDeepSeekV2FusedQkvAProjLinear
         model_transformation.LAYER_TO_QUANT_LAYER_MAP.update(layer_map)
