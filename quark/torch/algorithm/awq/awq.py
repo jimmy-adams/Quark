@@ -23,12 +23,7 @@ from tqdm import tqdm
 from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import (
-    append_str_prefix,
-    get_moe_layers,
-    get_named_quant_linears,
-    resolve_per_layer_kwargs,
-)
+from quark.torch.algorithm.utils.module import append_str_prefix, get_moe_layers, get_named_quant_linears
 from quark.torch.algorithm.utils.prepare import (
     cache_model_inps,
     get_layers_for_scaling,
@@ -191,9 +186,7 @@ class AwqProcessor(BaseAlgoProcessor):
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     tmp_inp = torch.cat(self.inps, dim=0)
-                    tmp_kwargs = align_attention_mask_with_input(
-                        module, resolve_per_layer_kwargs(module, self.module_kwargs), tmp_inp
-                    )
+                    tmp_kwargs = align_attention_mask_with_input(module, self.module_kwargs, tmp_inp)
                     _ = module(tmp_inp, **tmp_kwargs)
                 fp16_output = hook_outputs["output"]
             else:
@@ -298,9 +291,7 @@ class AwqProcessor(BaseAlgoProcessor):
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     tmp_inp = torch.cat(self.inps, dim=0)
-                    tmp_kwargs = align_attention_mask_with_input(
-                        module, resolve_per_layer_kwargs(module, self.module_kwargs), tmp_inp
-                    )
+                    tmp_kwargs = align_attention_mask_with_input(module, self.module_kwargs, tmp_inp)
                     _ = module(tmp_inp, **tmp_kwargs)
                 int_w_output = hook_outputs["output"]
             else:
@@ -441,10 +432,9 @@ class AwqProcessor(BaseAlgoProcessor):
 
         if "kwargs" in self.module_kwargs and self.module_kwargs["kwargs"] is None:
             self.module_kwargs.pop("kwargs")
-        layer_kwargs = resolve_per_layer_kwargs(layer, self.module_kwargs)
         outputs = []
         for in_data in self.inps:
-            outputs.append(layer(in_data, **layer_kwargs))
+            outputs.append(layer(in_data, **self.module_kwargs))
         self.inps = [output[0] if isinstance(output, tuple) else output for output in outputs]
 
         for h in handles:
