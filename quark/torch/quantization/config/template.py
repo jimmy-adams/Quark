@@ -739,6 +739,7 @@ class LLMTemplate:
             - qwen3_next
             - qwen3_vl_moe
             - qwen3_5_moe
+            - qwen3_5_text
 
         :return: The template object.
         :rtype: LLMTemplate
@@ -1331,6 +1332,11 @@ DEFAULT_TEMPLATES = {
                 operations=[SplitFusedExperts(split_axis=0)],
             ),
         ],
+    },
+    "qwen3_5_text": {
+        "kv_layers_name": ["*linear_attn.in_proj_qkv", "*self_attn.k_proj", "*self_attn.v_proj"],
+        "q_layer_name": ["*linear_attn.in_proj_qkv", "*self_attn.q_proj"],
+        "exclude_layers_name": ["lm_head", "model.visual.*", "*mtp*"],
     },
 }
 

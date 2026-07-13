@@ -354,6 +354,20 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    # Qwen3.5 dense model
+    # AWQ smooths ONLY the MLP. Smoothing attention / linear_attn empirically *hurts* on this model
+    "qwen3_5_text": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 # GPTQ configs, these are the default configs for each model, can be updated by user

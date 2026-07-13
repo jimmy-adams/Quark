@@ -925,6 +925,7 @@ def test_builtin_templates_exist():
         "qwen3_next",
         "qwen3_vl_moe",
         "qwen3_5_moe",
+        "qwen3_5_text",
     ]
 
     available_models = LLMTemplate.list_available()
