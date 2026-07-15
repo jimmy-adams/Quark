@@ -20,7 +20,7 @@ on:
         description: 'If a wheel with the same filename already exists in JFrog, overwrite it instead of failing the cell.'
         type: boolean
         required: true
-        default: true
+        default: false
       skip_tests:
         description: 'Skip the unit-test step inside each cell. Default true -- a nightly rollout ships wheels fast and the unit suite is gated separately on PRs; flip to false to re-verify in-image before shipping.'
         type: boolean
@@ -54,7 +54,7 @@ jobs:
     with:
       build_flavor: nightly
       artifactory_dir: uai-pip-local/amd-quark-nightly
-      overwrite_wheel: ${{ inputs.overwrite_wheel || true }}
+      overwrite_wheel: ${{ inputs.overwrite_wheel || false }}
       # Force a boolean: non-workflow_dispatch events have no `inputs` context,
       # and a null skip_tests is rejected by the reusable's boolean input; only
       # an explicit dispatch defers to the checkbox.
