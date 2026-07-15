@@ -601,6 +601,9 @@ if __name__ == "__main__":
         cnn_opts["procyon_diff_count"] = procyon_diff_count
         cnn_opts["procyon_err_df"] = procyon_err_df
         cnn_opts["procyon_diff_df"] = procyon_diff_df
+    elif args.frequency == "weekly_timm":
+        cnn_config_list = timm_model_list
+        cnn_golden_file = os.path.join(golden_file, "onnx_timm_MI210_accs_weekly.csv")
     else:
         raise ValueError("Please specify correct frequency argument for CI tests.")
 
