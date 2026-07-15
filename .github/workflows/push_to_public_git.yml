@@ -1,0 +1,212 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Push to public git
+
+# Publish a filtered internal AMDNeuralOpt/Quark release line to github.com: one
+# branch, one tag per release point. build_public_release.sh builds and verifies
+# the source; the publish_docs job adds docs afterward.
+#
+# Always pushes -- to test, target a throwaway dest_branch instead of a release
+# branch (a release pushes the branch + v* tags; a test dest_branch pushes only the
+# branch). The push lives here, not in the build script or container, so the write
+# token stays out of both.
+#
+# Appends new rc tags since the last publish (no-op if current). To do a
+# destructive full rebuild, delete the branch on github.com first, then re-run:
+# it is rebuilt from scratch on top of base_branch (the public default branch when
+# base_branch is unset). Deleting the v* tags too is optional -- a from-base
+# rebuild force-updates them anyway.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to publish, e.g. 0.12. Drives the internal ref (release/<version>), the rc-tag discovery (v<version>rc*), and the dest branch (release/<version>). The base is the public repo default branch.'
+        type: string
+        required: true
+      dest_branch:
+        description: 'Optional github.com branch for testing (e.g. release/0.12-ci-test). Empty uses release/<version>. When set, only the branch is pushed (the v* release tags are held back), and docs are layered on as a separate commit by publish_docs. Use a throwaway branch here to rehearse a publish; the push is not forced, so delete the test branch on github.com before re-running if it has diverged.'
+        type: string
+        required: false
+        default: ''
+      base_branch:
+        description: 'Public branch to build the release on top of; empty uses the public repo default branch.'
+        type: string
+        required: false
+        default: ''
+
+# One lock per version so concurrent runs can't race the branch/tags.
+concurrency:
+  group: push-to-public-git-${{ github.event.inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  # Canonical CI version tuple, shared by the source-build image and the docs
+  # build. No overrides -- a release publish always uses the canonical versions.
+  versions:
+    uses: ./.github/workflows/_latest_versions.yml
+
+  publish:
+    needs: versions
+    runs-on: [Ubuntu]
+    # Consumed by the publish_docs job below.
+    outputs:
+      dest_branch: ${{ steps.build_release.outputs.dest_branch }}
+    env:
+      VERSION: ${{ inputs.version }}
+      DEST_BRANCH: ${{ inputs.dest_branch }}
+      BASE_BRANCH: ${{ inputs.base_branch }}
+      # Public clone under /scratch, outside $GITHUB_WORKSPACE so it isn't nested in
+      # the internal checkout but is still visible inside the container. Unique per
+      # run so retries/parallel runs can't collide.
+      PUB_DIR: /scratch/quark-public-${{ github.run_id }}-${{ github.run_attempt }}
+      # The container can't reach the host's $GITHUB_OUTPUT, so the build script's
+      # outputs land here and are folded back in afterward.
+      BUILD_OUTPUTS: /scratch/quark-build-outputs-${{ github.run_id }}-${{ github.run_attempt }}.env
+    steps:
+    - name: Check out the internal Quark repo
+      uses: actions/checkout@v4
+
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
+
+    # Full history + tags so every rc tag and the release tip are reachable. The
+    # filter is pinned to this checked-out tip for every release point (not each
+    # rc's historical filter).
+    - name: Check out the internal release line with full history and tags
+      uses: actions/checkout@v4
+      with:
+        github-server-url: https://gitenterprise.xilinx.com/
+        repository: AMDNeuralOpt/Quark
+        path: quark-local-copy
+        ref: release/${{ env.VERSION }}
+        fetch-depth: 0
+
+    # Host Python only runs the image-selection script below; the filter runs in
+    # the container.
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.12'
+        check-latest: true
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: python -m pip install --upgrade pip pyyaml
+
+    # Same dev image the docs build uses, for a consistent toolchain.
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version cpu \
+          --os-version ubuntu-22.04 \
+          --python-version ${{ needs.versions.outputs.python }} \
+          --pytorch-version ${{ needs.versions.outputs.torch }} \
+          --onnxruntime-version ${{ needs.versions.outputs.onnxruntime }} \
+          --transformers-version ${{ needs.versions.outputs.transformers }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+
+    # Public repo, so clone anonymously; the push step supplies the RW token.
+    - name: Clone the public repo
+      run: git clone https://github.com/amd/Quark "${PUB_DIR}"
+
+    - name: Prepare build args
+      id: prep
+      run: |
+        set -euo pipefail
+        dest_branch="${DEST_BRANCH:-release/${VERSION}}"
+        args="--version ${VERSION} --source-dir ${GITHUB_WORKSPACE}/quark-local-copy --public-dir ${PUB_DIR}"
+        [ -n "${DEST_BRANCH}" ] && args="${args} --dest-branch ${dest_branch}"
+        [ -n "${BASE_BRANCH}" ] && args="${args} --base-branch ${BASE_BRANCH}"
+        echo "build_args=${args}" >> "${GITHUB_OUTPUT}"
+
+    # Build + verify source inside the dev image (never pushes; leaves the dest
+    # branch push-ready). Docker is rootless, so files under PUB_DIR stay
+    # runner-owned for the host push (an explicit --user fails in the rootless
+    # userns). Outputs go to a /scratch file the container can write.
+    - name: Build and verify the source release branch
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: cpu
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          HOME=/tmp
+          GITHUB_OUTPUT=${{ env.BUILD_OUTPUTS }}
+          GIT_AUTHOR_NAME=${{ vars.QUARK_GITHUB_DOC_USERNAME }}
+          GIT_AUTHOR_EMAIL=${{ vars.QUARK_GITHUB_DOC_USERMAIL }}
+          GIT_COMMITTER_NAME=${{ vars.QUARK_GITHUB_DOC_USERNAME }}
+          GIT_COMMITTER_EMAIL=${{ vars.QUARK_GITHUB_DOC_USERMAIL }}
+        command: "bash -c 'cd ${{ github.workspace }} && bash tools/ci/build_public_release.sh ${{ steps.prep.outputs.build_args }}'"
+
+    # Fold the script's outputs (written inside the container) into this step's.
+    - name: Collect build outputs
+      id: build_release
+      run: cat "${BUILD_OUTPUTS}" >> "${GITHUB_OUTPUT}"
+
+    # The only source write to the public repo. Kept out of the build script and
+    # container so neither handles the token; authenticates via a credential helper
+    # that reads the RW token from the env (not the URL or process args).
+    - name: Push the built branch to the public repo
+      shell: bash
+      env:
+        # Tag list via env, not inline ${{ }}, to avoid shell injection.
+        PUBLIC_RELEASE_TAGS: ${{ steps.build_release.outputs.public_release_tags }}
+        GH_TOKEN: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
+      run: |
+        set -euo pipefail
+        dest_branch="${DEST_BRANCH:-release/${VERSION}}"
+        read -ra tags <<< "${PUBLIC_RELEASE_TAGS}"
+        # Credential helper reads GH_TOKEN from the env; the empty helper first
+        # clears any inherited one.
+        creds='!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
+        git_push=(git -C "${PUB_DIR}" -c credential.helper= -c "credential.helper=${creds}")
+        if [ -n "${DEST_BRANCH}" ]; then
+          "${git_push[@]}" push origin "${dest_branch}"
+          echo "Published test branch ${dest_branch} (source; docs added by publish_docs; v* tags not pushed)."
+          exit 0
+        fi
+        # One atomic push of the source tip + release tags. '+' lets v<version> move
+        # onto the new tip; rc tags are unaffected. The branch always pushes (no-op
+        # if current) so an untagged advance still lands.
+        tagrefs=(); for t in "${tags[@]}"; do tagrefs+=("+refs/tags/${t}"); done
+        "${git_push[@]}" push --atomic origin "${dest_branch}" "${tagrefs[@]}"
+        echo "Published ${dest_branch} (source) with tags: ${tags[*]-(none)}."
+
+    # /scratch persists across jobs on self-hosted runners, so remove the clone.
+    - name: Clean up the public clone
+      if: always()
+      run: rm -rf "${PUB_DIR}" "${BUILD_OUTPUTS}"
+
+  # Add docs on top of the just-published branch as a separate commit, via the same
+  # reusable upload_whl uses. Runs after publish so the branch exists. The source
+  # branch + v* tags are already public once publish succeeds, so a failure here
+  # leaves the release live without docs -- docs are idempotent, so just re-run.
+  publish_docs:
+    needs:
+      - versions
+      - publish
+    uses: ./.github/workflows/_publish_docs.yml
+    with:
+      branch_name: ${{ needs.publish.outputs.dest_branch }}
+      source_ref: release/${{ inputs.version }}
+      # Docs are accelerator-independent; cpu is cheapest.
+      accelerator_version: cpu
+      python_version: ${{ needs.versions.outputs.python }}
+      pytorch_version: ${{ needs.versions.outputs.torch }}
+      onnxruntime_version: ${{ needs.versions.outputs.onnxruntime }}
+      transformers_version: ${{ needs.versions.outputs.transformers }}
+    secrets: inherit

@@ -3,25 +3,26 @@
 
 name: (Reusable) Publish Quark docs
 
-# Single source of truth for the sphinx-docs build + deploy to
-# github.com/amd/quark. A once-per-release concern, so it lives in its own
-# reusable (called once per workflow run) rather than in the per-wheel
-# _wheel_publish_common.yml -- otherwise the wheel catalog's 16-cell fan-out
-# would trigger 16 racing force-pushes to amd/quark.
+# Builds the sphinx docs and deploys them to github.com; the sole home of the docs
+# build+stage logic (previously a composite action, inlined here as the only
+# consumer). Its own reusable rather than part of _wheel_publish_common.yml so the
+# catalog's 16-cell fan-out can't race 16 force-pushes.
 #
-# The docs source is a nested checkout of AMDNeuralOpt/Quark at `source_ref`
-# into quark-local-copy (as the original upload_whl docs job did); the rendered
-# docs are deployed to `branch_name` on github.com/amd/quark. upload_whl passes
-# the same value for both (the original one-branch behavior); the catalog
-# wrapper builds the current branch but deploys under the release label.
-# Release-ref gating (release/* or tag) stays in the caller, which decides
-# whether to invoke this at all.
+# Callers: upload_whl / wheel_catalog_release (docs with a wheel publish) and
+# push_to_public_git (docs on top of a freshly published source branch). Resolves
+# the runner pool, clones the public repo, checks out the deploy branch, builds +
+# stages the docs, and pushes the commit.
+#
+# Docs source is a checkout of AMDNeuralOpt/Quark at `source_ref` into
+# quark-local-copy; rendered docs deploy to `branch_name`. upload_whl passes the
+# same value for both; the catalog builds the current branch but deploys under the
+# release label. Release-ref gating stays in the caller.
 
 on:
   workflow_call:
     inputs:
       branch_name:
-        description: 'Deploy target branch on github.com/amd/quark (e.g. release/0.11).'
+        description: 'Deploy target branch on github.com (e.g. release/0.11).'
         type: string
         required: true
       source_ref:
@@ -55,15 +56,14 @@ on:
         required: false
         default: 'ubuntu-22.04'
       dry_run:
-        description: 'Build + stage the docs but skip every write to github.com/amd/quark (no branch-create push, no force-push). The rendered HTML is uploaded as an artifact and the would-be diff is printed, so the full pipeline can be verified with no public side effect.'
+        description: 'Build + stage the docs but skip every write to github.com (no branch-create push, no force-push). The rendered HTML is uploaded as an artifact and the would-be diff is printed, so the full pipeline can be verified with no public side effect.'
         type: boolean
         required: false
         default: false
 
 jobs:
   resolve-runner:
-    # runs-on is evaluated before scheduling, so the docs job can't derive its
-    # own pool from a step -- resolve it upstream.
+    # runs-on is fixed before scheduling, so resolve the pool in a prior job.
     runs-on: [Ubuntu]
     outputs:
       runner_labels: ${{ steps.resolve.outputs.runner_labels }}
@@ -73,8 +73,7 @@ jobs:
       env:
         ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
       run: |
-        # rocm builds on the ROCm pool; cpu/cuda build on Ubuntu (no Linux-CUDA
-        # docs pool, and the GPU is unused since tutorials aren't executed).
+        # rocm -> ROCm pool; cpu/cuda -> Ubuntu (no Linux-CUDA docs pool; GPU unused).
         case "${ACCELERATOR_VERSION}" in
           rocm-*) runner_labels='["ROCm"]' ;;
           cpu|cuda-*) runner_labels='["Ubuntu"]' ;;
@@ -83,17 +82,15 @@ jobs:
         echo "runner_labels=${runner_labels}" >> ${GITHUB_OUTPUT}
         echo "Setting runner_labels=${runner_labels}"
 
-  publish_docs:  # doc is compiled here because readthedocs.com does not have access to source-code to use autoapi
+  publish_docs:  # docs are compiled here because readthedocs.com can't reach the source for autoapi
     needs:
       - resolve-runner
     runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner_labels) }}
     env:
-      ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
-      PYTORCH_VERSION: ${{ inputs.pytorch_version }}
-      PYTHON_VERSION: ${{ inputs.python_version }}
-      ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
-      TRANSFORMERS_VERSION: ${{ inputs.transformers_version }}
-      OS_VERSION: ${{ inputs.os_version }}
+      # Public clone under /scratch, outside $GITHUB_WORKSPACE so it isn't nested in
+      # the internal checkout but is still writable by the staging step. Unique per
+      # run to avoid collisions.
+      PUB_DIR: /scratch/quark-public-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
     - name: Check out quark with CI scripts
       uses: actions/checkout@v4
@@ -106,25 +103,60 @@ jobs:
         repository: AMDNeuralOpt/Quark
         path: quark-local-copy
         ref: ${{ inputs.source_ref }}
+    # Public repo, so clone anonymously; the push authenticates via a credential helper.
+    - name: Clone the public repo
+      run: git clone https://github.com/amd/quark "${PUB_DIR}"
+    # Credential helper reads the RW token from GH_TOKEN at push time, keeping it out
+    # of the URL and process args. Used by the branch-create and docs pushes below.
+    - name: Configure push credentials
+      if: ${{ ! inputs.dry_run }}
+      run: |
+        cd "${PUB_DIR}"
+        git config credential.helper '!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
+    - name: Prepare the deploy branch on the public clone
+      env:
+        DRY_RUN: ${{ inputs.dry_run }}
+        GH_TOKEN: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
+      run: |
+        cd "${PUB_DIR}"
+        git fetch
+        git config --list --show-origin
+        # Exact ref match: a substring grep would let release/0.1 match origin/release/0.12.
+        if git show-ref --verify --quiet "refs/remotes/origin/${{ inputs.branch_name }}"; then
+          echo "Branch ${{ inputs.branch_name }} exists on github.com."
+          git checkout ${{ inputs.branch_name }}
+          git pull --rebase
+          git submodule sync && git submodule update --init --recursive
+        else
+          echo "Branch ${{ inputs.branch_name }} does not exist on github.com."
+          git checkout -b ${{ inputs.branch_name }}
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            echo "[dry-run] would create branch ${{ inputs.branch_name }} on github.com (skipping push)"
+          else
+            git push origin ${{ inputs.branch_name }}
+          fi
+        fi
+        git show --stat || true
+    # Build the sphinx docs and stage the rendered HTML into the public tree
+    # (commit, no push).
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: ${{ env.PYTHON_VERSION }}
+        python-version: ${{ inputs.python_version }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Install PyYAML
-      run: |
-        python -m pip install --upgrade pip pyyaml
+      run: python -m pip install --upgrade pip pyyaml
     - name: Select Docker image
       id: select-docker-image
       run: |
         python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
-          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
-          --os-version ${{ env.OS_VERSION }} \
-          --python-version ${{ env.PYTHON_VERSION }} \
-          --pytorch-version ${{ env.PYTORCH_VERSION }} \
-          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
-          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+          --accelerator-version ${{ inputs.accelerator_version }} \
+          --os-version ${{ inputs.os_version }} \
+          --python-version ${{ inputs.python_version }} \
+          --pytorch-version ${{ inputs.pytorch_version }} \
+          --onnxruntime-version ${{ inputs.onnxruntime_version }} \
+          --transformers-version ${{ inputs.transformers_version }}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       uses: ./.github/actions/docker_login_and_pull
@@ -137,7 +169,7 @@ jobs:
         full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
         registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
         registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
-    # GPU only bound for rocm/cuda; docs build skips tutorials so cpu needs none.
+    # GPU only for rocm/cuda; docs skip tutorials, so cpu needs none.
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       if: ${{ inputs.accelerator_version != 'cpu' }}
       id: select_gpus
@@ -148,13 +180,13 @@ jobs:
       id: jit-fallback
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
-        torch-version: ${{ env.PYTORCH_VERSION }}
+        torch-version: ${{ inputs.pytorch_version }}
     - name: Build with sphinx
       uses: ./.github/actions/docker_run_with_gpu
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
-        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${{ github.workspace }}/quark-local-copy/docs && ${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }}'"
+        accelerator-version: ${{ inputs.accelerator_version }}
+        command: "bash -c 'cd ${{ github.workspace }}/quark-local-copy/docs && ${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ inputs.python_version }} ${{ github.workspace }}/quark-local-copy ${{ inputs.onnxruntime_version }} ${{ inputs.pytorch_version }} ${{ inputs.transformers_version }} ${{ inputs.accelerator_version }}'"
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -168,8 +200,7 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
-    # Upload the rendered HTML so a dry-run (or any run) can be verified by
-    # downloading and opening the docs, independent of the amd/quark deploy.
+    # Upload rendered HTML so a dry-run can be checked without the github.com deploy.
     - name: Upload rendered docs HTML
       if: always()
       uses: actions/upload-artifact@v3
@@ -178,101 +209,63 @@ jobs:
         path: ${{ github.workspace }}/quark-local-copy/_docs_build/
         if-no-files-found: warn
         retention-days: 7
-    - name: Rename Quark repo's .git/ subfolder
-      run: |
-        # Some `git` clients work with nested git repos (aka a github.com/amd/quark clone nested within internal quark repo),
-        # but this is not supported officially.
-        # Thus, we temporarily rename .git/ folder so that `git` client can manage `quark-public` within `Quark` repo folder
-        cd ${GITHUB_WORKSPACE}
-        mv .git .git.old
-    # Real publish: actions/checkout with the RW token (needed for the push).
-    - name: Check out github.com/amd/quark (publish)
-      if: ${{ ! inputs.dry_run }}
-      uses: actions/checkout@v4
-      with:
-        github-server-url: https://github.com/
-        repository: amd/quark
-        path: quark-public
-        token: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
-    # Dry-run: clone the public repo anonymously. actions/checkout can't do this
-    # -- it requires a non-empty token and turns it into a basic-auth header, so
-    # an empty token errors ("Input required") and a bad token gets rejected.
-    # A plain git clone of a public repo needs no creds; the standard refspec
-    # also makes `git branch -r` list all branches for the deploy diff.
-    - name: Clone github.com/amd/quark anonymously (dry-run)
-      if: ${{ inputs.dry_run }}
-      run: |
-        git clone https://github.com/amd/quark quark-public
-    - name: Deploy documentation to github.com/amd/quark
+    - name: Stage rendered docs into the public working tree and commit
+      id: stage_docs
       env:
-        GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
-        # When 'true', do everything except the writes to amd/quark (branch-create
-        # push and the final force-push), so the pipeline can be verified with no
-        # public side effect.
-        DRY_RUN: ${{ inputs.dry_run }}
+        GIT_AUTHOR_NAME: ${{ vars.QUARK_GITHUB_DOC_USERNAME }}
+        GIT_AUTHOR_EMAIL: ${{ vars.QUARK_GITHUB_DOC_USERMAIL }}
+        GIT_COMMITTER_NAME: ${{ vars.QUARK_GITHUB_DOC_USERNAME }}
+        GIT_COMMITTER_EMAIL: ${{ vars.QUARK_GITHUB_DOC_USERMAIL }}
       run: |
-        echo "Publishing quark documentation to ${{ inputs.branch_name }} (built from ${{ inputs.source_ref }}, dry_run: ${DRY_RUN})"
+        set -euo pipefail
+        cd "${PUB_DIR}"
 
-        # Ensure github.com/amd/quark has the same branch ${{ inputs.branch_name }} and checkout to it
-        cd quark-public
-        git fetch
-        git config --list --show-origin
-        if git branch -r | grep "origin/${{ inputs.branch_name }}"; then
-          echo "Branch ${{ inputs.branch_name }} exists in github.com/amd/quark."
-          git checkout ${{ inputs.branch_name }}
-          git pull --rebase
-          git submodule sync && git submodule update --init --recursive
-        else
-          echo "Branch ${{ inputs.branch_name }} does not exist in github.com/amd/quark."
-          git checkout -b ${{ inputs.branch_name }}
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            echo "[dry-run] would create branch ${{ inputs.branch_name }} on github.com/amd/quark (skipping push)"
-          else
-            git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ inputs.branch_name }}
-          fi
-        fi
-
-        # Print last commit
-        git show
-
-        # Copy documentation from the build output (docs/_docs) into quark-public/docs/source
+        # Replace docs/source wholesale; the build copies tutorials into _docs.
         rm -rf docs/source/*
-        cp -r ../quark-local-copy/docs/_docs/* docs/source/
-
-        # Verify tutorials folder was copied (tutorials copied to _docs during build)
+        cp -r "${{ github.workspace }}/quark-local-copy/docs/_docs/"* docs/source/
         if [ ! -d "docs/source/tutorials" ]; then
-          echo "ERROR: tutorials folder not found in docs/source/ after copying from _docs/"
+          echo "ERROR: tutorials folder not found in docs/source/ after copying from _docs/."
           echo "This indicates the build process did not include tutorials properly."
           exit 1
         fi
-        echo "Verified: tutorials folder exists in docs/source/"
-
+        echo "Verified: tutorials folder exists in docs/source/."
         git add docs
 
-        # Keep .gitignore at github.com in sync with the internal docs's .gitignore
-        if [[ -f ../quark-local-copy/docs/source/.gitignore ]]; then
-          cp -fv ../quark-local-copy/docs/source/.gitignore .
+        # Keep the public .gitignore in sync with the internal docs .gitignore.
+        if [ -f "${{ github.workspace }}/quark-local-copy/docs/source/.gitignore" ]; then
+          cp -fv "${{ github.workspace }}/quark-local-copy/docs/source/.gitignore" .
           git add .gitignore
         else
           echo "No .gitignore found to sync."
         fi
 
-        # Commit (always local) and push the changes to github.com/amd/quark, if there are any changes
         if git status --porcelain | grep -q .; then
-          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} commit -a -m "Update documentation for ${{ inputs.branch_name }}"
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            echo "[dry-run] would force-push the following docs commit to github.com/amd/quark ${{ inputs.branch_name }}:"
-            git show --stat HEAD
-            git diff --stat HEAD~1 HEAD 2>/dev/null || true
-          else
-            echo "Need to push new documentation commit."
-            git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push --force origin ${{ inputs.branch_name }}
-          fi
+          git commit -m "Update documentation for ${{ inputs.branch_name }}"
+          echo "committed=true" >> "${GITHUB_OUTPUT}"
         else
-          echo "github.com/amd/quark is already up to date. Do not need to push."
+          echo "No documentation changes to commit."
+          echo "committed=false" >> "${GITHUB_OUTPUT}"
         fi
-    - name: Restore Quark repo's .git/ subfolder
-      if: always()
+    # Push the staged docs commit (uses the credential helper above). Skipped on dry runs.
+    - name: Push the docs commit to github.com
+      env:
+        DRY_RUN: ${{ inputs.dry_run }}
+        GH_TOKEN: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
       run: |
-        cd ${GITHUB_WORKSPACE}
-        mv .git.old .git
+        cd "${PUB_DIR}"
+        if [[ "${{ steps.stage_docs.outputs.committed }}" != "true" ]]; then
+          echo "github.com is already up to date. Do not need to push."
+          exit 0
+        fi
+        if [[ "${DRY_RUN}" == "true" ]]; then
+          echo "[dry-run] would force-push the following docs commit to github.com ${{ inputs.branch_name }}:"
+          git show --stat HEAD
+          git diff --stat HEAD~1 HEAD 2>/dev/null || true
+        else
+          echo "Need to push new documentation commit."
+          git push --force origin ${{ inputs.branch_name }}
+        fi
+    # /scratch persists across jobs on self-hosted runners, so clean up the clone.
+    - name: Clean up the public clone
+      if: always()
+      run: rm -rf "${PUB_DIR}"
