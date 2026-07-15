@@ -210,6 +210,7 @@ jobs:
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
+          CALIB_N_SAMPLES=100
           GITHUB_ACTIONS=True
           QUARK_ARTIFACTORY_PACKAGE=${{ github.event_name == 'workflow_run' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
           QUARK_ARTIFACTORY_VERSION=${{ github.event_name == 'workflow_run' && '' || inputs.quark_package_version }}
@@ -274,6 +275,7 @@ jobs:
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
+          CALIB_N_SAMPLES=100
           GITHUB_ACTIONS=True
           QUARK_CI_VERBOSE=0
 

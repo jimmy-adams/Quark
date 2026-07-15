@@ -16,10 +16,12 @@ TIMM_MODEL=${9:-""}
 PATH_OR_URL_TO_QUARK_WHEEL=${10:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
 FREQUENCY="${FREQUENCY:-""}"
 EVAL_N_SAMPLES="${EVAL_N_SAMPLES:-""}"
+CALIB_N_SAMPLES="${CALIB_N_SAMPLES:-""}"
 
 echo "Regression Test passed in args: $@"
 echo "Regression Test FREQUENCY: ${FREQUENCY}"
 echo "Regression Test EVAL_N_SAMPLES: ${EVAL_N_SAMPLES}"
+echo "Regression Test CALIB_N_SAMPLES: ${CALIB_N_SAMPLES}"
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
@@ -75,6 +77,10 @@ NBEXEC_EXTRA_ARGS=(
 
 if [[ -n "${EVAL_N_SAMPLES}" ]]; then
   NBEXEC_EXTRA_ARGS+=("--ExecutePreprocessor.extra_arguments=--eval_n_samples=${EVAL_N_SAMPLES}")
+fi
+
+if [[ -n "${CALIB_N_SAMPLES}" ]]; then
+  NBEXEC_EXTRA_ARGS+=("--ExecutePreprocessor.extra_arguments=--calib_n_samples=${CALIB_N_SAMPLES}")
 fi
 
 jupyter nbconvert \
