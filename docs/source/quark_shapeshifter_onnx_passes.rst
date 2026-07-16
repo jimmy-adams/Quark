@@ -58,6 +58,12 @@ Preprocessing Passes
 
    -  **fold_batch_norm_after_concat**: (bool). Fold BatchNormalization parameters into upstream Conv, ConvTranspose, or Gemm nodes when the BN follows a Concat operation. The pass slices the BN parameters (gamma, beta, mean, variance) by channel to match each Concat input's channel count, and folds each slice into the corresponding upstream operator. This handles the case where standard BN folding fails because a Concat sits between the Conv and BN.
 
+**Div Folding**
+
+*  **onnx_fold_div_into_matmul**:
+
+   -  **fold_div_into_matmul**: (bool). Fold a scalar ``Div`` used for attention-score scaling into an upstream projection within a Multi-Head Attention (MHA) block, removing the ``Div`` node while preserving the computation. The scaling factor is pushed into the projection's weights (and bias, if present). The projection may be a ``MatMul``, a ``MatMul`` followed by an ``Add``, or a fused ``Gemm``. Two cases are handled: (1) when the ``Div`` scales the attention scores (``QK^T``) before ``Softmax``, only the Query projection is modified, with both separate and fused QKV projections supported (only the Query partition is scaled in the fused case); (2) when the ``Div`` scales a ``MatMul``/``Gemm`` input directly, the entire upstream projection weight (and bias) is scaled. The fold is exact when the divisor is a power of two (e.g. ``sqrt(64) = 8``), producing a simpler and more efficient graph with one fewer node.
+
 **Model Format Conversion**
 
 *  **onnx_convert_fp16_to_fp32**:
