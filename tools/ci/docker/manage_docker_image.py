@@ -15,9 +15,58 @@ import json
 import logging
 import os
 import subprocess
+import time
 from datetime import datetime
 
 import json_parser
+
+# Retry defaults for `docker build`. The base image (`FROM ...`) is pulled from a
+# public registry, so transient failures such as Docker Hub / registry rate
+# limiting (HTTP 429) or network blips can make an otherwise-valid build fail.
+# Retrying with exponential backoff makes the CI matrix resilient to those.
+DOCKER_BUILD_MAX_ATTEMPTS = int(os.environ.get("DOCKER_BUILD_MAX_ATTEMPTS", "4"))
+DOCKER_BUILD_RETRY_BACKOFF_SECONDS = int(os.environ.get("DOCKER_BUILD_RETRY_BACKOFF_SECONDS", "30"))
+
+
+def _run_docker_build_with_retries(
+    docker_build_command: list[str],
+    build_env: dict[str, str],
+    max_attempts: int = DOCKER_BUILD_MAX_ATTEMPTS,
+    backoff_seconds: int = DOCKER_BUILD_RETRY_BACKOFF_SECONDS,
+) -> None:
+    """Run ``docker build`` with exponential-backoff retries.
+
+    ``docker build`` can fail transiently when the base image cannot be resolved
+    or pulled (e.g. registry rate limiting with HTTP 429, or a network blip). Such
+    failures surface as a non-zero exit code. Retrying with exponential backoff
+    lets the large CI build matrix recover instead of failing the whole run.
+
+    Args:
+        docker_build_command: The full ``docker build ...`` command to execute.
+        build_env: Environment variables to pass to the subprocess.
+        max_attempts: Total number of attempts before giving up (>= 1).
+        backoff_seconds: Base backoff in seconds; attempt N waits
+            ``backoff_seconds * 2**(N-1)`` before retrying.
+
+    Raises:
+        subprocess.CalledProcessError: If every attempt fails.
+    """
+    max_attempts = max(1, max_attempts)
+    for attempt in range(1, max_attempts + 1):
+        try:
+            subprocess.run(docker_build_command, check=True, env=build_env)
+            return
+        except subprocess.CalledProcessError:
+            if attempt >= max_attempts:
+                logger.error(f"Docker build failed after {attempt} attempt(s); giving up.")
+                raise
+            wait_seconds = backoff_seconds * (2 ** (attempt - 1))
+            logger.warning(
+                f"Docker build attempt {attempt}/{max_attempts} failed "
+                f"(possibly a transient base-image pull / rate-limit error). "
+                f"Retrying in {wait_seconds}s..."
+            )
+            time.sleep(wait_seconds)
 
 
 def tag_docker_image(source_tag: str, destination_tag: str) -> None:
@@ -149,7 +198,7 @@ def build_docker_image(
 
     docker_build_command = ["docker", "build"] + build_args
     logger.debug(f"Executing docker build command with {len(build_args)} arguments: {' '.join(docker_build_command)}")
-    subprocess.run(docker_build_command, check=True, env=build_env)
+    _run_docker_build_with_retries(docker_build_command, build_env)
     logger.debug(f"Docker build completed successfully for '{tag}'")
 
 

@@ -67,6 +67,15 @@ on:
         required: true
       QUARK_CLASSIC_REPO_ONLY:
         required: true
+      # Optional Docker Hub credentials. When provided, `docker build` logs in to
+      # docker.io before pulling base images (`FROM ...`), lifting the anonymous
+      # pull rate limit (HTTP 429) that otherwise breaks the large build matrix.
+      # This covers all base images (nvidia/cuda, rocm/*, pytorch/* and ubuntu),
+      # which are all pulled from Docker Hub.
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
 
 permissions:
   actions: read
@@ -95,6 +104,17 @@ jobs:
       with:
         python-version: ${{ inputs.python-version }}
         token: "${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}"
+    - name: Log in to Docker Hub to avoid anonymous pull rate limits
+      env:
+        DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      run: |
+        if [[ -n "${DOCKERHUB_USERNAME}" && -n "${DOCKERHUB_TOKEN}" ]]; then
+          echo "Logging in to docker.io as ${DOCKERHUB_USERNAME} to raise base-image pull rate limits..."
+          echo "${DOCKERHUB_TOKEN}" | docker login docker.io -u "${DOCKERHUB_USERNAME}" --password-stdin
+        else
+          echo "No Docker Hub credentials provided; proceeding with anonymous pulls."
+        fi
     - name: Build the Docker image
       id: build_docker_image
       run: |

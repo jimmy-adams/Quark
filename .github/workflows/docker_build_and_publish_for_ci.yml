@@ -153,6 +153,8 @@ jobs:
       XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
       XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
       QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+      DOCKERHUB_USERNAME: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_USERNAME }}"
+      DOCKERHUB_TOKEN: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_PASSWORD }}"
 
   build-manylinux-images:
     if: ${{ github.event_name == 'schedule' || inputs.image-family == 'all' || inputs.image-family == 'manylinux' }}
@@ -188,6 +190,8 @@ jobs:
       XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
       XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
       QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+      DOCKERHUB_USERNAME: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_USERNAME }}"
+      DOCKERHUB_TOKEN: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_PASSWORD }}"
 
   # Separate manylinux job for ROCm: each ROCm version pins a different torch
   # (install_torch.sh publishes 2.10.0 for rocm7.1 but only 2.11.0+ for
@@ -222,3 +226,5 @@ jobs:
       XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
       XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
       QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+      DOCKERHUB_USERNAME: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_USERNAME }}"
+      DOCKERHUB_TOKEN: "${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_PASSWORD }}"
