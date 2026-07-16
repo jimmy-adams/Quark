@@ -9,18 +9,12 @@ run-name: >-
   / py ${{ inputs.python_version }}
   / ort ${{ inputs.onnxruntime_version }}
   ${{ inputs.overwrite_wheel && '(overwrite)' || '' }}
-  ${{ inputs.skip_tests == true && '(no tests)' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       overwrite_wheel:
         description: 'Overwrite the wheel in the repository if it already exists'
-        type: boolean
-        required: true
-        default: true
-      skip_tests:
-        description: 'Skips unit tests before publishing the wheel package'
         type: boolean
         required: true
         default: true
@@ -82,7 +76,6 @@ jobs:
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
       os_version: ${{ inputs.os_version }}
       overwrite_wheel: ${{ inputs.overwrite_wheel }}
-      skip_tests: ${{ inputs.skip_tests }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
       build_flavor: nightly
       artifactory_dir: uai-pip-local/amd-quark-nightly

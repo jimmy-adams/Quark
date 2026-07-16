@@ -2,7 +2,7 @@
   "manylinux": {
     "2.28": {
       "cpu": {
-        "description": "Manylinux 2.28 CPU build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime baked into quark-env)",
+        "description": "Manylinux 2.28 CPU build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime in the native /opt/python interpreter; build-only, no conda/test stack)",
         "dockerfile": "images/Dockerfile.manylinux",
         "": {
           "pytorch/manylinux2_28-builder:cpu-e32c5c03565364cc1443d23783e8dcf8ae7b3db8": {
@@ -28,7 +28,7 @@
         }
       },
       "rocm": {
-        "description": "Manylinux 2.28 ROCm build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime baked into quark-env)",
+        "description": "Manylinux 2.28 ROCm build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime in the native /opt/python interpreter; build-only, no conda/test stack)",
         "dockerfile": "images/Dockerfile.manylinux",
         "7.1": {
           "pytorch/manylinux2_28-builder:rocm7.1-e32c5c03565364cc1443d23783e8dcf8ae7b3db8": {
@@ -74,7 +74,7 @@
         }
       },
       "cuda": {
-        "description": "Manylinux 2.28 CUDA 12.8 build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime baked into quark-env)",
+        "description": "Manylinux 2.28 CUDA 12.8 build image (pytorch/manylinux2_28-builder + Quark build tools, with torch + onnxruntime in the native /opt/python interpreter; build-only, no conda/test stack)",
         "dockerfile": "images/Dockerfile.manylinux",
         "12.8": {
           "pytorch/manylinux2_28-builder:cuda12.8-44c38d967b9e69e8191c1ecbf5b67f890584f8a3": {

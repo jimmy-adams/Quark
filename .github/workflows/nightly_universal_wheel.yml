@@ -101,7 +101,6 @@ jobs:
       skip_doc_build: "1"
       narrow_to_ci_arches: true
       content_addressed_name: true
-      skip_tests: "true"
       universal_wheel: true
     secrets: inherit
 

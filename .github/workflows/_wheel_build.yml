@@ -54,11 +54,6 @@ on:
         type: string
         default: ''
         description: "User branch name (upload only); read by the Classify build flavor step to pick release vs customer."
-      skip_tests:
-        required: false
-        type: string
-        default: 'false'
-        description: "When 'true', the post-build unit-test gate is skipped. Default 'false' runs tests so a regression blocks the chained publish job. Caller decides; no implicit branch-name suppression."
       artifact_retention_days:
         required: false
         type: number
@@ -94,9 +89,8 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(inputs.build_matrix) }}
-    # Build + the optional post-build unit-test gate share this job, and the
-    # tests can run long; raise the cap so GitHub's 360-min (6h) default doesn't
-    # cancel them mid-run.
+    # The wheel build (docs + multi-arch fan-out) can run long; raise the cap so
+    # GitHub's 360-min (6h) default doesn't cancel it mid-run.
     timeout-minutes: 1440  # 24h; default is 360
     env:
       ACCELERATOR_VERSION: ${{ inputs.accelerator_version }}
@@ -105,9 +99,6 @@ jobs:
       ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
       TRANSFORMERS_VERSION: ${{ inputs.transformers_version }}
       OS_VERSION: ${{ matrix.os_version }}
-      # Caller-controlled via skip_tests; cpu cells still skip gpu-required
-      # cases via the @skip_if_no_gpu pytest decorator, not workflow gating.
-      RUN_TESTS_ANY: ${{ inputs.skip_tests == 'false' }}
     runs-on: ${{ fromJSON(matrix.runner_labels) }}
     steps:
     - name: Check out source code
@@ -202,8 +193,7 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Check JIT Fallback (Linux)
-      if: ${{ matrix.os_version != 'Windows' && (inputs.build_flavor == 'release_or_customer' || inputs.skip_tests == 'false') }}
+    - name: Check JIT Fallback
       id: jit-fallback
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy
       with:
@@ -239,10 +229,12 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        # The image bakes its native /opt/python/<abi> interpreter onto PATH, so
+        # ``python``/``pip``/``build``/``protoc`` and its torch/ort resolve here
+        # with no conda -- see Dockerfile.manylinux for why this keeps the
+        # repaired wheel manylinux_2_28-compliant.
         command: >-
           bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
-          && source tools/ci/install_quark.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ACCELERATOR_VERSION }}
-          && set_conda ${{ env.PYTHON_VERSION }} quark-env ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} activate
           && bash tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/${{ inputs.source_subdir }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl ${{ inputs.skip_doc_build }} ${{ inputs.universal_wheel && 'universal' || '0' }} manylinux_2_28_x86_64'
         volumes: |
           /scratch:/scratch
@@ -254,74 +246,6 @@ jobs:
           QUARK_CI_VERBOSE=0
           ${{ steps.jit-fallback.outputs.env-assignment }}
           ${{ steps.gpu-arch.outputs.env-assignment }}
-    # shell: bash + python3 (not shell: python): with setup-python gone the host
-    # may expose only python3, and `shell: python` requires a `python` on PATH.
-    - name: Save wheel filename (Linux)
-      if: matrix.os_version != 'Windows'
-      id: save_wheel_filename_linux
-      shell: bash
-      env:
-        SOURCE_SUBDIR: ${{ inputs.source_subdir }}
-      run: |
-        python3 - <<'PY'
-        import glob
-        import os
-        import sys
-
-        subdir = os.environ["SOURCE_SUBDIR"]
-        pattern = os.path.normpath(os.path.join(subdir, "output_whl", "*.whl"))
-        wheels = sorted(glob.glob(pattern))
-        if not wheels:
-            sys.exit(f"ERROR: no wheel produced under {os.path.dirname(pattern)}/")
-        wheel = wheels[0]
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-            fh.write(f"wheel_filename={wheel}\n")
-        # wheel_name (basename) feeds the Linux unit-test docker volume mount + smoke command.
-        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
-            fh.write(f"wheel_name={os.path.basename(wheel)}\n")
-        print(f"wheel_filename={wheel}")
-        PY
-    # Unit tests run before artifact upload so a failing test blocks the
-    # chained publish job.
-    - name: Run unit tests in docker (Linux)
-      if: ${{ matrix.os_version != 'Windows' && env.RUN_TESTS_ANY == 'true' }}
-      uses: ./.github/actions/docker_run_with_gpu
-      with:
-        docker-image: ${{ steps.docker-pull.outputs.image }}
-        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        # The folded scalar joins these lines with single spaces; each line below
-        # is one positional arg to unit_test.sh (see its arg list at the top of
-        # the script). The wheel built above is mounted at /${{ env.wheel_name }}
-        # and passed as the final path_or_url_to_quark_wheel arg so the installed
-        # wheel (not the source tree) is what gets tested.
-        command: >-
-          bash -c 'cd ${{ github.workspace }}/${{ inputs.source_subdir }}
-          && bash tools/ci/unit_test.sh
-          ${{ env.PYTHON_VERSION }}
-          ${{ github.workspace }}/${{ inputs.source_subdir }}
-          ${{ env.ONNXRUNTIME_VERSION }}
-          ${{ env.PYTORCH_VERSION }}
-          ${{ env.TRANSFORMERS_VERSION }}
-          all
-          ${{ inputs.build_flavor == 'release_or_customer' && 'true' || 'false' }}
-          ${{ inputs.branch_name || github.ref_name }}
-          ${{ env.ACCELERATOR_VERSION }}
-          "" /${{ env.wheel_name }}'
-        volumes: |
-          /scratch:/scratch
-          /group/amdneuralopt:/group/amdneuralopt
-          ${{ github.workspace }}/${{ steps.save_wheel_filename_linux.outputs.wheel_filename }}:/${{ env.wheel_name }}
-        env-vars: |
-          HF_HOME=/group/amdneuralopt/huggingface/
-          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
-          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
-          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
-          LOCAL_MODEL_CACHE=/group/amdneuralopt/
-          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
-          CUSTOM_CI_TINY_MODELS_CACHE=/group/amdneuralopt/ci_quark_tiny_models_cache/torch/Tiny-LLM/
-          QUARK_TEST_WITH_SLOW=0
-          QUARK_CI_VERBOSE=0
-          ${{ steps.jit-fallback.outputs.env-assignment }}
 
     - name: Install conda (Windows)
       id: setup-conda
@@ -392,36 +316,6 @@ jobs:
             -SkipDocBuild "1" `
             -BuildUniversal "${{ inputs.universal_wheel && '1' || '0' }}"
         if ($LASTEXITCODE -ne 0) { throw "packaging.ps1 failed with exit code $LASTEXITCODE" }
-    - name: Save wheel filename (Windows)
-      if: matrix.os_version == 'Windows'
-      id: save_wheel_filename_windows
-      shell: python
-      env:
-        SOURCE_SUBDIR: ${{ inputs.source_subdir }}
-      run: |
-        import glob
-        import os
-        import sys
-
-        subdir = os.environ["SOURCE_SUBDIR"]
-        pattern = os.path.normpath(os.path.join(subdir, "output_whl", "*.whl"))
-        wheels = sorted(glob.glob(pattern))
-        if not wheels:
-            sys.exit(f"ERROR: no wheel produced under {os.path.dirname(pattern)}/")
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-            fh.write(f"wheel_filename={wheels[0]}\n")
-        print(f"wheel_filename={wheels[0]}")
-    # TODO: native Windows post-build test gate. The Linux path runs the full
-    # tools/ci/unit_test.sh suite in docker, but unit_test.sh is bash/docker-only
-    # so there is no Windows equivalent yet. Fill in a pwsh test invocation here
-    # (e.g. a unit_test.ps1, or run pytest against the installed wheel) so a
-    # Windows regression blocks the chained publish job.
-    - name: Run unit tests native (Windows)
-      if: ${{ matrix.os_version == 'Windows' && env.RUN_TESTS_ANY == 'true' }}
-      shell: pwsh
-      working-directory: ${{ inputs.source_subdir }}
-      run: |
-        Write-Host "TODO: Windows native unit tests not implemented yet; skipping for wheel ${{ steps.save_wheel_filename_windows.outputs.wheel_filename }}."
     # Upload both output_whl/*.whl and the companion docs zip (source_subdir
     # root, Linux only) so the publish_binaries job in _wheel_publish_common.yml
     # resolves the zip via the wheel's parent.parent.

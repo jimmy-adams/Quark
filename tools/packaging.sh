@@ -60,10 +60,11 @@ build_universal=${9:-"0"}
 # Platform tag for auditwheel repair (e.g. manylinux_2_28_x86_64), set when
 # building inside the pytorch/manylinux2_28-builder image so the linux_x86_64
 # wheel is retagged for broad-distro portability; empty (Windows / local) ->
-# no repair. The build runs in the active conda env (the workspace's torch/ort
-# were installed by set_conda before this script), so manylinux compliance
-# comes from the image's old-glibc system toolchain + auditwheel, not a
-# dedicated interpreter.
+# no repair. The manylinux image bakes its native /opt/python/<abi>/bin
+# interpreter onto PATH (no conda), so ``python``/``pip`` here are the native
+# interpreter and the build links against the base system toolchain's
+# libstdc++ -- which is what keeps auditwheel-repaired wheels manylinux_2_28
+# compliant without static-linking the C++ runtime.
 platform_tag=${10:-""}
 
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
@@ -73,7 +74,7 @@ echo "Building Quark wheel package and saving into ${package_dir} (current dir `
 pip install build setuptools wheel "protobuf-protoc-bin==31.1" mypy-protobuf
 
 # Torch-less throwaway venv -> bare py3-none-any wheel (no +torch tag, no _C);
-# the conda env keeps torch for docs/smoke and protoc tools stay on PATH.
+# the native interpreter keeps torch for docs/smoke and protoc tools stay on PATH.
 # --skip-dependency-check bypasses the torch>=2.2 build require, unmet here.
 build_python="python"
 build_extra_args=""
@@ -113,8 +114,8 @@ tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
 # runtime deps (torch/lib, already-loaded onnxruntime), so vendoring them would
 # just add a second, divergent copy. Pure-python wheels skip this (no native code).
 if [[ -n "${platform_tag}" && "${wheel_file}" != *-py3-none-any.whl ]]; then
-    # auditwheel + patchelf aren't in the conda quark-env (it carries only
-    # build deps), so install them on demand for the repair.
+    # auditwheel + patchelf are baked into the build image, but install on
+    # demand keeps local / non-manylinux runs working.
     pip install auditwheel patchelf
     audit_excludes=(--exclude 'libtorch*' --exclude 'libc10*' --exclude 'libonnxruntime*')
     case "${accelerator_version%%-*}" in

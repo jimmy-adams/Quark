@@ -38,11 +38,6 @@ on:
         type: boolean
         required: false
         default: true
-      skip_tests:
-        description: 'Skips unit tests before publishing the wheel package'
-        type: boolean
-        required: false
-        default: false
       narrow_to_ci_arches:
         description: 'Narrow the wheel build to the CI fleet GPU arches'
         type: boolean
@@ -149,7 +144,6 @@ jobs:
       source_subdir: ${{ inputs.source_subdir }}
       nested_checkout_repo: ${{ inputs.nested_checkout_repo }}
       nested_checkout_ref: ${{ inputs.nested_checkout_ref }}
-      skip_tests: ${{ inputs.skip_tests && 'true' || 'false' }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches }}
       universal_wheel: ${{ inputs.universal_wheel }}
     secrets: inherit

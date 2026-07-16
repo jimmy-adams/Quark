@@ -22,6 +22,10 @@ mappings:
   ##############################################################################
   # Manylinux 2.28 Build Images (#5612)
   ##############################################################################
+  # Resolve to the ``latest-`` tag (not a pinned date), mirroring the ubuntu
+  # amd_quark rows below: docker_build_and_publish_for_ci.yml republishes it on
+  # every build (tag-as-latest), so selection always lands on the most recently
+  # built image without needing a YAML date bump.
   - accelerator_version: rocm-7.1
     os_version: manylinux-2.28
     python_version: "3.13, 3.12, 3.11"
@@ -30,7 +34,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "20260612-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "latest-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.1
 
@@ -44,7 +48,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "20260612-rocm7.2-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "latest-rocm7.2-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.2
 
@@ -62,7 +66,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "20260612-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "latest-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for CUDA 12.8
 
@@ -74,7 +78,7 @@ mappings:
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "20260612-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "latest-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark manylinux 2.28 image for CPU
 

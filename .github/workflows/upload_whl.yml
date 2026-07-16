@@ -59,11 +59,6 @@ on:
           - wheel_and_docs
           - wheel_only
           - docs_only
-      skip_tests:
-        description: 'Skips unit tests before publishing the wheel package and/or documentation'
-        type: boolean
-        required: true
-        default: false
       docs_dry_run:
         description: 'Build + stage docs but skip the push to github.com/amd/quark (verify via the uploaded HTML artifact + would-push diff). No effect when mode=wheel_only.'
         type: boolean
@@ -112,7 +107,6 @@ jobs:
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
       os_version: ${{ inputs.os_version }}
       overwrite_wheel: ${{ inputs.overwrite_wheel }}
-      skip_tests: ${{ inputs.skip_tests }}
       build_flavor: release_or_customer
       artifactory_dir: uai-pip-local/com/amd/quark/${{ needs.parse.outputs.must_use_branch_name }}
       branch_name: ${{ needs.parse.outputs.must_use_branch_name }}

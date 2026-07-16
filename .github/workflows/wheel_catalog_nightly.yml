@@ -21,11 +21,6 @@ on:
         type: boolean
         required: true
         default: false
-      skip_tests:
-        description: 'Skip the unit-test step inside each cell. Default true -- a nightly rollout ships wheels fast and the unit suite is gated separately on PRs; flip to false to re-verify in-image before shipping.'
-        type: boolean
-        required: true
-        default: true
       onnxruntime_version:
         description: 'ONNX Runtime pin for the docker image lookup, applied to every cell. Must match a value in each resolved accelerator row of docker_image_mapping.yaml.'
         type: string
@@ -55,10 +50,6 @@ jobs:
       build_flavor: nightly
       artifactory_dir: uai-pip-local/amd-quark-nightly
       overwrite_wheel: ${{ inputs.overwrite_wheel || false }}
-      # Force a boolean: non-workflow_dispatch events have no `inputs` context,
-      # and a null skip_tests is rejected by the reusable's boolean input; only
-      # an explicit dispatch defers to the checkbox.
-      skip_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests }}
       onnxruntime_version: ${{ inputs.onnxruntime_version || '1.25.1' }}
       transformers_version: ${{ inputs.transformers_version || '5.2.0' }}
       narrow_to_ci_arches: ${{ inputs.narrow_to_ci_arches || false }}

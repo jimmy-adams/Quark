@@ -3,18 +3,21 @@
 #
 # Quark manylinux build image -- thin layer on pytorch/manylinux2_28-builder.
 # Built per (accelerator, python, torch, onnxruntime) identity
-# (cpu / rocm-7.1 / cuda-12.8), mirroring the ubuntu images. The wheel build and
-# its build/auditwheel tooling run in the baked ``quark-env`` conda env; the
-# image's value over the ubuntu base is the old-glibc system toolchain that makes
-# auditwheel-repaired wheels manylinux-compliant.
+# (cpu / rocm-7.1 / cuda-12.8), one image per row like the ubuntu images.
 #
-# torch + onnxruntime ARE baked into ``quark-env`` via ``install_torch.sh`` /
-# ``install_onnxruntime.sh``, so the wheel-build job's install_torch /
-# install_onnxruntime calls land on an already-satisfied env (no-op). This is
-# why PYTORCH_VERSION / ONNXRUNTIME_VERSION are now part of the image identity
-# and tag. transformers + the test stack stay job-time installs (kept out of
-# the tag / supported_images.json / mapping). protoc + mypy-protobuf are baked
-# because setup.py's ``BuildCommand`` subprocesses ``protoc``.
+# This is a build-only image: it carries just what is needed to compile and
+# auditwheel-repair the wheel. Unit tests run separately in the ubuntu
+# ``amd_quark`` test image (see _ci_build_and_unittest.yml). The build links
+# against the base image's system-toolchain libstdc++, which is what keeps
+# auditwheel-repaired wheels manylinux_2_28-compliant without static-linking
+# the C++ runtime.
+#
+# torch + onnxruntime are build dependencies -- ``_C`` links against torch's
+# C++ ABI and the ONNX custom ops link against ORT -- so they are installed
+# into the native manylinux CPython at /opt/python/<abi> (matching
+# PYTHON_VERSION). This is why PYTORCH_VERSION / ONNXRUNTIME_VERSION are part
+# of the image identity and tag. protoc + mypy-protobuf are installed because
+# setup.py's ``BuildCommand`` subprocesses ``protoc``.
 #
 # Built via the existing publish pipeline (``manage_docker_image.py`` ->
 # ``_docker_build_and_publish.yml``). Tracked in GHE issue #5612.
@@ -24,7 +27,7 @@ FROM ${BASE_IMAGE}
 
 # Standard build-args passed by ``_docker_build_and_publish.yml``.
 # ACCELERATOR_VERSION, PYTHON_VERSION, PYTORCH_VERSION and ONNXRUNTIME_VERSION
-# now drive the baked ``quark-env`` (interpreter + torch/ort install); the
+# select which native interpreter receives the torch/ort build deps; the
 # remaining args are accepted for interface compatibility but unused here.
 ARG ACCELERATOR_VERSION
 ARG PYTHON_VERSION
@@ -43,19 +46,9 @@ LABEL org.opencontainers.image.description="Quark manylinux wheel-build image on
 LABEL quark.manylinux.base="${BASE_IMAGE}"
 LABEL quark.manylinux.accelerator_version="${ACCELERATOR_VERSION}"
 
-# Bake the ``quark-env`` conda env that ``unit_test.sh`` and
-# ``install_quark.sh::set_conda`` hardcode by name -- avoids forking the
-# test harness for the manylinux Phase 2 path. Torch + ORT + the wheel-build
-# tooling (build/auditwheel/protoc) are baked into it below, so packaging.sh's
-# job-time installs are no-ops; the test stack still installs at job time.
-ENV CONDA_ENV=quark-env \
-    CONDA_ENVS_PATH=/opt/conda/envs \
-    PATH=/opt/conda/bin:$PATH
-
 # install_torch.sh / install_onnxruntime.sh source ``utils.sh`` from their own
 # directory, so all three are copied side by side into /tmp. The ``../../``
-# prefix resolves to tools/ci (the docker build context root); mirrors
-# Dockerfile.cpu's working COPY paths.
+# prefix resolves to tools/ci (the docker build context root).
 COPY ../../install_torch.sh /tmp/install_torch.sh
 COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
 COPY ../../utils.sh /tmp/utils.sh
@@ -64,29 +57,20 @@ COPY ../../utils.sh /tmp/utils.sh
 # base doesn't ship it (apt-fallback in packaging.sh fails on AlmaLinux 8).
 RUN dnf install -y zip && dnf clean all
 
-# Replace the base image's Miniconda overlay with a fresh miniforge: its
-# envs_dirs config doesn't surface envs we create when ``unit_test.sh``
-# overrides HOME. Pin ``envs_dirs: [/opt/conda/envs]`` in the system-global
-# /etc/conda/condarc BEFORE ``conda create`` so the env is discoverable
-# from any HOME, avoiding changes to the hot-path ``set_conda``.
-RUN rm -rf /opt/conda && \
-    wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh -O /tmp/miniforge.sh && \
-    bash /tmp/miniforge.sh -b -p /opt/conda && \
-    rm /tmp/miniforge.sh && \
-    ln -sf /opt/conda/etc/profile.d/conda.sh /etc/profile.d/conda.sh && \
-    mkdir -p /etc/conda && \
-    printf 'envs_dirs:\n  - /opt/conda/envs\n' > /etc/conda/condarc && \
-    /opt/conda/bin/conda init bash && \
-    echo "conda activate ${CONDA_ENV}" >> /root/.bashrc && \
-    /opt/conda/bin/conda create -y --override-channels -c conda-forge -n ${CONDA_ENV} python=${PYTHON_VERSION} pip && \
-    /opt/conda/bin/conda clean -afy && \
-    source /opt/conda/bin/activate ${CONDA_ENV} && \
+# Install the wheel-build tooling + torch/ort build deps into the native
+# manylinux interpreter matching PYTHON_VERSION (e.g. 3.13 -> cp313-cp313),
+# using the pip on PATH. The ``/opt/python/current`` symlink gives the ENV
+# below a stable target, so PATH points at this interpreter without re-deriving
+# the abi tag.
+RUN PYTAG="cp${PYTHON_VERSION//./}" && \
+    ln -s "/opt/python/${PYTAG}-${PYTAG}" /opt/python/current && \
+    export PATH="/opt/python/current/bin:${PATH}" && \
     pip install --no-cache-dir build setuptools wheel auditwheel patchelf "protobuf-protoc-bin==31.1" mypy-protobuf && \
     source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} && \
-    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION} ${PYTHON_VERSION} ${CONDA_ENV} && \
-    rm -rf /root/.cache/pip /opt/conda/pkgs/*
+    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION} ${PYTHON_VERSION} && \
+    rm -rf /root/.cache/pip
 
-# Default ``python`` / ``python3`` on PATH for ad-hoc debugging; cp313 is
-# top of the supported matrix (override via ``/opt/python/cpXX-cpXX/bin/python``).
-RUN ln -sf /opt/python/cp313-cp313/bin/python /usr/local/bin/python && \
-    ln -sf /opt/python/cp313-cp313/bin/python /usr/local/bin/python3
+# Put the build interpreter on PATH so ``python``/``pip``/``build``/``protoc``
+# resolve here at run time; the wheel build (see _wheel_build.yml) relies on
+# this to find the interpreter.
+ENV PATH="/opt/python/current/bin:${PATH}"

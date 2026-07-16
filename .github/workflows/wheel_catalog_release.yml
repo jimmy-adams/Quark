@@ -34,11 +34,6 @@ on:
         type: boolean
         required: true
         default: false
-      skip_tests:
-        description: 'Skip the unit-test step inside each cell. Default true; flip to false to re-verify in-image.'
-        type: boolean
-        required: true
-        default: true
       onnxruntime_version:
         description: 'ONNX Runtime pin for the docker image lookup, applied to every cell. Must match a value in each resolved accelerator row of docker_image_mapping.yaml.'
         type: string
@@ -82,7 +77,6 @@ jobs:
       nested_checkout_repo: AMDNeuralOpt/Quark
       nested_checkout_ref: ${{ inputs.branch_name }}
       overwrite_wheel: ${{ inputs.overwrite_wheel }}
-      skip_tests: ${{ inputs.skip_tests }}
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
       transformers_version: ${{ inputs.transformers_version }}
     secrets: inherit

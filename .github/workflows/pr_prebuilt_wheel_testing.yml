@@ -174,11 +174,10 @@ jobs:
       # CI test wheels: skip docs, narrow the AOT fan-out to the PR fleet arches
       # (rocm gfx90a/gfx942; no effect on cpu), and upload under the
       # content-addressed name the test-* download side recomputes. The full
-      # test suites run downstream, so the in-build smoke gate is skipped.
+      # test suites run downstream in the test-* legs below.
       skip_doc_build: "1"
       narrow_to_ci_arches: true
       content_addressed_name: true
-      skip_tests: "true"
     secrets: inherit
 
   # test-* legs consume the same version tuple build-wheels was keyed on, so the
