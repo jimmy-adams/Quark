@@ -29,7 +29,7 @@ except ImportError:
     BaseWorker = object  # type: ignore[assignment,misc]
 
 from quark.common.utils.log import ScreenLogger  # type: ignore[import-not-found]
-from quark.experimental.plugin.vllm_plugin import (
+from quark.experimental.torch.plugin.vllm_plugin import (
     VLLM_MOE_EXPERTS_PATTERN,
     QKVOutputObserverQuantizer,
     adapt_kv_cache_pattern_for_vllm,

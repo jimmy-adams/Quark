@@ -28,7 +28,7 @@ __all__ = [
 import torch
 
 from quark.common.utils.log import ScreenLogger  # type: ignore[import-not-found]
-from quark.experimental.plugin.vllm_inverse_quantizer import (
+from quark.experimental.torch.plugin.vllm_inverse_quantizer import (
     create_vllm_moe_inverse_quantizers,
     is_prequantized_vllm_linear,
     is_prequantized_vllm_moe,

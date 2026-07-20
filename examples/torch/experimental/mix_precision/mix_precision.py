@@ -5,7 +5,7 @@ from pathlib import Path
 
 from transformers import AutoTokenizer
 
-from quark.experimental.torch.llm.mix_precision import (
+from quark.experimental.torch.mix_precision import (
     ConfigEvalResult,
     ConfigSearcher,
     HardwareTarget,
@@ -20,7 +20,7 @@ from quark.experimental.torch.llm.mix_precision import (
     evaluate_ppl_offline,
     load_transformers_model,
 )
-from quark.experimental.torch.llm.mix_precision.utils import (
+from quark.experimental.torch.mix_precision.utils import (
     DEFAULT_EXCLUDE_PATTERNS,
     create_qconfig_from_quant_config,
 )
@@ -106,7 +106,7 @@ def run_search_vllm(args: argparse.Namespace, model_path: str, config: MixPrecis
     try:
         llm = LLM(
             model=model_path,
-            worker_cls="quark.experimental.plugin.fakequant_worker.QuarkFakeQuantWorker",
+            worker_cls="quark.experimental.torch.plugin.fakequant_worker.QuarkFakeQuantWorker",
             **build_vllm_engine_kwargs(args.vllm_cli_args, LLM),
         )
 

@@ -67,4 +67,4 @@ Further Reading
 ---------------
 
 * `Example script and README <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/examples/torch/experimental/mix_precision/README.md>`_
-* `API design document <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/quark/experimental/torch/llm/mix_precision/README.md>`_
+* `API design document <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/quark/experimental/torch/mix_precision/README.md>`_

@@ -77,7 +77,7 @@ def main() -> None:
     os.environ["PYTHONPATH"] = os.environ.get("PYTHONPATH", "") + ":" + f"{repo_root}"
 
     # Default to our Quark FakeQuantWorker if user doesn't specify a worker class
-    parser.set_defaults(worker_cls="quark.experimental.plugin.fakequant_worker.QuarkFakeQuantWorker")
+    parser.set_defaults(worker_cls="quark.experimental.torch.plugin.fakequant_worker.QuarkFakeQuantWorker")
 
     # Parse arguments
     args = parser.parse_args()

@@ -16,10 +16,10 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.config import BlockwiseJointTuningConfig
 
 from quark.common.utils.log import ScreenLogger
-from quark.experimental.torch.algorithm.blockwise_joint_tuning.quantize.learnable_linear import (
+from quark.experimental.torch.blockwise_joint_tuning.quantize.learnable_linear import (
     ExperimentalLearnableQuantizedLinear,
 )
-from quark.experimental.torch.algorithm.blockwise_joint_tuning.quantize.utils import set_op_by_name, set_quant_state
+from quark.experimental.torch.blockwise_joint_tuning.quantize.utils import set_op_by_name, set_quant_state
 from quark.torch.algorithm.blockwise_joint_tuning.utils import block_forward, blockwise_joint_training
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import get_device, get_dtype, move_to_device

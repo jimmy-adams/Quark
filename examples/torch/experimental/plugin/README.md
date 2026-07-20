@@ -1,6 +1,6 @@
 # vLLM Serve with Quark Fake Quantization
 
-This example demonstrates how to serve quantized models using Quark fake quantization with vLLM. The quantization process leverages `quark.experimental.plugin.vllm_plugin` to automatically handle vLLM-specific layer types without manual replacement.
+This example demonstrates how to serve quantized models using Quark fake quantization with vLLM. The quantization process leverages `quark.experimental.torch.plugin.vllm_plugin` to automatically handle vLLM-specific layer types without manual replacement.
 
 ## Overview
 
@@ -12,7 +12,7 @@ The `vllm_serve_fakequant.py` and related files provide integration between Quar
 - **`vllm_generate_fakequant.py`**: Script for offline inference using `LLM.generate` method with Quark quantization
 - **`gsm8k_eval_generate.py`**: GSM8K evaluation script using `LLM.generate` method (no API server needed)
 
-Note: The `QuarkFakeQuantWorker` class is implemented in `quark.experimental.plugin.fakequant_worker`.
+Note: The `QuarkFakeQuantWorker` class is implemented in `quark.experimental.torch.plugin.fakequant_worker`.
 
 ## Prerequisites
 

@@ -9,7 +9,7 @@ import torch
 from torch import nn
 
 from quark.common.utils.log import ScreenLogger
-from quark.experimental.torch.algorithm.blockwise_joint_tuning.quantize.learnable_linear import (
+from quark.experimental.torch.blockwise_joint_tuning.quantize.learnable_linear import (
     ExperimentalLearnableQuantizedLinear,
 )
 

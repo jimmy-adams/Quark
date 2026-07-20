@@ -25,38 +25,38 @@ import torch.nn as nn
 
 class TestNormalizeQuantMode:
     def test_native_aliases(self):
-        from quark.experimental.torch.llm.mix_precision.config import normalize_quant_mode
+        from quark.experimental.torch.mix_precision.config import normalize_quant_mode
 
         for alias in ("native", "original", "bf16"):
             assert normalize_quant_mode(alias) == "native"
 
     def test_passthrough_modes(self):
-        from quark.experimental.torch.llm.mix_precision.config import normalize_quant_mode
+        from quark.experimental.torch.mix_precision.config import normalize_quant_mode
 
         for mode in ("fp8", "ptpc_fp8", "mxfp4", "mxfp4_fp8", "mxfp6_e2m3"):
             assert normalize_quant_mode(mode) == mode
 
     def test_none_returns_empty_string(self):
-        from quark.experimental.torch.llm.mix_precision.config import normalize_quant_mode
+        from quark.experimental.torch.mix_precision.config import normalize_quant_mode
 
         assert normalize_quant_mode(None) == ""
 
 
 class TestIsNativeMode:
     def test_native_variants_are_native(self):
-        from quark.experimental.torch.llm.mix_precision.config import is_native_mode
+        from quark.experimental.torch.mix_precision.config import is_native_mode
 
         for mode in ("native", "original", "bf16"):
             assert is_native_mode(mode), f"{mode!r} should be native"
 
     def test_none_is_not_native(self):
-        from quark.experimental.torch.llm.mix_precision.config import is_native_mode
+        from quark.experimental.torch.mix_precision.config import is_native_mode
 
         # None normalizes to "" (empty string), not "native"
         assert not is_native_mode(None)
 
     def test_quant_modes_not_native(self):
-        from quark.experimental.torch.llm.mix_precision.config import is_native_mode
+        from quark.experimental.torch.mix_precision.config import is_native_mode
 
         for mode in ("fp8", "ptpc_fp8", "mxfp4", "mxfp4_fp8", "mxfp6_e2m3"):
             assert not is_native_mode(mode), f"{mode!r} should not be native"
@@ -64,7 +64,7 @@ class TestIsNativeMode:
 
 class TestGetSupportedSchemes:
     def test_mi300_excludes_mxfp4(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, get_supported_schemes
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, get_supported_schemes
 
         schemes = get_supported_schemes(HardwareTarget.MI300)
         assert "fp8" in schemes
@@ -73,7 +73,7 @@ class TestGetSupportedSchemes:
         assert "mxfp4_fp8" not in schemes
 
     def test_mi355_includes_mxfp4(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, get_supported_schemes
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, get_supported_schemes
 
         schemes = get_supported_schemes(HardwareTarget.MI355)
         assert "mxfp4" in schemes
@@ -81,13 +81,13 @@ class TestGetSupportedSchemes:
         assert "mxfp6_e2m3" in schemes
 
     def test_string_hardware_accepted(self):
-        from quark.experimental.torch.llm.mix_precision.config import get_supported_schemes
+        from quark.experimental.torch.mix_precision.config import get_supported_schemes
 
         schemes = get_supported_schemes("mi300")
         assert "fp8" in schemes
 
     def test_none_returns_all_modes(self):
-        from quark.experimental.torch.llm.mix_precision.config import ALL_QUANT_MODES, get_supported_schemes
+        from quark.experimental.torch.mix_precision.config import ALL_QUANT_MODES, get_supported_schemes
 
         schemes = get_supported_schemes(None)
         assert set(schemes) == set(ALL_QUANT_MODES)
@@ -95,53 +95,53 @@ class TestGetSupportedSchemes:
 
 class TestGetLayerConfig:
     def test_native_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.config import get_layer_config
+        from quark.experimental.torch.mix_precision.config import get_layer_config
 
         assert get_layer_config("native") is None
 
     def test_known_modes_return_config(self):
-        from quark.experimental.torch.llm.mix_precision.config import get_layer_config
+        from quark.experimental.torch.mix_precision.config import get_layer_config
 
         for mode in ("fp8", "ptpc_fp8", "mxfp4", "mxfp4_fp8", "mxfp6_e2m3"):
             result = get_layer_config(mode)
             assert result is not None, f"get_layer_config({mode!r}) should return a QLayerConfig"
 
     def test_unknown_mode_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.config import get_layer_config
+        from quark.experimental.torch.mix_precision.config import get_layer_config
 
         assert get_layer_config("int8") is None
 
 
 class TestMixPrecisionConfigValidate:
     def test_valid_config_passes(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig
 
         config = MixPrecisionConfig(eval_metrics=["gsm8k"], eval_threshold=1.02)
         config.validate()  # should not raise
 
     def test_invalid_metric_raises(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig
 
         config = MixPrecisionConfig(eval_metrics=["rouge"])
         with pytest.raises(ValueError, match="Invalid metric"):
             config.validate()
 
     def test_threshold_below_one_raises(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig
 
         config = MixPrecisionConfig(eval_threshold=0.95)
         with pytest.raises(ValueError, match="eval_threshold"):
             config.validate()
 
     def test_negative_min_kv_scale_raises(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig
 
         config = MixPrecisionConfig(min_kv_scale=-0.1)
         with pytest.raises(ValueError, match="min_kv_scale"):
             config.validate()
 
     def test_decoder_layer_granularity_not_implemented(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig, SearchGranularity
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig, SearchGranularity
 
         config = MixPrecisionConfig(granularity=SearchGranularity.DECODER_LAYER)
         with pytest.raises(NotImplementedError):
@@ -150,14 +150,14 @@ class TestMixPrecisionConfigValidate:
 
 class TestMixPrecisionConfigGetSearchConfig:
     def test_returns_module_search_config_by_default(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
 
         config = MixPrecisionConfig()
         search_config = config.get_search_config()
         assert isinstance(search_config, ModuleSearchConfig)
 
     def test_returns_provided_module_search_config(self):
-        from quark.experimental.torch.llm.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
 
         custom = ModuleSearchConfig(layer_sensitivity={"self_attn": 5, "mlp": 2})
         config = MixPrecisionConfig(module_search_config=custom)
@@ -171,16 +171,16 @@ class TestMixPrecisionConfigGetSearchConfig:
 
 class TestConfigSearcher:
     def test_generates_configs_for_mi300(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(hardware=HardwareTarget.MI300)
         configs = searcher.generate_sorted_configs()
         assert len(configs) > 0
 
     def test_no_all_native_config(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(hardware=HardwareTarget.MI300)
         configs = searcher.generate_sorted_configs()
@@ -189,8 +189,8 @@ class TestConfigSearcher:
             assert any(m != "native" for m in layer_modes), f"All-native config must not appear: {config}"
 
     def test_sorted_conservative_to_aggressive(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(hardware=HardwareTarget.MI300)
         configs = searcher.generate_sorted_configs()
@@ -198,8 +198,8 @@ class TestConfigSearcher:
         assert scores == sorted(scores, reverse=True), "Configs must be sorted high-score first"
 
     def test_precision_hierarchy_respected(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         # self_attn (sensitivity=3) must have precision >= mlp (sensitivity=1)
         search_config = ModuleSearchConfig(layer_sensitivity={"self_attn": 3, "mlp": 1})
@@ -211,8 +211,8 @@ class TestConfigSearcher:
             assert attn_score >= mlp_score, f"self_attn precision must be >= mlp: {config}"
 
     def test_mi355_includes_mxfp4_configs(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(hardware=HardwareTarget.MI355)
         configs = searcher.generate_sorted_configs()
@@ -222,8 +222,8 @@ class TestConfigSearcher:
         assert "mxfp4" in all_modes, "MI355 should produce mxfp4 configs"
 
     def test_available_partitions_filter(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         # Only self_attn and mlp — linear_attn should be excluded
         searcher = ConfigSearcher(
@@ -233,8 +233,8 @@ class TestConfigSearcher:
         assert "linear_attn" not in searcher.layer_sensitivity
 
     def test_layer_modes_override(self):
-        from quark.experimental.torch.llm.mix_precision.config import ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         search_config = ModuleSearchConfig(layer_modes=["native", "ptpc_fp8"])
         searcher = ConfigSearcher(search_config=search_config)
@@ -245,8 +245,8 @@ class TestConfigSearcher:
                 assert mode in ("native", "ptpc_fp8"), f"Unexpected mode {mode!r} in config: {config}"
 
     def test_kv_cache_modes_override(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         search_config = ModuleSearchConfig(kv_cache_modes=["native"])
         searcher = ConfigSearcher(search_config=search_config, hardware=HardwareTarget.MI300)
@@ -255,8 +255,8 @@ class TestConfigSearcher:
             assert config.get("kv_cache_mode") == "native", f"kv_cache must stay native: {config}"
 
     def test_compute_score_ordering(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(hardware=HardwareTarget.MI300)
         conservative = {
@@ -276,45 +276,45 @@ class TestConfigSearcher:
 
 class TestExtractStrict:
     def test_extracts_after_hash(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_strict
+        from quark.experimental.torch.mix_precision.eval import extract_strict
 
         assert extract_strict("Let me calculate. #### 42") == "42"
 
     def test_negative_number(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_strict
+        from quark.experimental.torch.mix_precision.eval import extract_strict
 
         assert extract_strict("The answer is #### -7") == "-7"
 
     def test_no_hash_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_strict
+        from quark.experimental.torch.mix_precision.eval import extract_strict
 
         assert extract_strict("The answer is 42") is None
 
     def test_empty_string_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_strict
+        from quark.experimental.torch.mix_precision.eval import extract_strict
 
         assert extract_strict("") is None
 
 
 class TestExtractFlexible:
     def test_extracts_last_number(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_flexible
+        from quark.experimental.torch.mix_precision.eval import extract_flexible
 
         result = extract_flexible("First 3 apples, then 5 more, total 8")
         assert result == "8"
 
     def test_no_number_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_flexible
+        from quark.experimental.torch.mix_precision.eval import extract_flexible
 
         assert extract_flexible("no numbers here") is None
 
     def test_empty_string_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_flexible
+        from quark.experimental.torch.mix_precision.eval import extract_flexible
 
         assert extract_flexible("") is None
 
     def test_dollar_amount(self):
-        from quark.experimental.torch.llm.mix_precision.eval import extract_flexible
+        from quark.experimental.torch.mix_precision.eval import extract_flexible
 
         result = extract_flexible("She has $23 left")
         assert result is not None
@@ -322,22 +322,22 @@ class TestExtractFlexible:
 
 class TestCalculateExactMatch:
     def test_correct_answer_matches(self):
-        from quark.experimental.torch.llm.mix_precision.eval import calculate_exact_match
+        from quark.experimental.torch.mix_precision.eval import calculate_exact_match
 
         assert calculate_exact_match("42", "#### 42") is True
 
     def test_wrong_answer_no_match(self):
-        from quark.experimental.torch.llm.mix_precision.eval import calculate_exact_match
+        from quark.experimental.torch.mix_precision.eval import calculate_exact_match
 
         assert calculate_exact_match("41", "#### 42") is False
 
     def test_none_prediction_no_match(self):
-        from quark.experimental.torch.llm.mix_precision.eval import calculate_exact_match
+        from quark.experimental.torch.mix_precision.eval import calculate_exact_match
 
         assert calculate_exact_match(None, "#### 42") is False
 
     def test_comma_stripped_from_reference(self):
-        from quark.experimental.torch.llm.mix_precision.eval import calculate_exact_match
+        from quark.experimental.torch.mix_precision.eval import calculate_exact_match
 
         # "1,000" in reference should match "1000"
         assert calculate_exact_match("1000", "#### 1,000") is True
@@ -345,26 +345,26 @@ class TestCalculateExactMatch:
 
 class TestEvaluateGsm8kEntry:
     def test_correct_flexible(self):
-        from quark.experimental.torch.llm.mix_precision.eval import evaluate_gsm8k_entry
+        from quark.experimental.torch.mix_precision.eval import evaluate_gsm8k_entry
 
         is_correct, extracted = evaluate_gsm8k_entry("So the total is 8 apples.", "#### 8", strategy="flexible")
         assert is_correct is True
         assert extracted is not None
 
     def test_wrong_answer(self):
-        from quark.experimental.torch.llm.mix_precision.eval import evaluate_gsm8k_entry
+        from quark.experimental.torch.mix_precision.eval import evaluate_gsm8k_entry
 
         is_correct, _ = evaluate_gsm8k_entry("The answer is 7.", "#### 8", strategy="flexible")
         assert is_correct is False
 
     def test_strict_strategy(self):
-        from quark.experimental.torch.llm.mix_precision.eval import evaluate_gsm8k_entry
+        from quark.experimental.torch.mix_precision.eval import evaluate_gsm8k_entry
 
         is_correct, _ = evaluate_gsm8k_entry("#### 42", "#### 42", strategy="strict")
         assert is_correct is True
 
     def test_hybrid_falls_back_to_flexible(self):
-        from quark.experimental.torch.llm.mix_precision.eval import evaluate_gsm8k_entry
+        from quark.experimental.torch.mix_precision.eval import evaluate_gsm8k_entry
 
         # No "####" in output, so strict fails; flexible picks up 42
         is_correct, _ = evaluate_gsm8k_entry("The answer is 42.", "#### 42", strategy="hybrid")
@@ -373,20 +373,20 @@ class TestEvaluateGsm8kEntry:
 
 class TestTruncateAtStopStrings:
     def test_truncates_at_first_stop(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _truncate_at_stop_strings
+        from quark.experimental.torch.mix_precision.eval import _truncate_at_stop_strings
 
         result = _truncate_at_stop_strings("Answer: 8\nQuestion: next one", ["Question:"])
         assert "Question:" not in result
         assert "8" in result
 
     def test_no_stop_string_returns_full(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _truncate_at_stop_strings
+        from quark.experimental.torch.mix_precision.eval import _truncate_at_stop_strings
 
         text = "The answer is 42."
         assert _truncate_at_stop_strings(text, ["STOP"]) == text
 
     def test_picks_earliest_stop(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _truncate_at_stop_strings
+        from quark.experimental.torch.mix_precision.eval import _truncate_at_stop_strings
 
         result = _truncate_at_stop_strings("A Q: B Human: C", ["Human:", "Q:"])
         assert result == "A"
@@ -394,7 +394,7 @@ class TestTruncateAtStopStrings:
 
 class TestGsm8kEvaluateOutputs:
     def test_all_correct(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _gsm8k_evaluate_outputs
+        from quark.experimental.torch.mix_precision.eval import _gsm8k_evaluate_outputs
 
         generated = ["The answer is 5.", "The answer is 10."]
         references = ["#### 5", "#### 10"]
@@ -403,7 +403,7 @@ class TestGsm8kEvaluateOutputs:
         assert total == 2
 
     def test_all_wrong(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _gsm8k_evaluate_outputs
+        from quark.experimental.torch.mix_precision.eval import _gsm8k_evaluate_outputs
 
         generated = ["The answer is 99.", "The answer is 99."]
         references = ["#### 5", "#### 10"]
@@ -412,7 +412,7 @@ class TestGsm8kEvaluateOutputs:
         assert total == 2
 
     def test_mixed_correct(self):
-        from quark.experimental.torch.llm.mix_precision.eval import _gsm8k_evaluate_outputs
+        from quark.experimental.torch.mix_precision.eval import _gsm8k_evaluate_outputs
 
         generated = ["The answer is 5.", "The answer is 99."]
         references = ["#### 5", "#### 10"]
@@ -428,32 +428,32 @@ class TestGsm8kEvaluateOutputs:
 
 class TestNeedsCalibration:
     def test_fp8_requires_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "fp8", "mlp_mode": "native"}) is True
 
     def test_mxfp4_fp8_requires_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "mxfp4_fp8"}) is True
 
     def test_ptpc_fp8_no_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "ptpc_fp8", "mlp_mode": "native"}) is False
 
     def test_mxfp4_no_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "mxfp4"}) is False
 
     def test_native_only_no_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "native", "mlp_mode": "native"}) is False
 
     def test_mixed_fp8_and_ptpc_requires_calib(self):
-        from quark.experimental.torch.llm.mix_precision.switcher import needs_calibration
+        from quark.experimental.torch.mix_precision.switcher import needs_calibration
 
         assert needs_calibration({"self_attn_mode": "ptpc_fp8", "mlp_mode": "fp8"}) is True
 
@@ -582,13 +582,13 @@ def _remove_vllm_stubs(previous: dict[str, Any]) -> None:
 
 
 # Inject stubs and import vllm_plugin once at module load time so every test
-# that does `from quark.experimental.plugin.vllm_plugin import ...` gets the
+# that does `from quark.experimental.torch.plugin.vllm_plugin import ...` gets the
 # stub-backed version from sys.modules cache.
 _vllm_stub_previous = _inject_vllm_stubs()
 for _k in list(sys.modules.keys()):
-    if _k.startswith("quark.experimental.plugin"):
+    if _k.startswith("quark.experimental.torch.plugin"):
         sys.modules.pop(_k, None)
-import quark.experimental.plugin.vllm_plugin as _vllm_plugin_mod  # noqa: E402
+import quark.experimental.torch.plugin.vllm_plugin as _vllm_plugin_mod  # noqa: E402
 
 # Remove vllm stubs from sys.modules after import. The module-level bindings
 # in vllm_plugin already captured the stub objects, so removing them here
@@ -667,17 +667,17 @@ def _make_mxfp4_moe_module() -> nn.Module:
 
 class TestTensorIsFp8:
     def test_fp8_e4m3_returns_true(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_fp8
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_fp8
 
         assert _tensor_is_fp8(torch.zeros(4, dtype=torch.float8_e4m3fn)) is True
 
     def test_bf16_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_fp8
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_fp8
 
         assert _tensor_is_fp8(torch.zeros(4, dtype=torch.bfloat16)) is False
 
     def test_none_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_fp8
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_fp8
 
         assert _tensor_is_fp8(None) is False
 
@@ -689,7 +689,7 @@ class TestTensorIsFp8:
 
 class TestIsFp8QuantMethod:
     def test_fp8_class_name_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
 
         class Fp8LinearMethod:
             pass
@@ -699,12 +699,12 @@ class TestIsFp8QuantMethod:
         assert _is_fp8_quant_method(module) is True
 
     def test_no_quant_method_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
 
         assert _is_fp8_quant_method(nn.Linear(4, 4)) is False
 
     def test_non_fp8_method_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_fp8_quant_method
 
         class Int8LinearMethod:
             pass
@@ -716,7 +716,7 @@ class TestIsFp8QuantMethod:
 
 class TestIsMxfp4QuantMethod:
     def test_mxfp4_class_name_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
 
         class Mxfp4LinearMethod:
             pass
@@ -726,7 +726,7 @@ class TestIsMxfp4QuantMethod:
         assert _is_mxfp4_quant_method(module) is True
 
     def test_weight_dtype_mxfp4_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
 
         class SomeMoEMethod:
             weight_dtype = "mxfp4"
@@ -736,7 +736,7 @@ class TestIsMxfp4QuantMethod:
         assert _is_mxfp4_quant_method(module) is True
 
     def test_gpt_oss_mxfp4_weight_dtype_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
 
         class GptOssMoEMethod:
             weight_dtype = "gpt_oss_mxfp4"
@@ -746,7 +746,7 @@ class TestIsMxfp4QuantMethod:
         assert _is_mxfp4_quant_method(module) is True
 
     def test_fp8_method_not_mxfp4(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _is_mxfp4_quant_method
 
         class Fp8LinearMethod:
             pass
@@ -763,7 +763,7 @@ class TestIsMxfp4QuantMethod:
 
 class TestMxfp4BackendName:
     def test_enum_backend_returns_string(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
 
         class Backend:
             value = "TRITON"
@@ -776,12 +776,12 @@ class TestMxfp4BackendName:
         assert _mxfp4_backend_name(module) == "TRITON"
 
     def test_no_quant_method_returns_none(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
 
         assert _mxfp4_backend_name(nn.Linear(4, 4)) is None
 
     def test_no_backend_attr_returns_none(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _mxfp4_backend_name
 
         class MockMethod:
             pass
@@ -798,23 +798,23 @@ class TestMxfp4BackendName:
 
 class TestTensorIsUint8OrTritonMxfp4:
     def test_uint8_tensor_returns_true(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
 
         assert _tensor_is_uint8_or_triton_mxfp4(torch.zeros(4, dtype=torch.uint8)) is True
 
     def test_non_uint8_tensor_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
 
         assert _tensor_is_uint8_or_triton_mxfp4(torch.zeros(4, dtype=torch.bfloat16)) is False
 
     def test_triton_tensor_with_uint8_storage_returns_true(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
 
         storage = SimpleNamespace(data=torch.zeros(4, dtype=torch.uint8))
         assert _tensor_is_uint8_or_triton_mxfp4(SimpleNamespace(storage=storage)) is True
 
     def test_triton_tensor_with_non_uint8_storage_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import _tensor_is_uint8_or_triton_mxfp4
 
         storage = SimpleNamespace(data=torch.zeros(4, dtype=torch.float32))
         assert _tensor_is_uint8_or_triton_mxfp4(SimpleNamespace(storage=storage)) is False
@@ -827,29 +827,29 @@ class TestTensorIsUint8OrTritonMxfp4:
 
 class TestIsPrequantizedVllmLinear:
     def test_valid_fp8_linear_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
 
         assert is_prequantized_vllm_linear(_make_fp8_linear_module("RowParallelLinear")) is True
 
     def test_valid_fp8_linear_with_weight_scale(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
 
         assert is_prequantized_vllm_linear(_make_fp8_linear_module("ColumnParallelLinear", use_scale_inv=False)) is True
 
     def test_unknown_class_name_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
 
         assert is_prequantized_vllm_linear(_make_fp8_linear_module("UnknownLinear")) is False
 
     def test_non_fp8_weight_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
 
         module = _make_fp8_linear_module("RowParallelLinear")
         module.weight = nn.Parameter(torch.zeros(4, 4, dtype=torch.bfloat16))
         assert is_prequantized_vllm_linear(module) is False
 
     def test_missing_scale_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_linear
 
         class Fp8LinearMethod:
             pass
@@ -870,22 +870,22 @@ class TestIsPrequantizedVllmLinear:
 
 class TestIsPrequantizedVllmFp8Moe:
     def test_valid_fp8_moe_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
 
         assert is_prequantized_vllm_fp8_moe(_make_fp8_moe_module()) is True
 
     def test_fp8_moe_with_weight_scale_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
 
         assert is_prequantized_vllm_fp8_moe(_make_fp8_moe_module(use_scale_inv=False)) is True
 
     def test_unknown_class_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
 
         assert is_prequantized_vllm_fp8_moe(_make_fp8_moe_module("UnknownMoE")) is False
 
     def test_non_fp8_weights_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_fp8_moe
 
         module = _make_fp8_moe_module()
         module.w13_weight = torch.zeros(2, 4, 4, dtype=torch.bfloat16)
@@ -894,12 +894,12 @@ class TestIsPrequantizedVllmFp8Moe:
 
 class TestIsPrequantizedVllmMxfp4Moe:
     def test_valid_mxfp4_moe_detected(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
 
         assert is_prequantized_vllm_mxfp4_moe(_make_mxfp4_moe_module()) is True
 
     def test_unsupported_backend_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
 
         class UnsupportedBackend:
             value = "CUDA_CUSTOM"
@@ -918,7 +918,7 @@ class TestIsPrequantizedVllmMxfp4Moe:
         assert is_prequantized_vllm_mxfp4_moe(module) is False
 
     def test_missing_scales_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_mxfp4_moe
 
         module = _make_mxfp4_moe_module()
         del module.w13_weight_scale
@@ -927,17 +927,17 @@ class TestIsPrequantizedVllmMxfp4Moe:
 
 class TestIsPrequantizedVllmMoe:
     def test_fp8_moe_returns_true(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
 
         assert is_prequantized_vllm_moe(_make_fp8_moe_module()) is True
 
     def test_mxfp4_moe_returns_true(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
 
         assert is_prequantized_vllm_moe(_make_mxfp4_moe_module()) is True
 
     def test_plain_module_returns_false(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import is_prequantized_vllm_moe
 
         assert is_prequantized_vllm_moe(nn.Linear(4, 4)) is False
 
@@ -949,13 +949,13 @@ class TestIsPrequantizedVllmMoe:
 
 class TestVLLMFp8LinearInverseQuantizerGuards:
     def test_raises_without_fp8_quant_method(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         with pytest.raises(ValueError, match="Unsupported vLLM module"):
             VLLMFp8LinearInverseQuantizer(nn.Linear(4, 4))
 
     def test_raises_when_use_deep_gemm(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8MethodDeepGemm:
             use_deep_gemm = True
@@ -967,7 +967,7 @@ class TestVLLMFp8LinearInverseQuantizerGuards:
             VLLMFp8LinearInverseQuantizer(module)
 
     def test_raises_when_use_marlin(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8MethodMarlin:
             use_deep_gemm = False
@@ -979,7 +979,7 @@ class TestVLLMFp8LinearInverseQuantizerGuards:
             VLLMFp8LinearInverseQuantizer(module)
 
     def test_raises_when_no_scale(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8LinearMethod:
             pass
@@ -994,13 +994,13 @@ class TestVLLMFp8LinearInverseQuantizerGuards:
             VLLMFp8LinearInverseQuantizer(module)
 
     def test_constructed_with_scale_inv(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         inv_q = VLLMFp8LinearInverseQuantizer(_make_fp8_linear_module("RowParallelLinear"))
         assert isinstance(inv_q.scale, torch.Tensor)
 
     def test_block_quant_detected_from_weight_block_size(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8BlockMethod:
             use_deep_gemm = False
@@ -1020,13 +1020,13 @@ class TestVLLMFp8LinearInverseQuantizerGuards:
 
 class TestVLLMFp8MoEWeightInverseQuantizerGuards:
     def test_raises_without_fp8_quant_method(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         with pytest.raises(ValueError, match="Unsupported vLLM MoE"):
             VLLMFp8MoEWeightInverseQuantizer(nn.Linear(4, 4), "w13_weight_scale_inv")
 
     def test_raises_when_use_deep_gemm(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         class Fp8MoEMethodDeepGemm:
             use_deep_gemm = True
@@ -1037,13 +1037,13 @@ class TestVLLMFp8MoEWeightInverseQuantizerGuards:
             VLLMFp8MoEWeightInverseQuantizer(module, "w13_weight_scale_inv")
 
     def test_raises_when_scale_attr_missing(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         with pytest.raises(ValueError, match="must have nonexistent_scale"):
             VLLMFp8MoEWeightInverseQuantizer(_make_fp8_moe_module(), "nonexistent_scale")
 
     def test_constructed_with_scale_inv(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         inv_q = VLLMFp8MoEWeightInverseQuantizer(_make_fp8_moe_module(use_scale_inv=True), "w13_weight_scale_inv")
         assert isinstance(inv_q.scale, torch.Tensor)
@@ -1056,13 +1056,13 @@ class TestVLLMFp8MoEWeightInverseQuantizerGuards:
 
 class TestVLLMMxfp4MoEWeightInverseQuantizerGuards:
     def test_raises_without_mxfp4_quant_method(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         with pytest.raises(ValueError, match="Unsupported vLLM MoE"):
             VLLMMxfp4MoEWeightInverseQuantizer(nn.Linear(4, 4), "w13_weight_scale")
 
     def test_raises_unsupported_backend(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         class BadBackend:
             value = "CUDA_ONLY"
@@ -1079,7 +1079,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerGuards:
             VLLMMxfp4MoEWeightInverseQuantizer(module, "w13_weight_scale")
 
     def test_raises_when_scale_not_tensor(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         module = _make_mxfp4_moe_module()
         object.__getattribute__(module, "__dict__")["w13_weight_scale"] = "not_a_tensor"
@@ -1087,7 +1087,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerGuards:
             VLLMMxfp4MoEWeightInverseQuantizer(module, "w13_weight_scale")
 
     def test_constructed_successfully(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         inv_q = VLLMMxfp4MoEWeightInverseQuantizer(_make_mxfp4_moe_module(), "w13_weight_scale")
         assert inv_q.backend_name == "TRITON"
@@ -1101,19 +1101,19 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerGuards:
 
 class TestCreateInverseQuantizerFunctions:
     def test_create_linear_raises_if_not_prequantized(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import create_inverse_quantizer_for_vllm_linear
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import create_inverse_quantizer_for_vllm_linear
 
         with pytest.raises(ValueError, match="not a pre-quantized"):
             create_inverse_quantizer_for_vllm_linear(nn.Linear(4, 4))
 
     def test_create_moe_raises_if_not_prequantized(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
 
         with pytest.raises(ValueError, match="not a supported"):
             create_vllm_moe_inverse_quantizers(nn.Linear(4, 4))
 
     def test_create_linear_returns_fp8_inverse_quantizer(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import (
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import (
             VLLMFp8LinearInverseQuantizer,
             create_inverse_quantizer_for_vllm_linear,
         )
@@ -1124,7 +1124,7 @@ class TestCreateInverseQuantizerFunctions:
         )
 
     def test_create_moe_returns_fp8_pair(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import (
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import (
             VLLMFp8MoEWeightInverseQuantizer,
             create_vllm_moe_inverse_quantizers,
         )
@@ -1134,7 +1134,7 @@ class TestCreateInverseQuantizerFunctions:
         assert isinstance(w2_q, VLLMFp8MoEWeightInverseQuantizer)
 
     def test_create_moe_returns_mxfp4_pair(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import (
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import (
             VLLMMxfp4MoEWeightInverseQuantizer,
             create_vllm_moe_inverse_quantizers,
         )
@@ -1144,14 +1144,14 @@ class TestCreateInverseQuantizerFunctions:
         assert isinstance(w2_q, VLLMMxfp4MoEWeightInverseQuantizer)
 
     def test_create_moe_selects_scale_inv_when_available(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
 
         w13_q, w2_q = create_vllm_moe_inverse_quantizers(_make_fp8_moe_module(use_scale_inv=True))
         assert w13_q.scale_attr_name == "w13_weight_scale_inv"
         assert w2_q.scale_attr_name == "w2_weight_scale_inv"
 
     def test_create_moe_falls_back_to_weight_scale(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import create_vllm_moe_inverse_quantizers
 
         w13_q, w2_q = create_vllm_moe_inverse_quantizers(_make_fp8_moe_module(use_scale_inv=False))
         assert w13_q.scale_attr_name == "w13_weight_scale"
@@ -1165,31 +1165,31 @@ class TestCreateInverseQuantizerFunctions:
 
 class TestEnvEnabled:
     def test_env_var_1_returns_true(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _env_enabled
+        from quark.experimental.torch.plugin.vllm_plugin import _env_enabled
 
         monkeypatch.setenv("TEST_QUARK_FLAG", "1")
         assert _env_enabled("TEST_QUARK_FLAG") is True
 
     def test_env_var_true_returns_true(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _env_enabled
+        from quark.experimental.torch.plugin.vllm_plugin import _env_enabled
 
         monkeypatch.setenv("TEST_QUARK_FLAG", "true")
         assert _env_enabled("TEST_QUARK_FLAG") is True
 
     def test_env_var_0_returns_false(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _env_enabled
+        from quark.experimental.torch.plugin.vllm_plugin import _env_enabled
 
         monkeypatch.setenv("TEST_QUARK_FLAG", "0")
         assert _env_enabled("TEST_QUARK_FLAG") is False
 
     def test_unset_var_returns_false(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _env_enabled
+        from quark.experimental.torch.plugin.vllm_plugin import _env_enabled
 
         monkeypatch.delenv("TEST_QUARK_FLAG", raising=False)
         assert _env_enabled("TEST_QUARK_FLAG") is False
 
     def test_custom_default_used_when_unset(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _env_enabled
+        from quark.experimental.torch.plugin.vllm_plugin import _env_enabled
 
         monkeypatch.delenv("TEST_QUARK_FLAG2", raising=False)
         assert _env_enabled("TEST_QUARK_FLAG2", default="1") is True
@@ -1197,25 +1197,25 @@ class TestEnvEnabled:
 
 class TestKvCacheDtypeForCalib:
     def test_fp8_dtype_becomes_auto_in_calib_phase(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _kv_cache_dtype_for_calib
+        from quark.experimental.torch.plugin.vllm_plugin import _kv_cache_dtype_for_calib
 
         monkeypatch.setenv("QUARK_CALIB_PHASE", "1")
         assert _kv_cache_dtype_for_calib("fp8_e4m3") == "auto"
 
     def test_fp8_dtype_unchanged_outside_calib_phase(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _kv_cache_dtype_for_calib
+        from quark.experimental.torch.plugin.vllm_plugin import _kv_cache_dtype_for_calib
 
         monkeypatch.setenv("QUARK_CALIB_PHASE", "0")
         assert _kv_cache_dtype_for_calib("fp8_e4m3") == "fp8_e4m3"
 
     def test_non_fp8_dtype_unchanged_in_calib_phase(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _kv_cache_dtype_for_calib
+        from quark.experimental.torch.plugin.vllm_plugin import _kv_cache_dtype_for_calib
 
         monkeypatch.setenv("QUARK_CALIB_PHASE", "1")
         assert _kv_cache_dtype_for_calib("auto") == "auto"
 
     def test_fp8_dtype_unchanged_without_env_var(self, monkeypatch):
-        from quark.experimental.plugin.vllm_plugin import _kv_cache_dtype_for_calib
+        from quark.experimental.torch.plugin.vllm_plugin import _kv_cache_dtype_for_calib
 
         monkeypatch.delenv("QUARK_CALIB_PHASE", raising=False)
         assert _kv_cache_dtype_for_calib("fp8_e5m2") == "fp8_e5m2"
@@ -1223,7 +1223,7 @@ class TestKvCacheDtypeForCalib:
 
 class TestUnwrapFakeQuantMethod:
     def test_non_fake_quant_method_returned_as_is(self):
-        from quark.experimental.plugin.vllm_plugin import _unwrap_fake_quant_method
+        from quark.experimental.torch.plugin.vllm_plugin import _unwrap_fake_quant_method
 
         class SomeMethod:
             pass
@@ -1232,7 +1232,7 @@ class TestUnwrapFakeQuantMethod:
         assert _unwrap_fake_quant_method(m) is m
 
     def test_single_layer_unwrapped(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod, _unwrap_fake_quant_method
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod, _unwrap_fake_quant_method
 
         class Original:
             pass
@@ -1244,7 +1244,7 @@ class TestUnwrapFakeQuantMethod:
         assert _unwrap_fake_quant_method(wrapped) is orig
 
     def test_double_wrapped_unwrapped_fully(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod, _unwrap_fake_quant_method
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod, _unwrap_fake_quant_method
 
         class Inner:
             pass
@@ -1259,7 +1259,7 @@ class TestUnwrapFakeQuantMethod:
 
 class TestFilterSupportedInitKwargs:
     def test_filters_unsupported_params(self):
-        from quark.experimental.plugin.vllm_plugin import _filter_supported_init_kwargs
+        from quark.experimental.torch.plugin.vllm_plugin import _filter_supported_init_kwargs
 
         class Foo:
             def __init__(self, a: int, b: str) -> None:
@@ -1268,7 +1268,7 @@ class TestFilterSupportedInitKwargs:
         assert _filter_supported_init_kwargs(Foo, {"a": 1, "b": "x", "c": 99}) == {"a": 1, "b": "x"}
 
     def test_self_always_excluded(self):
-        from quark.experimental.plugin.vllm_plugin import _filter_supported_init_kwargs
+        from quark.experimental.torch.plugin.vllm_plugin import _filter_supported_init_kwargs
 
         class Bar:
             def __init__(self, x: int) -> None:
@@ -1279,7 +1279,7 @@ class TestFilterSupportedInitKwargs:
         assert result == {"x": 5}
 
     def test_empty_kwargs_returns_empty(self):
-        from quark.experimental.plugin.vllm_plugin import _filter_supported_init_kwargs
+        from quark.experimental.torch.plugin.vllm_plugin import _filter_supported_init_kwargs
 
         class Baz:
             def __init__(self, x: int) -> None:
@@ -1290,92 +1290,92 @@ class TestFilterSupportedInitKwargs:
 
 class TestAdaptLayerPatternsForVllm:
     def test_q_proj_maps_to_qkv_proj(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("qkv_proj" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj"))
 
     def test_k_proj_maps_to_qkv_proj(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("qkv_proj" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.k_proj"))
 
     def test_v_proj_maps_to_qkv_proj(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("qkv_proj" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.v_proj"))
 
     def test_gate_proj_maps_to_gate_up_proj_and_experts(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         result = adapt_layer_patterns_for_vllm("model.layers.*.mlp.gate_proj")
         assert any("gate_up_proj" in p for p in result)
         assert any("*experts*" in p for p in result)
 
     def test_up_proj_maps_to_gate_up_proj_and_experts(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         result = adapt_layer_patterns_for_vllm("model.layers.*.mlp.up_proj")
         assert any("gate_up_proj" in p for p in result)
         assert any("*experts*" in p for p in result)
 
     def test_in_proj_qkv_maps_to_in_proj_qkvz(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("in_proj_qkvz" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.linear_attn.in_proj_qkv"))
 
     def test_in_proj_b_maps_to_in_proj_ba(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("in_proj_ba" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.linear_attn.in_proj_b"))
 
     def test_in_proj_a_maps_to_in_proj_ba(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("in_proj_ba" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.linear_attn.in_proj_a"))
 
     def test_no_double_replacement_for_gate_up_proj(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert not any(
             "gate_gate_up_proj" in p for p in adapt_layer_patterns_for_vllm("model.layers.*.mlp.gate_up_proj")
         )
 
     def test_self_attn_not_expanded_to_linear_attn(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert not any(".linear_attn." in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj"))
 
     def test_linear_attn_not_expanded_to_self_attn(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert not any(
             ".self_attn." in p for p in adapt_layer_patterns_for_vllm("model.layers.*.linear_attn.in_proj_qkv")
         )
 
     def test_self_attn_adds_attn_variant(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any(".attn." in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj"))
 
     def test_prefix_alias_expansion_model_to_language_model(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any("language_model." in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj"))
 
     def test_mla_variant_added_for_self_attn(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert any(
             ".self_attn.mla_attn." in p for p in adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj")
         )
 
     def test_returns_tuple(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         assert isinstance(adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj"), tuple)
 
     def test_unmatched_pattern_returned_unchanged(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         result = adapt_layer_patterns_for_vllm("model.layers.*.lm_head")
         assert isinstance(result, tuple) and len(result) >= 1
@@ -1383,44 +1383,44 @@ class TestAdaptLayerPatternsForVllm:
 
 class TestAdaptKvCachePatternForVllm:
     def test_k_proj_maps_to_qkv_proj_pattern(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.self_attn.k_proj") == "*qkv_proj"
 
     def test_v_proj_maps_to_qkv_proj_pattern(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.self_attn.v_proj") == "*qkv_proj"
 
     def test_qkv_proj_maps_to_qkv_proj_pattern(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.self_attn.qkv_proj") == "*qkv_proj"
 
     def test_in_proj_qkv_maps_to_in_proj_qkvz_pattern(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.linear_attn.in_proj_qkv") == "*in_proj_qkvz"
 
     def test_in_proj_qkvz_maps_to_in_proj_qkvz_pattern(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.linear_attn.in_proj_qkvz") == "*in_proj_qkvz"
 
     def test_o_proj_returns_none(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.self_attn.o_proj") is None
 
     def test_mlp_pattern_returns_none(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
 
         assert adapt_kv_cache_pattern_for_vllm("model.layers.*.mlp.gate_proj") is None
 
 
 class TestVllmAvailableFlag:
     def test_vllm_available_is_bool(self):
-        from quark.experimental.plugin.vllm_plugin import VLLM_AVAILABLE
+        from quark.experimental.torch.plugin.vllm_plugin import VLLM_AVAILABLE
 
         assert isinstance(VLLM_AVAILABLE, bool)
 
@@ -1435,7 +1435,7 @@ class TestVllmAvailableFlag:
 
 class TestLinearAttnPatternMatching:
     def test_linear_attn_names_match(self):
-        from quark.experimental.torch.llm.mix_precision.utils import _LINEAR_ATTN_STANDARD, _match_patterns
+        from quark.experimental.torch.mix_precision.utils import _LINEAR_ATTN_STANDARD, _match_patterns
 
         linear_attn_names = [
             "model.layers.0.linear_attn.in_proj.weight",
@@ -1448,7 +1448,7 @@ class TestLinearAttnPatternMatching:
             assert _match_patterns(name, _LINEAR_ATTN_STANDARD), f"{name} should match linear_attn patterns"
 
     def test_self_attn_and_mlp_do_not_match(self):
-        from quark.experimental.torch.llm.mix_precision.utils import _LINEAR_ATTN_STANDARD, _match_patterns
+        from quark.experimental.torch.mix_precision.utils import _LINEAR_ATTN_STANDARD, _match_patterns
 
         for name in ("model.layers.0.self_attn.q_proj.weight", "model.layers.1.mlp.gate_proj.weight"):
             assert not _match_patterns(name, _LINEAR_ATTN_STANDARD), f"{name} should NOT match linear_attn patterns"
@@ -1456,7 +1456,7 @@ class TestLinearAttnPatternMatching:
 
 class TestLayerPatternsThreePartitions:
     def test_qwen3_5_moe_has_all_three_partitions(self):
-        from quark.experimental.torch.llm.mix_precision.utils import LAYER_PATTERNS
+        from quark.experimental.torch.mix_precision.utils import LAYER_PATTERNS
 
         assert "qwen3_5_moe" in LAYER_PATTERNS
         qwen = LAYER_PATTERNS["qwen3_5_moe"]
@@ -1464,7 +1464,7 @@ class TestLayerPatternsThreePartitions:
             assert part in qwen and len(qwen[part]) > 0
 
     def test_default_entry_includes_linear_attn(self):
-        from quark.experimental.torch.llm.mix_precision.utils import LAYER_PATTERNS
+        from quark.experimental.torch.mix_precision.utils import LAYER_PATTERNS
 
         assert "linear_attn" in LAYER_PATTERNS["default"]
 
@@ -1486,21 +1486,21 @@ class _MockModel:
 
 class TestGetLayerPartitionFromConfig:
     def test_linear_attention_layer_detected(self):
-        from quark.experimental.torch.llm.mix_precision.utils import _get_layer_partition_from_config
+        from quark.experimental.torch.mix_precision.utils import _get_layer_partition_from_config
 
         model = _MockModel(_MockNestedConfig(["linear_attention", "linear_attention", "full_attention"]))
         assert _get_layer_partition_from_config(model, "model.layers.0.self_attn.q_proj") == "linear_attn"
         assert _get_layer_partition_from_config(model, "model.layers.2.self_attn.q_proj") == "self_attn"
 
     def test_no_layer_types_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.utils import _get_layer_partition_from_config
+        from quark.experimental.torch.mix_precision.utils import _get_layer_partition_from_config
 
         cfg = _MockConfig([])
         del cfg.layer_types
         assert _get_layer_partition_from_config(_MockModel(cfg), "model.layers.0.self_attn.q_proj") is None
 
     def test_non_layer_name_returns_none(self):
-        from quark.experimental.torch.llm.mix_precision.utils import _get_layer_partition_from_config
+        from quark.experimental.torch.mix_precision.utils import _get_layer_partition_from_config
 
         model = _MockModel(_MockConfig(["linear_attention", "full_attention"]))
         assert _get_layer_partition_from_config(model, "model.embed_tokens.weight") is None
@@ -1508,7 +1508,7 @@ class TestGetLayerPartitionFromConfig:
 
 class TestCategorizeLayers:
     def test_three_partitions_for_hybrid_model(self):
-        from quark.experimental.torch.llm.mix_precision.utils import categorize_layers
+        from quark.experimental.torch.mix_precision.utils import categorize_layers
 
         class MockHybridModel(nn.Module):
             def __init__(self):
@@ -1528,7 +1528,7 @@ class TestCategorizeLayers:
         assert len(cats["mlp"]) == 2
 
     def test_two_partitions_for_traditional_model(self):
-        from quark.experimental.torch.llm.mix_precision.utils import categorize_layers
+        from quark.experimental.torch.mix_precision.utils import categorize_layers
 
         class MockTraditionalModel(nn.Module):
             def __init__(self):
@@ -1544,8 +1544,8 @@ class TestCategorizeLayers:
 
 class TestCreateQconfigThreePartitions:
     def test_three_partition_qconfig_structure(self):
-        from quark.experimental.torch.llm.mix_precision.config import create_quant_config
-        from quark.experimental.torch.llm.mix_precision.utils import create_qconfig_from_quant_config
+        from quark.experimental.torch.mix_precision.config import create_quant_config
+        from quark.experimental.torch.mix_precision.utils import create_qconfig_from_quant_config
 
         class MockThreePartModel(nn.Module):
             def __init__(self):
@@ -1570,8 +1570,8 @@ class TestCreateQconfigThreePartitions:
         assert any("mlp" in k for k in qconfig.exclude)
 
     def test_two_partition_backward_compat(self):
-        from quark.experimental.torch.llm.mix_precision.config import create_quant_config
-        from quark.experimental.torch.llm.mix_precision.utils import create_qconfig_from_quant_config
+        from quark.experimental.torch.mix_precision.config import create_quant_config
+        from quark.experimental.torch.mix_precision.utils import create_qconfig_from_quant_config
 
         class MockTwoPartModel(nn.Module):
             def __init__(self):
@@ -1590,8 +1590,8 @@ class TestCreateQconfigThreePartitions:
 
 class TestConfigSearcherThreePartitions:
     def test_three_partition_search_generates_configs(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(
             search_config=ModuleSearchConfig(layer_sensitivity={"linear_attn": 3, "self_attn": 3, "mlp": 1}),
@@ -1611,8 +1611,8 @@ class TestConfigSearcherThreePartitions:
             assert any(m != "native" for m in modes if m is not None)
 
     def test_two_partition_search_still_works(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
 
         searcher = ConfigSearcher(
             search_config=ModuleSearchConfig(layer_sensitivity={"self_attn": 3, "mlp": 1}),
@@ -1626,7 +1626,7 @@ class TestConfigSearcherThreePartitions:
 
 class TestDefaultPartitionSensitivityThreePartitions:
     def test_all_three_partitions_defined(self):
-        from quark.experimental.torch.llm.mix_precision.config import DEFAULT_PARTITION_SENSITIVITY
+        from quark.experimental.torch.mix_precision.config import DEFAULT_PARTITION_SENSITIVITY
 
         assert DEFAULT_PARTITION_SENSITIVITY["linear_attn"] == 3
         assert DEFAULT_PARTITION_SENSITIVITY["self_attn"] == 3
@@ -1636,14 +1636,14 @@ class TestDefaultPartitionSensitivityThreePartitions:
 
 class TestVllmPluginLinearAttnIndependence:
     def test_self_attn_not_expanded_to_linear_attn(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         result = adapt_layer_patterns_for_vllm("model.layers.*.self_attn.q_proj")
         assert any(".self_attn." in p for p in result)
         assert not any(".linear_attn." in p for p in result)
 
     def test_explicit_linear_attn_pattern_preserved(self):
-        from quark.experimental.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
+        from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
         result = adapt_layer_patterns_for_vllm("model.layers.*.linear_attn.q_proj")
         assert any(".linear_attn." in p for p in result)
@@ -1669,7 +1669,7 @@ class MockLLaMAModel(nn.Module):
 
 class TestBackwardCompatCategorization:
     def test_two_partition_model_has_no_linear_attn(self):
-        from quark.experimental.torch.llm.mix_precision.utils import categorize_layers
+        from quark.experimental.torch.mix_precision.utils import categorize_layers
 
         cats = categorize_layers(MockLLaMAModel(), model_type="llama")
         assert "linear_attn" not in cats
@@ -1681,9 +1681,9 @@ class TestBackwardCompatCategorization:
 
 class TestBackwardCompatSearch:
     def test_two_partition_search_generates_expected_config_count(self):
-        from quark.experimental.torch.llm.mix_precision.config import HardwareTarget, ModuleSearchConfig
-        from quark.experimental.torch.llm.mix_precision.searcher import ConfigSearcher
-        from quark.experimental.torch.llm.mix_precision.utils import categorize_layers
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, ModuleSearchConfig
+        from quark.experimental.torch.mix_precision.searcher import ConfigSearcher
+        from quark.experimental.torch.mix_precision.utils import categorize_layers
 
         cats = categorize_layers(MockLLaMAModel(), model_type="llama")
         searcher = ConfigSearcher(
@@ -1764,7 +1764,7 @@ class _DynamicQuantizerStub:
 
 class TestFakeQuantLinearMethodApply:
     def test_no_runtime_weight_override_when_frozen_and_no_inv(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod
 
         layer = nn.Linear(4, 4)
         original_weight = layer.weight
@@ -1786,7 +1786,7 @@ class TestFakeQuantLinearMethodApply:
         torch.testing.assert_close(out, torch.zeros(2, 4) - 0.5)
 
     def test_runtime_weight_override_when_inv_present(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod
 
         layer = nn.Linear(4, 4)
         original_weight = layer.weight
@@ -1811,7 +1811,7 @@ class TestFakeQuantLinearMethodApply:
         torch.testing.assert_close(out, torch.zeros(2, 4) - 0.5)
 
     def test_runtime_weight_override_when_dynamic_quantizer(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod
 
         layer = nn.Linear(4, 4)
         original = _RecordingApply(output=torch.zeros(2, 4))
@@ -1824,7 +1824,7 @@ class TestFakeQuantLinearMethodApply:
         assert len(quant_layer.weight_calls) == 1
 
     def test_bias_passes_through_get_quant_bias(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod
 
         layer = nn.Linear(4, 4)
         original = _RecordingApply(output=torch.zeros(2, 4))
@@ -1839,7 +1839,7 @@ class TestFakeQuantLinearMethodApply:
         torch.testing.assert_close(original.calls[0][2], bias + 1.0)
 
     def test_non_contiguous_input_made_contiguous(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod
 
         layer = nn.Linear(4, 4)
         original = _RecordingApply(output=torch.zeros(4, 2))
@@ -1856,7 +1856,7 @@ class TestFakeQuantLinearMethodApply:
 
 class TestSetModuleAttrAllowNonParameter:
     def test_non_parameter_value_removes_from_parameters_dict(self):
-        from quark.experimental.plugin.vllm_plugin import _set_module_attr_allow_non_parameter
+        from quark.experimental.torch.plugin.vllm_plugin import _set_module_attr_allow_non_parameter
 
         module = nn.Linear(4, 4)
         # Pretend "weight" was previously registered as a Parameter (it is)
@@ -1870,7 +1870,7 @@ class TestSetModuleAttrAllowNonParameter:
         assert not isinstance(module.weight, nn.Parameter)
 
     def test_parameter_value_left_in_parameters_dict(self):
-        from quark.experimental.plugin.vllm_plugin import _set_module_attr_allow_non_parameter
+        from quark.experimental.torch.plugin.vllm_plugin import _set_module_attr_allow_non_parameter
 
         module = nn.Linear(4, 4)
         new_param = nn.Parameter(torch.ones(4, 4))
@@ -1883,7 +1883,7 @@ class TestSetModuleAttrAllowNonParameter:
 
 class TestSetQuantMethodAttr:
     def test_non_module_assignment_clears_modules_dict(self):
-        from quark.experimental.plugin.vllm_plugin import _set_quant_method_attr
+        from quark.experimental.torch.plugin.vllm_plugin import _set_quant_method_attr
 
         host = nn.Module()
         # First register quant_method as a child Module, then swap to a plain object.
@@ -1899,7 +1899,7 @@ class TestSetQuantMethodAttr:
         assert host.quant_method is plain
 
     def test_module_assignment_clears_dict_entry(self):
-        from quark.experimental.plugin.vllm_plugin import _set_quant_method_attr
+        from quark.experimental.torch.plugin.vllm_plugin import _set_quant_method_attr
 
         host = nn.Module()
         host.__dict__["quant_method"] = SimpleNamespace(name="plain")
@@ -1913,19 +1913,19 @@ class TestSetQuantMethodAttr:
 
 class TestLogVllmPrequantWrap:
     def test_does_not_raise_with_full_module(self):
-        from quark.experimental.plugin.vllm_plugin import _log_vllm_prequant_wrap
+        from quark.experimental.torch.plugin.vllm_plugin import _log_vllm_prequant_wrap
 
         module = _make_fp8_linear_module("RowParallelLinear", use_scale_inv=True)
         _log_vllm_prequant_wrap(module, "QuantVLLMRowParallelLinear")  # should not raise
 
     def test_falls_back_through_scale_attrs(self):
-        from quark.experimental.plugin.vllm_plugin import _log_vllm_prequant_wrap
+        from quark.experimental.torch.plugin.vllm_plugin import _log_vllm_prequant_wrap
 
         module = _make_fp8_moe_module(use_scale_inv=False)
         _log_vllm_prequant_wrap(module, "QuantVLLMFusedMoE")  # should not raise
 
     def test_handles_module_without_quant_method(self):
-        from quark.experimental.plugin.vllm_plugin import _log_vllm_prequant_wrap
+        from quark.experimental.torch.plugin.vllm_plugin import _log_vllm_prequant_wrap
 
         module = nn.Linear(4, 4)
         _log_vllm_prequant_wrap(module, "Wrapper")  # should not raise
@@ -1945,7 +1945,7 @@ def _make_qlayer_config_empty() -> Any:
 
 class TestQuantVLLMParallelLinearBaseInit:
     def test_default_state_after_init(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(quant_config=None)
         assert wrapper._quant_config is None
@@ -1957,14 +1957,14 @@ class TestQuantVLLMParallelLinearBaseInit:
         assert wrapper._source_module is None
 
     def test_init_quantizers_is_noop_when_no_config(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(quant_config=None)
         wrapper._init_quantizers()  # must not raise
         assert wrapper._quantizer_initialized is False
 
     def test_init_quantizers_wraps_quant_method_in_fake_quant(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod, QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod, QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(
             quant_config=_make_qlayer_config_empty(),
@@ -1983,7 +1983,7 @@ class TestQuantVLLMParallelLinearBaseInit:
         assert wrapper._original_quant_method is original_method
 
     def test_init_quantizers_idempotent(self):
-        from quark.experimental.plugin.vllm_plugin import FakeQuantLinearMethod, QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import FakeQuantLinearMethod, QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(
             quant_config=_make_qlayer_config_empty(),
@@ -2001,7 +2001,7 @@ class TestQuantVLLMParallelLinearBaseInit:
 
 class TestQuantVLLMParallelLinearBaseGetQuantWeight:
     def test_inverse_quantizer_path_used_when_set(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(
             quant_config=_make_qlayer_config_empty(),
@@ -2019,7 +2019,7 @@ class TestQuantVLLMParallelLinearBaseGetQuantWeight:
         torch.testing.assert_close(result, dequant_value)
 
     def test_passthrough_when_no_inverse_and_no_quantizer(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(
             quant_config=_make_qlayer_config_empty(),
@@ -2033,7 +2033,7 @@ class TestQuantVLLMParallelLinearBaseGetQuantWeight:
 
 class TestQuantVLLMParallelLinearBaseToFloatModule:
     def test_uses_source_module_when_present(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(quant_config=None, device=torch.device("cpu"))
         sentinel = nn.Linear(4, 4)
@@ -2042,14 +2042,14 @@ class TestQuantVLLMParallelLinearBaseToFloatModule:
         assert wrapper.to_float_module() is sentinel
 
     def test_raises_when_no_metadata(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         wrapper = QuantVLLMParallelLinearBase(quant_config=None, device=torch.device("cpu"))
         with pytest.raises(ValueError, match="float-module metadata"):
             wrapper.to_float_module()
 
     def test_rebuilds_float_module_from_metadata(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         # Use a Linear subclass that pre-declares quant_method so the
         # `hasattr(float_module, "quant_method")` guard in to_float_module passes.
@@ -2074,7 +2074,7 @@ class TestQuantVLLMParallelLinearBaseToFloatModule:
         assert rebuilt.quant_method.name == "orig"
 
     def test_rebuilds_float_module_skips_quant_method_when_not_supported(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMParallelLinearBase
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMParallelLinearBase
 
         # Plain nn.Linear has no quant_method attribute → guard skips assignment.
         wrapper = QuantVLLMParallelLinearBase(quant_config=None, device=torch.device("cpu"))
@@ -2131,7 +2131,7 @@ class _FakeMoEInner(nn.Module):
 
 def _make_quant_moe_wrapper() -> Any:
     """Create a QuantVLLMFusedMoE wrapping a minimal FakeMoEInner with empty QLayerConfig."""
-    from quark.experimental.plugin.vllm_plugin import QuantVLLMFusedMoE
+    from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMFusedMoE
 
     return QuantVLLMFusedMoE(
         inner=_FakeMoEInner(),
@@ -2298,7 +2298,7 @@ class TestQuantVLLMFusedMoEApplyFakeQuantAndForward:
 
 class TestQuantVLLMFusedMoEFromFloat:
     def test_non_prequant_module_routed_through_normal_init(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMFusedMoE
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMFusedMoE
 
         inner = _FakeMoEInner()  # has w13_weight/w2_weight but no quant_method
         result = QuantVLLMFusedMoE.from_float(
@@ -2310,7 +2310,7 @@ class TestQuantVLLMFusedMoEFromFloat:
         assert result._inner is inner
 
     def test_prequant_module_routed_through_from_prequantized(self, monkeypatch):
-        import quark.experimental.plugin.vllm_plugin as vp
+        import quark.experimental.torch.plugin.vllm_plugin as vp
 
         # Stub out the runtime unquantized MoE method builder which depends on
         # vLLM internals not present in our test stubs.
@@ -2423,7 +2423,7 @@ class TestQuantVLLMFusedMoEFreezeAndProperties:
 
 class TestResetVllmFakeQuantModel:
     def test_replaces_quant_wrappers_with_float_modules(self):
-        from quark.experimental.plugin.vllm_plugin import (
+        from quark.experimental.torch.plugin.vllm_plugin import (
             QuantVLLMParallelLinearBase,
             reset_vllm_fake_quant_model,
         )
@@ -2453,7 +2453,7 @@ class TestResetVllmFakeQuantModel:
         torch.testing.assert_close(model.proj.weight, torch.full((4, 4), 0.25))
 
     def test_replaces_moe_wrapper_with_inner(self):
-        from quark.experimental.plugin.vllm_plugin import QuantVLLMFusedMoE, reset_vllm_fake_quant_model
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMFusedMoE, reset_vllm_fake_quant_model
 
         class Container(nn.Module):
             def __init__(self, child: nn.Module) -> None:
@@ -2471,7 +2471,7 @@ class TestResetVllmFakeQuantModel:
         assert model.experts is inner_ref
 
     def test_no_wrappers_is_noop(self):
-        from quark.experimental.plugin.vllm_plugin import reset_vllm_fake_quant_model
+        from quark.experimental.torch.plugin.vllm_plugin import reset_vllm_fake_quant_model
 
         model = nn.Sequential(nn.Linear(4, 4), nn.ReLU(), nn.Linear(4, 4))
         # Should be a no-op and return the same model
@@ -2487,7 +2487,7 @@ class TestResetVllmFakeQuantModel:
 
 class TestCalibrateMoeWeightParams:
     def test_runs_get_quant_weight_for_uncalibrated_quantizer(self, monkeypatch):
-        import quark.experimental.plugin.vllm_plugin as vp
+        import quark.experimental.torch.plugin.vllm_plugin as vp
 
         # Stub ScaledFakeQuantize for the isinstance check
         class _FakeScaledFakeQuantize:
@@ -2542,7 +2542,7 @@ class TestCalibrateMoeWeightParams:
         assert w2_q.observer_disabled is True
 
     def test_skips_already_calibrated_quantizer(self, monkeypatch):
-        import quark.experimental.plugin.vllm_plugin as vp
+        import quark.experimental.torch.plugin.vllm_plugin as vp
 
         class _FakeScaledFakeQuantize:
             pass
@@ -2581,7 +2581,7 @@ class TestCalibrateMoeWeightParams:
         assert w13_q.observer_disabled is True
 
     def test_skips_modules_that_are_not_moe_wrappers(self, monkeypatch):
-        import quark.experimental.plugin.vllm_plugin as vp
+        import quark.experimental.torch.plugin.vllm_plugin as vp
 
         # Should be a no-op on a model containing no MoE wrappers
         model = nn.Sequential(nn.Linear(4, 4))
@@ -2595,7 +2595,7 @@ class TestCalibrateMoeWeightParams:
 
 class TestVLLMFp8LinearInverseQuantizerDequantize:
     def test_per_channel_scale_calls_dequantize_op(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         module = _make_fp8_linear_module("RowParallelLinear", use_scale_inv=True)
         module.weight_scale_inv = torch.ones(4, 1)  # per-channel: [out_features, 1]
@@ -2618,7 +2618,7 @@ class TestVLLMFp8LinearInverseQuantizerDequantize:
         assert out.shape == (4, 4)
 
     def test_per_tensor_scale_uses_per_tensor_qscheme(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         module = _make_fp8_linear_module("RowParallelLinear", use_scale_inv=True)
         # A 0-D or single-element 1-D scale: ndim==1, numel()==1 → per_tensor path (axis=-1)
@@ -2640,7 +2640,7 @@ class TestVLLMFp8LinearInverseQuantizerDequantize:
         assert "per_tensor" in calls[0]["qscheme"]
 
     def test_block_quant_calls_dequantize_fp8_per_block(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8BlockMethod:
             use_deep_gemm = False
@@ -2665,7 +2665,7 @@ class TestVLLMFp8LinearInverseQuantizerDequantize:
         assert block_calls == [[2, 2]]
 
     def test_block_quant_missing_block_size_raises(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8LinearInverseQuantizer
 
         class Fp8BlockMethod:
             use_deep_gemm = False
@@ -2688,14 +2688,14 @@ class TestVLLMFp8LinearInverseQuantizerDequantize:
 
 class TestVLLMFp8MoEWeightInverseQuantizerDequantize:
     def test_2d_input_raises(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         inv_q = VLLMFp8MoEWeightInverseQuantizer(_make_fp8_moe_module(), "w13_weight_scale_inv")
         with pytest.raises(ValueError, match="3D"):
             inv_q.dequantize(torch.zeros(4, 4, dtype=torch.float8_e4m3fn))
 
     def test_1d_scale_per_expert_dequantize(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         num_experts, c, h = 2, 4, 4
         module = _make_fp8_moe_module(use_scale_inv=True)
@@ -2717,7 +2717,7 @@ class TestVLLMFp8MoEWeightInverseQuantizerDequantize:
         assert out.shape == (num_experts, c, h)
 
     def test_2d_scale_squeezed_per_expert(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         num_experts, c, h = 3, 4, 4
         module = _make_fp8_moe_module(use_scale_inv=True)
@@ -2734,7 +2734,7 @@ class TestVLLMFp8MoEWeightInverseQuantizerDequantize:
         assert out.shape == (num_experts, c, h)
 
     def test_unsupported_scale_shape_raises(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMFp8MoEWeightInverseQuantizer
 
         num_experts, c, h = 2, 4, 4
         module = _make_fp8_moe_module(use_scale_inv=True)
@@ -2752,7 +2752,7 @@ class TestVLLMFp8MoEWeightInverseQuantizerDequantize:
 
 class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
     def test_dequantize_calls_mx_dq_mxfp4(self, monkeypatch):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         num_experts, scale_groups = 2, 1
         module = _make_mxfp4_moe_module()
@@ -2782,7 +2782,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
         assert mx_calls[0]["scale_shape"] == (num_experts, scale_groups)
 
     def test_restore_packed_layout_contiguous_match(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         module = _make_mxfp4_moe_module()
         module.w13_weight_scale = torch.ones(2, 1)
@@ -2795,7 +2795,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
         assert result.is_contiguous()
 
     def test_restore_packed_layout_transposed_match(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         module = _make_mxfp4_moe_module()
         module.w13_weight_scale = torch.ones(2, 1)
@@ -2807,7 +2807,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
         assert result.shape == (2, 16)
 
     def test_restore_packed_layout_bad_shape_raises(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         module = _make_mxfp4_moe_module()
         module.w13_weight_scale = torch.ones(2, 1)
@@ -2817,7 +2817,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
             inv_q._restore_packed_layout(torch.zeros(3, 7, dtype=torch.uint8))
 
     def test_unwrap_triton_tensor_passthrough_for_plain_tensor(self):
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         t = torch.zeros(4, dtype=torch.uint8)
         assert VLLMMxfp4MoEWeightInverseQuantizer._unwrap_triton_tensor(t) is t
@@ -2825,7 +2825,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
     def test_unwrap_triton_tensor_extracts_storage_data(self):
         from types import SimpleNamespace
 
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         data = torch.zeros(4, dtype=torch.uint8)
         fake_tensor = SimpleNamespace(storage=SimpleNamespace(data=data))
@@ -2835,7 +2835,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
     def test_unwrap_triton_tensor_bad_storage_raises(self):
         from types import SimpleNamespace
 
-        from quark.experimental.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
+        from quark.experimental.torch.plugin.vllm_inverse_quantizer import VLLMMxfp4MoEWeightInverseQuantizer
 
         bad = SimpleNamespace(storage=SimpleNamespace(data="not_a_tensor"))
         with pytest.raises(ValueError, match="Expected torch.Tensor"):
@@ -2845,7 +2845,7 @@ class TestVLLMMxfp4MoEWeightInverseQuantizerDequantize:
 # =============================================================================
 # evaluate_ppl_offline
 # =============================================================================
-from quark.experimental.torch.llm.mix_precision import eval as _ppl_eval_module  # noqa: E402
+from quark.experimental.torch.mix_precision import eval as _ppl_eval_module  # noqa: E402
 
 
 def _make_fake_llm(input_ids, target_logprob=-2.0, with_logprobs=True):

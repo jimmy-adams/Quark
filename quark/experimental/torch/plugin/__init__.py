@@ -4,6 +4,6 @@
 #
 """Quantization plugins for third-party modules."""
 
-from quark.experimental.plugin.fakequant_worker import QuarkFakeQuantWorker
+from quark.experimental.torch.plugin.fakequant_worker import QuarkFakeQuantWorker
 
 __all__ = ["QuarkFakeQuantWorker"]

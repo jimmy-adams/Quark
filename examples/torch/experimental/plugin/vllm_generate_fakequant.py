@@ -98,7 +98,7 @@ def main() -> None:
     logger.info("[QUARK] Loading model: %s", args.model)
     llm = LLM(
         model=args.model,
-        worker_cls="quark.experimental.plugin.fakequant_worker.QuarkFakeQuantWorker",
+        worker_cls="quark.experimental.torch.plugin.fakequant_worker.QuarkFakeQuantWorker",
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
         enforce_eager=args.enforce_eager,
