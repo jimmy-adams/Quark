@@ -892,6 +892,123 @@ def test_quantize_and_save_safetensor_shard_applies_weight_converters(
     )
 
 
+@pytest.mark.skipif(
+    not hasattr(torch, "float8_e8m0fnu"),
+    reason="torch.float8_e8m0fnu requires torch >= 2.5",
+)
+def test_quantize_and_save_safetensor_shard_pass_through_preserves_original_state_dtype(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Pass-through export must widen only recovered fp32 weights, never the
+    original source state kept for excluded layers. The float8 weight and its
+    float8 scale carry the quantized wire format Stage-4 dequant depends on, and
+    an excluded layer whose source is genuinely fp32 must also survive intact --
+    the decision is keyed on the recorded excluded-name set, not on dtype alone.
+    """
+    excluded_fp8_weight = "model.layers.0.q_proj.weight"
+    excluded_fp8_scale = "model.layers.0.q_proj.weight_scale"
+    excluded_fp32_weight = "model.layers.2.q_proj.weight"
+    recovered_fp32_weight = "model.layers.1.q_proj.weight"
+
+    loaded_tensors = {
+        excluded_fp8_weight: torch.zeros((2, 2), dtype=torch.float8_e4m3fn),
+        excluded_fp8_scale: torch.full((2, 1), 0x7F, dtype=torch.uint8).view(torch.float8_e8m0fnu),
+        excluded_fp32_weight: torch.ones((2, 2), dtype=torch.float32),
+        recovered_fp32_weight: torch.ones((2, 2), dtype=torch.float32),
+    }
+    saved_payload: dict[str, torch.Tensor] = {}
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._load_safetensor_with_recover",
+        lambda *_args, **_kwargs: loaded_tensors,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_layer_quant_config_by_tensor_name",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda _device: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.save_file",
+        lambda tensor_map, _output_path: saved_payload.update(tensor_map),
+    )
+    monkeypatch.setattr("os.path.getsize", lambda _path: 1024)
+
+    _quantize_and_save_safetensor_shard(
+        safetensor_path="model-00001.safetensors",
+        export_path=str(tmp_path),
+        quant_config=_build_minimal_quant_config(),
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.bfloat16,
+        keep_original_model_state_tensor_names_set={excluded_fp8_weight, excluded_fp32_weight},
+    )
+
+    # Preserved originals keep their exact source dtype (never widened).
+    assert saved_payload[excluded_fp8_weight].dtype is torch.float8_e4m3fn
+    assert saved_payload[excluded_fp8_scale].dtype is torch.float8_e8m0fnu
+    assert saved_payload[excluded_fp32_weight].dtype is torch.float32
+    # Recovered fp32 (not an excluded original) is downcast to model_dtype.
+    assert saved_payload[recovered_fp32_weight].dtype is torch.bfloat16
+
+
+def test_quantize_and_save_safetensor_shard_pass_through_widens_only_linear_weights(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The widen-to-model_dtype step targets recovered Linear weights only.
+    Non-Linear tensors that never go through quantization -- embeddings and
+    norms -- must pass through with their source dtype untouched even when it
+    differs from model_dtype, so they are never accidentally rewritten. A
+    recovered Linear weight whose source dtype differs is still widened.
+    """
+    linear_weight = "model.layers.0.q_proj.weight"
+    embed_weight = "model.embed_tokens.weight"
+    norm_weight = "model.layers.0.input_layernorm.weight"
+
+    loaded_tensors = {
+        linear_weight: torch.ones((2, 2), dtype=torch.float16),
+        embed_weight: torch.ones((2, 2), dtype=torch.float16),
+        norm_weight: torch.ones((2,), dtype=torch.float16),
+    }
+    saved_payload: dict[str, torch.Tensor] = {}
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._load_safetensor_with_recover",
+        lambda *_args, **_kwargs: loaded_tensors,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_layer_quant_config_by_tensor_name",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda _device: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.save_file",
+        lambda tensor_map, _output_path: saved_payload.update(tensor_map),
+    )
+    monkeypatch.setattr("os.path.getsize", lambda _path: 1024)
+
+    _quantize_and_save_safetensor_shard(
+        safetensor_path="model-00001.safetensors",
+        export_path=str(tmp_path),
+        quant_config=_build_minimal_quant_config(),
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.bfloat16,
+        keep_original_model_state_tensor_names_set=set(),
+    )
+
+    # Recovered Linear weight is widened to model_dtype.
+    assert saved_payload[linear_weight].dtype is torch.bfloat16
+    # Non-Linear tensors keep their source dtype, never widened.
+    assert saved_payload[embed_weight].dtype is torch.float16
+    assert saved_payload[norm_weight].dtype is torch.float16
+
+
 def test_apply_weight_converters_rejects_unsized_source_patterns() -> None:
     """Verify invalid source pattern containers fail before conversion starts."""
     converter = type(

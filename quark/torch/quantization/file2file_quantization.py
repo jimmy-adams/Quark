@@ -1564,7 +1564,22 @@ def _quantize_and_save_safetensor_shard(
                 else:
                     logger.warning(f"Input scale not found for layer: {layer_name}")
         else:
-            if tensor.is_floating_point() and tensor.dtype != model_dtype:
+            # Only recovered Linear weights (dequantized to a higher precision and
+            # not re-quantized this pass) are brought back to model_dtype here.
+            # Non-Linear tensors that never go through quantization -- embeddings
+            # and norms -- pass through untouched, as do excluded-layer weights and
+            # their scales preserved verbatim in the source quantized wire format.
+            preserved_names = keep_original_model_state_tensor_names_set or set()
+            is_preserved_original = keep_excluded_layers_as_original_model_state and (
+                tensor_name in preserved_names
+                or (tensor_name.endswith("_scale") and tensor_name[: -len("_scale")] in preserved_names)
+            )
+            if (
+                not is_preserved_original
+                and _is_linear_weight_tensor(tensor_name)
+                and tensor.is_floating_point()
+                and tensor.dtype != model_dtype
+            ):
                 tensor = tensor.to(model_dtype)
             quantized_tensors[tensor_name] = tensor
 
