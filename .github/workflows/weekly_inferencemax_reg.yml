@@ -775,6 +775,75 @@ jobs:
               # backend value (not in upstream vLLM's option set).
               eval_vllm_serve_args: "--block-size 1 --max-model-len 4096 --moe-backend emulation"
             - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: GLM-5.2
+              model_path_suffix: zai-org/GLM-5.2
+              quant_scheme: mxfp4
+              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *layers.78.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.8.1"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_trust_remote_code: true
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              # moe_backend=emulation: no native MXFP4 MoE kernel for the Quark signature on this image.
+              eval_gsm8k_model_args_extra: "dtype=auto,quantization=quark,gpu_memory_utilization=0.9,max_model_len=32768,moe_backend=emulation"
+              eval_ppl: true
+              # PPL (loglikelihood_rolling) allocates a large fp32 logits tensor; cap max_model_len / max_num_batched_tokens.
+              eval_ppl_model_args_extra: "dtype=auto,quantization=quark,gpu_memory_utilization=0.9,max_model_len=8192,max_num_batched_tokens=4096,moe_backend=emulation"
+              eval_vllm_reinstall_from_source: "false"
+              # nightly_main image does not ship lm-eval; no ray needed (TP=4 / DP=1).
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260616"
+              eval_vllm_selector_vllm_version: "0.23.1rc1.dev88+g4bf699d31.rocm723"
+              eval_vllm_accelerator_version: rocm-7.2
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.10.0"
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+            - cfg_name: "w_mxfp4_attn_fp8"
+              model_name: GLM-5.2
+              model_path_suffix: zai-org/GLM-5.2
+              quant_scheme: mxfp4
+              # Mixed recipe: MoE at mxfp4, self-attn projections overridden to ptpc_fp8.
+              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn.q_a_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.q_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_a_proj_with_mqa' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.o_proj' ptpc_fp8 --exclude_layers *lm_head *mlp.gate *mlp.gate_proj *mlp.up_proj *mlp.down_proj *indexer* *layers.78.* --file2file_quantization --skip_evaluation"
+              transformers_version: "5.8.1"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
+              eval_backend: "lm_eval_vllm"
+              eval_tp_size: 4
+              eval_trust_remote_code: true
+              eval_gsm8k: true
+              eval_batch_size: "auto"
+              eval_gsm8k_num_fewshot: 5
+              # moe_backend=emulation: no native MXFP4 MoE kernel for the Quark signature on this image.
+              eval_gsm8k_model_args_extra: "dtype=auto,quantization=quark,gpu_memory_utilization=0.9,max_model_len=32768,moe_backend=emulation"
+              eval_ppl: true
+              # PPL (loglikelihood_rolling) allocates a large fp32 logits tensor; cap max_model_len / max_num_batched_tokens.
+              eval_ppl_model_args_extra: "dtype=auto,quantization=quark,gpu_memory_utilization=0.9,max_model_len=8192,max_num_batched_tokens=4096,moe_backend=emulation"
+              eval_vllm_reinstall_from_source: "false"
+              # nightly_main image does not ship lm-eval; no ray needed (TP=4 / DP=1).
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260616"
+              eval_vllm_selector_vllm_version: "0.23.1rc1.dev88+g4bf699d31.rocm723"
+              eval_vllm_accelerator_version: rocm-7.2
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.10.0"
+              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+            - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Qwen3.5-35B-A3B-FP8
               model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
               quant_scheme: mxfp4

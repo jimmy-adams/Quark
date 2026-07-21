@@ -234,6 +234,20 @@ mappings:
     is_public: false
     description: Private nightly_main vLLM ROCm image for Qwen3.5-35B-A3B MXFP4 evaluation (TP=4, AITER_MOE)
 
+  - image_name: rocm/vllm-dev:nightly_main_20260616
+    vllm_version: "0.23.1rc1.dev88+g4bf699d31.rocm723"
+    accelerator_version: rocm-7.2
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.10.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm-dev
+    tag: "nightly_main_20260616"
+    is_public: true
+    description: Public nightly_main vLLM ROCm image for GLM-5.2 MXFP4 evaluation (offline lm_eval_vllm, TP=4)
+
   - image_name: rocm/vllm-private:nightly-dpskv3.2-mxfp4
     vllm_version: null
     accelerator_version: rocm-7.1
