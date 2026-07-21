@@ -75,6 +75,29 @@ runs:
         }
         Write-Host "Miniforge3 installed successfully at $targetPath"
 
+    # Pin conda's package cache to a per-runner path. Co-located self-hosted
+    # Windows runners share one service account (NetworkService), so conda's
+    # default cache resolves to that account's shared profile
+    # (C:\Windows\ServiceProfiles\NetworkService\conda_pkgs_dir). Concurrent
+    # extractions from two runners into that shared cache collide with
+    # "[WinError 32] The process cannot access the file because it is being
+    # used by another process" and fail conda create. The install path is
+    # per-runner, so a cache under it isolates runners while still reusing the
+    # cache across jobs on the same runner (a runner runs one job at a time).
+    # Exported via GITHUB_ENV so every later step in the job inherits it -- the
+    # create step below, install_quark.ps1 Set-Conda, and regression scripts.
+    - name: Isolate conda package cache
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        CONDA_DIR: ${{ inputs.path }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $pkgsDir = Join-Path $env:CONDA_DIR "pkgs"
+        New-Item -ItemType Directory -Force -Path $pkgsDir | Out-Null
+        "CONDA_PKGS_DIRS=$pkgsDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        Write-Host "Pinned CONDA_PKGS_DIRS=$pkgsDir"
+
     # Start-of-job env wipe via clean_conda_envs; runs after install so conda.bat exists.
     - name: Clean stale conda envs at job start
       if: runner.os == 'Windows'
