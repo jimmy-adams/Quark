@@ -54,6 +54,14 @@ env:
 
 jobs:
   prepare-matrix:
+    # Skip the automatic path when the upstream publish was triggered manually
+    # (workflow_dispatch): a hand-run publish should not fan out into this
+    # regression. The scheduled nightly publish (workflow_run.event ==
+    # 'schedule') still fires it, and manual runs of this regression
+    # (workflow_dispatch) are always allowed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event != 'workflow_dispatch'
     runs-on: [Ubuntu]
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
@@ -226,7 +234,9 @@ jobs:
 
   consolidate-and-report:
     needs: [prepare-matrix, run-regression]
-    if: always() && !cancelled()
+    # Run even if some matrix cells fail, but not when the whole pipeline was
+    # skipped by the manual-upstream gate above.
+    if: always() && !cancelled() && needs.prepare-matrix.result != 'skipped'
     runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
     steps:
     - name: Checkout quark

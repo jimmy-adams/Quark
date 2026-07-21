@@ -62,6 +62,14 @@ env:
 
 jobs:
   Select_branch_to_test:
+    # Skip the automatic path when the upstream publish was triggered manually
+    # (workflow_dispatch): a hand-run publish should not fan out into this
+    # (expensive) regression. The scheduled nightly publish (workflow_run.event
+    # == 'schedule') still fires it, and manual runs of this regression
+    # (workflow_dispatch) are always allowed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event != 'workflow_dispatch'
     runs-on: [Ubuntu]
     outputs:
       selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
@@ -1355,7 +1363,9 @@ jobs:
   # It consolidates logs, generates reports, and sends notifications.
   Consolidate-and-report:
     needs: [Prepare-ptq-matrix, Run-ptq-tests, Run-ptq-cli, Prepare-vision-matrix, Run-vision-tests, Prepare-diffusers-matrix, Run-diffusers-tests]
-    if: always() && !cancelled() # Run even if some tests in the matrix fail
+    # Run even if some tests in the matrix fail, but not when the whole pipeline
+    # was skipped by the manual-upstream gate above.
+    if: always() && !cancelled() && needs.Prepare-ptq-matrix.result != 'skipped'
     runs-on: [Ubuntu]
     steps:
     - name: Checkout quark
