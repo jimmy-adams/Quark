@@ -8,15 +8,15 @@ name: (Reusable) Publish Quark docs
 # consumer). Its own reusable rather than part of _wheel_publish_common.yml so the
 # catalog's 16-cell fan-out can't race 16 force-pushes.
 #
-# Callers: upload_whl / wheel_catalog_release (docs with a wheel publish) and
+# Callers: wheel_catalog_release (docs with a wheel publish) and
 # push_to_public_git (docs on top of a freshly published source branch). Resolves
 # the runner pool, clones the public repo, checks out the deploy branch, builds +
 # stages the docs, and pushes the commit.
 #
 # Docs source is a checkout of AMDNeuralOpt/Quark at `source_ref` into
-# quark-local-copy; rendered docs deploy to `branch_name`. upload_whl passes the
-# same value for both; the catalog builds the current branch but deploys under the
-# release label. Release-ref gating stays in the caller.
+# quark-local-copy; rendered docs deploy to `branch_name`. The catalog builds the
+# current branch but deploys under the release label. Release-ref gating stays in
+# the caller.
 
 on:
   workflow_call:

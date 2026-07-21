@@ -191,10 +191,11 @@ jobs:
       if: always()
       run: rm -rf "${PUB_DIR}" "${BUILD_OUTPUTS}"
 
-  # Add docs on top of the just-published branch as a separate commit, via the same
-  # reusable upload_whl uses. Runs after publish so the branch exists. The source
-  # branch + v* tags are already public once publish succeeds, so a failure here
-  # leaves the release live without docs -- docs are idempotent, so just re-run.
+  # Add docs on top of the just-published branch as a separate commit, via the
+  # shared _publish_docs reusable. Runs after publish so the branch exists. The
+  # source branch + v* tags are already public once publish succeeds, so a
+  # failure here leaves the release live without docs -- docs are idempotent, so
+  # just re-run.
   publish_docs:
     needs:
       - versions

@@ -5,7 +5,7 @@
 # from a nested checkout of ``branch_name`` and publishes them flat under
 # ``uai-pip-local/com/amd/quark/<branch_name>/``.
 #
-# ``mode`` mirrors upload_whl.yml: wheels (full catalog matrix), docs (a single
+# ``mode`` selects wheels (full catalog matrix), docs (a single
 # sphinx build deployed to github.com/amd/quark), or both. Wheels and docs are
 # both built from ``branch_name`` -- one branch, one toolchain. The docs
 # version pins must therefore be supported by ``branch_name``.

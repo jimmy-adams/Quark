@@ -5,10 +5,8 @@ name: Nightly Regression Tests for ONNX
 
 on:
   workflow_run:
-    # The scheduled nightly publish is "Publish Quark wheel catalog (nightly)"
-    # (wheel_catalog_nightly.yml, cron-triggered). "Publish Quark wheel (nightly)"
-    # is manual-dispatch-only and does not run nightly, so we listen to the
-    # catalog workflow to fire after the automatic nightly publish.
+    # Fire after the automatic nightly publish "Publish Quark wheel catalog
+    # (nightly)" (wheel_catalog_nightly.yml, cron-triggered).
     workflows: ["Publish Quark wheel catalog (nightly)"]
     types: [completed]
     branches: [main]
