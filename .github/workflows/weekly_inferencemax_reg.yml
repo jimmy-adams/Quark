@@ -130,7 +130,7 @@ jobs:
               model_name: Qwen3-235B-A22B-Instruct-2507
               model_path_suffix: Qwen/Qwen3-235B-A22B-Instruct-2507
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *mlp.gate --skip_evaluation
+              base_params: --num_calib_data 128 --exclude_layers lm_head *mlp.gate --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 3
@@ -153,7 +153,7 @@ jobs:
               model_name: Qwen3-Coder-480B-A35B-Instruct
               model_path_suffix: Qwen/Qwen3-Coder-480B-A35B-Instruct
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *self_attn* *mlp.gate --skip_evaluation
+              base_params: --num_calib_data 128 --exclude_layers lm_head *self_attn* *mlp.gate --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 6
@@ -176,7 +176,7 @@ jobs:
               model_name: DeepSeek-OCR
               model_path_suffix: amd/DeepSeek-OCR
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts.* *sam_model* *vision_model* *projector*
+              base_params: --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts.* *sam_model* *vision_model* *projector*
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -208,7 +208,7 @@ jobs:
               model_name: MiniMax-M2.1
               model_path_suffix: MiniMaxAI/MiniMax-M2.1
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation
+              base_params: --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 3
@@ -237,7 +237,7 @@ jobs:
               model_name: Kimi-K2-Instruct-0905
               model_path_suffix: moonshotai/Kimi-K2-Instruct-0905
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
+              base_params: --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -265,7 +265,7 @@ jobs:
               model_name: Kimi-K2-Thinking
               model_path_suffix: moonshotai/Kimi-K2-Thinking
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
+              base_params: --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -299,7 +299,7 @@ jobs:
               model_name: Kimi-K2-Thinking
               model_path_suffix: moonshotai/Kimi-K2-Thinking
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              base_params: "--layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -373,7 +373,7 @@ jobs:
               model_name: Kimi-K2.5
               model_path_suffix: moonshotai/Kimi-K2.5
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation
+              base_params: --exclude_layers *self_attn* *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -404,7 +404,7 @@ jobs:
               model_name: Kimi-K2.5
               model_path_suffix: moonshotai/Kimi-K2.5
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
+              base_params: "--layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -468,7 +468,7 @@ jobs:
               model_name: GLM-4.7
               model_path_suffix: zai-org/GLM-4.7
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --skip_evaluation
+              base_params: --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 8
@@ -496,7 +496,7 @@ jobs:
               model_name: Qwen3-Coder-Next
               model_path_suffix: Qwen/Qwen3-Coder-Next
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head *linear_attn.in_proj_ba *linear_attn.in_proj_qkvz *mlp.gate *mlp.shared_expert_gate *self_attn.k_proj *self_attn.q_proj *self_attn.v_proj --skip_evaluation"
+              base_params: "--exclude_layers lm_head *linear_attn.in_proj_ba *linear_attn.in_proj_qkvz *mlp.gate *mlp.shared_expert_gate *self_attn.k_proj *self_attn.q_proj *self_attn.v_proj --skip_evaluation"
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -525,7 +525,7 @@ jobs:
               model_name: Qwen3.5-397B-A17B-FP8
               model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
               quant_scheme: ptpc_fp8
-              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -561,7 +561,7 @@ jobs:
               model_name: Qwen3.5-397B-A17B-FP8
               model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
               quant_scheme: ptpc_fp8
-              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.fc --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *.linear_attn.* *conv1d mtp.fc --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -596,7 +596,7 @@ jobs:
               model_name: Qwen3.5-397B-A17B-FP8
               model_path_suffix: Qwen/Qwen3.5-397B-A17B-FP8
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -640,7 +640,7 @@ jobs:
               #     matrices stay at source dtype to preserve numerics).
               # Same shared_expert / mlp.gate / shared_expert_gate / visual /
               # mtp.* / lm_head exclusions as the sibling.
-              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.shared_expert.* *conv1d *in_proj_a *in_proj_b --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.shared_expert.* *conv1d *in_proj_a *in_proj_b --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -674,7 +674,7 @@ jobs:
               model_name: GLM-5
               model_path_suffix: zai-org/GLM-5
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
               transformers_version: "5.2.0"
               export_flag: true
               export_format: hf_format
@@ -725,7 +725,7 @@ jobs:
               model_name: GLM-5.1
               model_path_suffix: zai-org/GLM-5.1
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
               transformers_version: "5.2.0"
               export_flag: true
               export_format: hf_format
@@ -778,7 +778,7 @@ jobs:
               model_name: GLM-5.2
               model_path_suffix: zai-org/GLM-5.2
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *layers.78.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *layers.78.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.8.1"
               export_flag: true
               export_format: hf_format
@@ -813,7 +813,7 @@ jobs:
               model_path_suffix: zai-org/GLM-5.2
               quant_scheme: mxfp4
               # Mixed recipe: MoE at mxfp4, self-attn projections overridden to ptpc_fp8.
-              base_params: "--quant_scheme mxfp4 --layer_quant_scheme '*self_attn.q_a_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.q_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_a_proj_with_mqa' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.o_proj' ptpc_fp8 --exclude_layers *lm_head *mlp.gate *mlp.gate_proj *mlp.up_proj *mlp.down_proj *indexer* *layers.78.* --file2file_quantization --skip_evaluation"
+              base_params: "--layer_quant_scheme '*self_attn.q_a_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.q_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_a_proj_with_mqa' ptpc_fp8 --layer_quant_scheme '*self_attn.kv_b_proj' ptpc_fp8 --layer_quant_scheme '*self_attn.o_proj' ptpc_fp8 --exclude_layers *lm_head *mlp.gate *mlp.gate_proj *mlp.up_proj *mlp.down_proj *indexer* *layers.78.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.8.1"
               export_flag: true
               export_format: hf_format
@@ -853,7 +853,7 @@ jobs:
               # `--file2file_quantization` enables layer-by-layer streaming so
               # 1 GPU is enough (peak HBM ~30 GiB instead of the ~70 GiB the
               # whole-model path needs).
-              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
               # Bumped 5.2.0 -> 5.3.0 per dev's updated recipe; transformers
               # 5.3.0 is what dev's reference run used to load the
               # quant-exported HF checkpoint, and it matches the
@@ -933,7 +933,7 @@ jobs:
               model_name: Qwen3.5-35B-A3B-FP8
               model_path_suffix: Qwen/Qwen3.5-35B-A3B-FP8
               quant_scheme: ptpc_fp8
-              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *conv1d *in_proj_a *in_proj_b mtp.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *conv1d *in_proj_a *in_proj_b mtp.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -974,7 +974,7 @@ jobs:
               model_name: Qwen3.5-122B-A10B-FP8
               model_path_suffix: Qwen/Qwen3.5-122B-A10B-FP8
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* mtp.* *mlp.gate *shared_expert_gate* *.linear_attn.* *.self_attn.* *.shared_expert.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -1007,7 +1007,7 @@ jobs:
               # branches. (Same shape as the 35B-A3B-FP8 ptpc_fp8 sibling.)
               # --file2file_quantization keeps memory low so 1 GPU is enough
               # for calibration (matches the sibling mxfp4 122B-A10B entry).
-              base_params: "--quant_scheme ptpc_fp8 --exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *in_proj_a *in_proj_b *conv1d mtp.* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers lm_head model.visual.* *mlp.gate *shared_expert_gate* *in_proj_a *in_proj_b *conv1d mtp.* --file2file_quantization --skip_evaluation"
               transformers_version: "5.3.0"
               export_flag: true
               export_format: hf_format
@@ -1044,7 +1044,7 @@ jobs:
               model_name: MiniMax-M2.5
               model_path_suffix: MiniMaxAI/MiniMax-M2.5
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
+              base_params: "--num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
               transformers_version: "4.57.1"
               export_flag: true
               export_format: hf_format
@@ -1109,7 +1109,7 @@ jobs:
               model_name: MiniMax-M2.7
               model_path_suffix: MiniMaxAI/MiniMax-M2.7
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
+              base_params: "--num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --no_keep_prequantized_layers --skip_evaluation"
               transformers_version: "4.57.1"
               export_flag: true
               export_format: hf_format
@@ -1186,7 +1186,7 @@ jobs:
               model_name: Kimi-K2.6
               model_path_suffix: moonshotai/Kimi-K2.6
               quant_scheme: mxfp4
-              base_params: "--quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *mlp.gate.linear *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
+              base_params: "--exclude_layers *self_attn* *mlp.gate *mlp.gate.linear *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *mm_projector* *vision_tower* --file2file_quantization --skip_evaluation"
               transformers_version: "5.5.4"
               export_flag: true
               export_format: hf_format
@@ -1299,8 +1299,8 @@ jobs:
             '${{ matrix.model_name }}' \
             '${HF_HOME}/pretrained_models/${{ matrix.model_path_suffix }}' \
             '${{ matrix.base_params }}' \
-            '' \
-            '' \
+            '${{ matrix.quant_scheme }}' \
+            '${{ matrix.quant_algo }}' \
             '${{ matrix.export_flag }}' \
             '${{ matrix.export_format }}' \
             '${{ env.PYTHON_VERSION }}' \
