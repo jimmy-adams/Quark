@@ -36,9 +36,9 @@ extra_options_keys_mapping = [
     ("Scenario", "scenario"),
     ("LWPMetric", "lwp_metric"),
     ("PercentileCandidates", "percentile_candidates"),
+    ("LWPUseHistogram", "lwp_use_histogram"),
     ("MinMSEModePof2Scale", "minmse_mode"),
     ("CalibOptimizeMem", "optimize_mem"),
-    ("CalibOptimizeDisk", "optimize_disk"),
     ("CalibWorkerNum", "worker_num"),
 ]
 

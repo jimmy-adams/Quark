@@ -84,7 +84,7 @@ QCONFIG_ALL_PARAMS = {
     "Percentile",
     "LWPMetric",
     "PercentileCandidates",
-    "CalibOptimizeDisk",
+    "LWPUseHistogram",
     "UseRandomData",
     "RandomDataReaderInputShape",
     "RandomDataReaderInputDataRange",
