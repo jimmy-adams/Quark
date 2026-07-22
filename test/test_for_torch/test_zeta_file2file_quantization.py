@@ -14,10 +14,11 @@ import torch
 from huggingface_hub import hf_hub_download
 
 from quark.torch.quantization.config.config import FP8E4M3PerTensorSpec, QConfig, QLayerConfig
-from quark.torch.quantization.config.type import ScaleType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 from quark.torch.quantization.file2file_quantization import (
     _apply_weight_converters,
     _build_exclude_aware_quant_config,
+    _collect_mxfp4_source_module_names,
     _collect_tensor_names_matching_quark_exclude,
     _convert_linear_weight_tensor_name_to_module_name,
     _convert_linear_weight_tensor_names_to_module_names,
@@ -1444,6 +1445,148 @@ def test_build_exclude_aware_quant_config_splits_retained_exclude_and_layer_conf
     assert updated_config.exclude == ["model.layers.0.q_proj"]
     assert updated_config.layer_quant_config is not None
     assert "model.layers.1.q_proj" in updated_config.layer_quant_config
+
+
+def test_build_exclude_aware_quant_config_describes_mxfp4_excluded_layers_as_mxfp4(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A mixed-format source (source ``fmt: e4m3`` but some excluded layers stored
+    on disk as MXFP4) must describe the MXFP4 layers with the per-group FP4 / e8m0
+    scheme, not inherit the source FP8 ``fmt``. Regression for unquantized DeepSeek-V4
+    MTP routed experts (MXFP4 in source) being mislabeled ``fp8_e4m3``."""
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {"mtp.0.ffn.experts.0.w2.weight", "mtp.0.ffn.shared_experts.w2.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+    # Routed expert is MXFP4 on disk; shared expert is genuine FP8.
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_mxfp4_source_module_names",
+        lambda *_args, **_kwargs: {"mtp.0.ffn.experts.0.w2"},
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=_build_minimal_quant_config(exclude=["mtp.*"]),
+        hf_model_config={
+            "quantization_config": {
+                "fmt": "e4m3",
+                "activation_scheme": "dynamic",
+                "weight_block_size": [128, 128],
+                "scale_fmt": "ue8m0",
+            }
+        },
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.layer_quant_config is not None
+    routed = updated_config.layer_quant_config["mtp.0.ffn.experts.0.w2"]
+    shared = updated_config.layer_quant_config["mtp.0.ffn.shared_experts.w2"]
+
+    assert routed.weight is not None and not isinstance(routed.weight, list)
+    assert routed.weight.dtype is Dtype.fp4
+    assert routed.weight.qscheme is QSchemeType.per_group
+    assert routed.weight.group_size == 32
+    assert routed.weight.scale_format == "e8m0"
+    assert routed.input_tensors is not None and not isinstance(routed.input_tensors, list)
+    assert routed.input_tensors.is_dynamic is True
+
+    # Shared expert keeps the source FP8 description.
+    assert shared.weight is not None and not isinstance(shared.weight, list)
+    assert shared.weight.dtype is Dtype.fp8_e4m3
+
+
+def test_collect_mxfp4_source_module_names_detects_only_mxfp4_pattern(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The collector must flag only Linear weights from ``excluded_tensor_names``
+    whose (weight, sibling ``.scale``) dtype pair matches the MXFP4 wire format
+    (U8/I8 packed + F8_E8M0, 1x32 ratio), leaving genuine FP8 layers alone."""
+    tensor_map = {
+        # MXFP4: U8 [4, 16] packed weight + F8_E8M0 [4, 1] scale (inner ratio 16 -> group 32).
+        "routed.w2.weight": torch.zeros((4, 16), dtype=torch.uint8),
+        "routed.w2.scale": torch.zeros((4, 1), dtype=torch.uint8),
+        # FP8: full-width F8_E4M3 weight + block scale, not MXFP4.
+        "shared.w2.weight": torch.zeros((4, 4), dtype=torch.uint8),
+        "shared.w2.scale": torch.zeros((1, 1), dtype=torch.uint8),
+    }
+    dtype_name_map = {
+        "routed.w2.weight": "U8",
+        "routed.w2.scale": "F8_E8M0",
+        "shared.w2.weight": "F8_E4M3",
+        "shared.w2.scale": "F8_E4M3",
+    }
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        lambda *_args, **_kwargs: ["shard.safetensors"],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.safe_open",
+        lambda *_args, **_kwargs: _FakeSafeOpen(tensor_map, dtype_name_map),
+    )
+
+    # Pass both as the excluded set; collector should only flag the MXFP4 one.
+    excluded_tensor_names = {"routed.w2.weight", "shared.w2.weight"}
+    result = _collect_mxfp4_source_module_names("unused", excluded_tensor_names)
+    assert result == {"routed.w2"}
+
+
+def test_collect_mxfp4_source_module_names_skips_weights_without_sibling_scale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Weights in the excluded set that have no sibling ``.scale`` are skipped."""
+    tensor_map = {
+        # Has weight but no .scale companion
+        "no_scale.w1.weight": torch.zeros((4, 16), dtype=torch.uint8),
+        # Has both weight and scale, MXFP4 pattern
+        "with_scale.w2.weight": torch.zeros((4, 16), dtype=torch.uint8),
+        "with_scale.w2.scale": torch.zeros((4, 1), dtype=torch.uint8),
+    }
+    dtype_name_map = {
+        "no_scale.w1.weight": "U8",
+        "with_scale.w2.weight": "U8",
+        "with_scale.w2.scale": "F8_E8M0",
+    }
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        lambda *_args, **_kwargs: ["shard.safetensors"],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.safe_open",
+        lambda *_args, **_kwargs: _FakeSafeOpen(tensor_map, dtype_name_map),
+    )
+
+    excluded_tensor_names = {"no_scale.w1.weight", "with_scale.w2.weight"}
+    result = _collect_mxfp4_source_module_names("unused", excluded_tensor_names)
+    # Only the one with a sibling scale is checked and flagged as MXFP4
+    assert result == {"with_scale.w2"}
+
+
+def test_collect_mxfp4_source_module_names_handles_shard_read_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shard read errors are logged and do not crash the scan; it continues
+    with the next shard."""
+
+    def fake_safe_open_raises(*args, **kwargs):
+        raise OSError("disk read error")
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        lambda *_args, **_kwargs: ["bad_shard.safetensors"],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.safe_open",
+        fake_safe_open_raises,
+    )
+
+    excluded_tensor_names = {"some.weight"}
+    # Should not raise; returns empty set when all shards fail
+    result = _collect_mxfp4_source_module_names("unused", excluded_tensor_names)
+    assert result == set()
 
 
 @pytest.mark.parametrize(

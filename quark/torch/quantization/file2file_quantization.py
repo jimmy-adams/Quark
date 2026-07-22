@@ -801,6 +801,51 @@ def _collect_tensor_names_matching_quark_exclude(
     return excluded_tensor_names
 
 
+def _collect_mxfp4_source_module_names(
+    pretrained_model_path: str,
+    excluded_tensor_names: set[str],
+) -> set[str]:
+    """Collect module names from ``excluded_tensor_names`` whose on-disk weights
+    use the MXFP4 wire format.
+
+    A single source ``quantization_config["fmt"]`` field describes the whole
+    checkpoint with one dtype, but mixed-format checkpoints (e.g. DeepSeek-V4
+    with Block FP8 shared experts and MXFP4 routed experts) violate that assumption.
+    This inspects each excluded Linear weight's actual (weight, sibling ``.scale``)
+    dtype pair via ``_is_mxfp4_source_pattern`` so an excluded MXFP4 layer is
+    described as MXFP4 in the emitted config instead of inheriting the source ``fmt``.
+
+    :param str pretrained_model_path: Path to the source checkpoint directory.
+    :param set[str] excluded_tensor_names: Tensor names (with ``.weight`` suffix)
+        to check; typically the result of ``_collect_tensor_names_matching_quark_exclude``.
+    :return: Module names (stripped ``.weight``) from ``excluded_tensor_names``
+        that are MXFP4 on disk.
+    :rtype: set[str]
+    """
+    mxfp4_module_names: set[str] = set()
+    for safetensor_path in _get_safetensor_files(pretrained_model_path):
+        try:
+            with safe_open(safetensor_path, framework="pt") as f:  # type: ignore[no-untyped-call]
+                all_keys = set(f.keys())  # noqa: SIM118 - SafeOpen requires .keys()
+                # Only check the subset of weights in excluded_tensor_names that
+                # are present in this shard.
+                excluded_in_this_shard = excluded_tensor_names & all_keys
+                for weight_name in excluded_in_this_shard:
+                    sibling_scale_name = f"{weight_name.removesuffix('.weight')}.scale"
+                    if sibling_scale_name not in all_keys:
+                        continue
+                    if _is_mxfp4_source_pattern(
+                        _peek_dtype_str(f, weight_name),
+                        _peek_dtype_str(f, sibling_scale_name),
+                        _peek_shape(f, weight_name),
+                        _peek_shape(f, sibling_scale_name),
+                    ):
+                        mxfp4_module_names.add(_convert_linear_weight_tensor_name_to_module_name(weight_name))
+        except Exception as e:
+            logger.error(f"Error reading safetensor: {e}")
+    return mxfp4_module_names
+
+
 def _resolve_presharded_chunk_rows(
     weight_name: str,
     presharded_weights: dict[str, int] | None,
@@ -2028,15 +2073,21 @@ def _build_exclude_aware_quant_config(
     non_quantized_tensor_names = _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
     non_quantized_module_names = _convert_linear_weight_tensor_names_to_module_names(non_quantized_tensor_names)
 
-    # Split excluded modules into two groups:
+    mxfp4_module_names = _collect_mxfp4_source_module_names(pretrained_model_path, excluded_tensor_names)
+
+    from quark.torch.quantization.config.template import MXFP4Scheme
+
+    # Split excluded modules into three groups:
     # - retained_exclude_names: not quantized in HF model and excluded by Quark, keep as exclude.
-    # - layer_quant_config: already quantized in HF model but excluded by Quark,
-    #   need a per-layer quant config to re-quantize with the source model's scheme.
+    # - MXFP4 layers: described with the MXFP4 per-group scheme matching their on-disk bytes.
+    # - other quantized layers: described with the config derived from the source model's ``fmt``.
     retained_exclude_names = []
     layer_quant_config = {}
     for module_name in excluded_module_names:
         if module_name in non_quantized_module_names:
             retained_exclude_names.append(module_name)
+        elif module_name in mxfp4_module_names:
+            layer_quant_config[module_name] = MXFP4Scheme().config
         else:
             layer_quant_config[module_name] = QLayerConfig.from_dict(
                 {
