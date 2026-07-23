@@ -59,8 +59,18 @@ on:
       - 'release/**'
       - 'main'
   workflow_dispatch:
-    # Forwarded to the doc leg so notebooks can be force-built / skipped manually.
+    # Manual controls for optional regression and documentation work.
     inputs:
+      include-small-regression-tests:
+        description: 'Run the small PTQ regression suite'
+        type: boolean
+        required: false
+        default: false
+      include-cli-small-regression-tests:
+        description: 'Run the CLI small PTQ regression suite'
+        type: boolean
+        required: false
+        default: false
       include-jupyter-notebook-build:
         description: 'Force build ALL Jupyter notebooks (docs leg)'
         type: boolean
@@ -240,6 +250,7 @@ jobs:
 
   test-quick:
     needs: [versions, build-wheels]
+    if: github.event_name != 'workflow_dispatch' || inputs.include-small-regression-tests
     uses: ./.github/workflows/ci_quick_regression.yml
     with:
       # Reuse the gpu native wheel build-wheels already produces for the
@@ -259,6 +270,7 @@ jobs:
   # unconditionally is safe: unlabeled PRs skip the heavy CLI PTQ jobs.
   test-quick-cli:
     needs: [versions, build-wheels]
+    if: github.event_name != 'workflow_dispatch' || inputs.include-cli-small-regression-tests
     uses: ./.github/workflows/ci_quick_cli_regression.yml
     with:
       # Reuse the gpu native wheel build-wheels already produces for the
