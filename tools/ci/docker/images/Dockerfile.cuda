@@ -44,6 +44,7 @@ RUN CUDA_PACKAGE_VERSION=$(echo ${CUDA_VERSION} | cut -d. -f1)-$(echo ${CUDA_VER
         gh \
         libglib2.0-0 \
         zip \
+        pandoc \
         cuda-toolkit-${CUDA_PACKAGE_VERSION} \
         cuda-nvcc-${CUDA_PACKAGE_VERSION} && \
     wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && \

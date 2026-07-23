@@ -55,7 +55,11 @@ COPY ../../utils.sh /tmp/utils.sh
 
 # zip: required by tools/packaging.sh's docs-bundling phase; the manylinux
 # base doesn't ship it (apt-fallback in packaging.sh fails on AlmaLinux 8).
-RUN dnf install -y zip && dnf clean all
+# pandoc: required by nbconvert during the docs build (build_docs.sh ->
+# install_pandoc.sh). Baking it in lets ``command -v pandoc`` short-circuit the
+# runtime installer so the build never depends on GitHub/conda at CI time.
+# pandoc lives in EPEL on el8, so enable it first.
+RUN dnf install -y epel-release && dnf install -y zip pandoc && dnf clean all
 
 # Install the wheel-build tooling + torch/ort build deps into the native
 # manylinux interpreter matching PYTHON_VERSION (e.g. 3.13 -> cp313-cp313),
