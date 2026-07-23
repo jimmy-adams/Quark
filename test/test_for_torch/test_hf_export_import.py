@@ -10,6 +10,7 @@ import tempfile
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import huggingface_hub
 import pytest
@@ -2324,3 +2325,209 @@ def test_patch_missing_weights_appends_to_last_shard_for_sharded_export(tmp_path
         updated_index = json.load(f)
     assert updated_index["weight_map"]["mtp.fc.weight"] == "model-00002-of-00002.safetensors"
     assert updated_index["metadata"]["total_size"] > 32
+
+
+def test_restore_fp32_params_from_source(tmp_path):
+    """
+    _restore_fp32_params_from_source must upgrade parameters that are float32 in the
+    source safetensors checkpoint but were downcast (e.g. to bfloat16) during loading.
+
+    Regression test for issue #5141: Kimi-K2.5 e_score_correction_bias is float32 in the
+    source checkpoint but gets cast to bfloat16 when loaded with torch_dtype="auto" because
+    the model class is missing _keep_in_fp32_modules = ["MoEGate"].
+    """
+    from quark.torch.utils.llm.model_preparation import _restore_fp32_params_from_source
+
+    fp32_val = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
+    bf16_val = torch.tensor([0.5, 1.5], dtype=torch.bfloat16)
+
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    save_file(
+        {"e_score_correction_bias": fp32_val, "weight": bf16_val},
+        str(source_dir / "model.safetensors"),
+        metadata={"format": "pt"},
+    )
+
+    # Simulate the downcast: model has e_score_correction_bias as bfloat16
+    # (as would happen when loading Kimi-K2.5 with torch_dtype="auto").
+    model = torch.nn.Module()
+    model.e_score_correction_bias = torch.nn.Parameter(fp32_val.to(torch.bfloat16))
+    model.weight = torch.nn.Parameter(bf16_val.clone())
+
+    assert model.e_score_correction_bias.dtype == torch.bfloat16
+    assert model.weight.dtype == torch.bfloat16
+
+    _restore_fp32_params_from_source(model, str(source_dir))
+
+    assert model.e_score_correction_bias.dtype == torch.float32, "e_score_correction_bias must be restored to float32"
+    assert torch.equal(model.e_score_correction_bias.data, fp32_val), "restored values must match source"
+    assert model.weight.dtype == torch.bfloat16, "bfloat16 params must remain bfloat16"
+
+
+def test_restore_fp32_params_from_source_sharded(tmp_path):
+    """
+    _restore_fp32_params_from_source must work for sharded safetensors checkpoints
+    (model.safetensors.index.json + multiple shard files), as used by large models like Kimi-K2.5.
+    """
+    import json
+
+    from quark.torch.utils.llm.model_preparation import _restore_fp32_params_from_source
+
+    fp32_val = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
+    bf16_val = torch.tensor([0.5, 1.5], dtype=torch.bfloat16)
+
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+
+    # Shard 1: contains the float32 param (e.g. gate bias in shard N of a large model).
+    save_file(
+        {"e_score_correction_bias": fp32_val},
+        str(source_dir / "model-00001-of-00002.safetensors"),
+        metadata={"format": "pt"},
+    )
+    # Shard 2: contains the bfloat16 weight.
+    save_file(
+        {"weight": bf16_val},
+        str(source_dir / "model-00002-of-00002.safetensors"),
+        metadata={"format": "pt"},
+    )
+    index = {
+        "metadata": {"total_size": 20},
+        "weight_map": {
+            "e_score_correction_bias": "model-00001-of-00002.safetensors",
+            "weight": "model-00002-of-00002.safetensors",
+        },
+    }
+    with open(source_dir / "model.safetensors.index.json", "w") as f:
+        json.dump(index, f)
+
+    model = torch.nn.Module()
+    model.e_score_correction_bias = torch.nn.Parameter(fp32_val.to(torch.bfloat16))
+    model.weight = torch.nn.Parameter(bf16_val.clone())
+
+    _restore_fp32_params_from_source(model, str(source_dir))
+
+    assert model.e_score_correction_bias.dtype == torch.float32
+    assert torch.equal(model.e_score_correction_bias.data, fp32_val)
+    assert model.weight.dtype == torch.bfloat16
+
+
+def test_restore_fp32_params_from_source_buffer(tmp_path):
+    """
+    _restore_fp32_params_from_source must also restore downcast float32 buffers, not just
+    parameters, since some model classes register correction biases as buffers.
+    """
+    from quark.torch.utils.llm.model_preparation import _restore_fp32_params_from_source
+
+    fp32_val = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
+
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    save_file(
+        {"e_score_correction_bias": fp32_val},
+        str(source_dir / "model.safetensors"),
+        metadata={"format": "pt"},
+    )
+
+    model = torch.nn.Module()
+    model.register_buffer("e_score_correction_bias", fp32_val.to(torch.bfloat16))
+
+    assert model.e_score_correction_bias.dtype == torch.bfloat16
+
+    _restore_fp32_params_from_source(model, str(source_dir))
+
+    assert model.e_score_correction_bias.dtype == torch.float32
+    assert torch.equal(model.e_score_correction_bias.data, fp32_val)
+
+
+def test_restore_fp32_params_from_source_no_safetensors_available(tmp_path):
+    """_restore_fp32_params_from_source must no-op when safetensors is not installed."""
+    from quark.torch.utils.llm import model_preparation
+
+    model = torch.nn.Module()
+    model.weight = torch.nn.Parameter(torch.tensor([0.5], dtype=torch.bfloat16))
+
+    with patch.object(model_preparation, "is_safetensors_available", return_value=False):
+        model_preparation._restore_fp32_params_from_source(model, str(tmp_path))
+
+    assert model.weight.dtype == torch.bfloat16
+
+
+@pytest.mark.parametrize(
+    "no_transformers",
+    [
+        pytest.param(True, id="transformers_unavailable"),
+        pytest.param(False, id="cached_file_lookup_raises"),
+    ],
+)
+def test_restore_fp32_params_from_source_unresolvable_ckpt_path_is_noop(tmp_path, no_transformers):
+    """
+    When ckpt_path doesn't exist locally and can't be resolved to a source checkpoint dir
+    (either because transformers is unavailable, or because the HF cache lookup raises for
+    a ckpt_path that isn't a cached HF repo id), it must be treated as best-effort and no-op.
+    """
+    from quark.torch.utils.llm import model_preparation
+
+    model = torch.nn.Module()
+    model.weight = torch.nn.Parameter(torch.tensor([0.5], dtype=torch.bfloat16))
+
+    with ExitStack() as stack:
+        if no_transformers:
+            stack.enter_context(patch.object(model_preparation, "is_transformers_available", return_value=False))
+        model_preparation._restore_fp32_params_from_source(model, "not-a-local-dir/and-not-a-hf-repo")
+
+    assert model.weight.dtype == torch.bfloat16
+
+
+def test_restore_fp32_params_from_source_no_safetensors_files(tmp_path):
+    """When the checkpoint dir has no safetensors files (e.g. pytorch_model.bin only), it must no-op."""
+    from quark.torch.utils.llm.model_preparation import _restore_fp32_params_from_source
+
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    (source_dir / "pytorch_model.bin").write_bytes(b"not-a-real-checkpoint")
+
+    model = torch.nn.Module()
+    model.weight = torch.nn.Parameter(torch.tensor([0.5], dtype=torch.bfloat16))
+
+    _restore_fp32_params_from_source(model, str(source_dir))
+
+    assert model.weight.dtype == torch.bfloat16
+
+
+def test_restore_fp32_params_from_source_unreadable_shard_is_skipped(tmp_path):
+    """A shard that fails to open (corrupt/unreadable) must be skipped rather than raising."""
+    import json
+
+    from quark.torch.utils.llm.model_preparation import _restore_fp32_params_from_source
+
+    fp32_val = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
+
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    save_file(
+        {"e_score_correction_bias": fp32_val},
+        str(source_dir / "model-00001-of-00002.safetensors"),
+        metadata={"format": "pt"},
+    )
+    # Corrupt shard: not a valid safetensors file, so safe_open raises SafetensorError.
+    (source_dir / "model-00002-of-00002.safetensors").write_bytes(b"not-a-real-safetensors-file")
+    index = {
+        "metadata": {"total_size": 20},
+        "weight_map": {
+            "e_score_correction_bias": "model-00001-of-00002.safetensors",
+            "weight": "model-00002-of-00002.safetensors",
+        },
+    }
+    with open(source_dir / "model.safetensors.index.json", "w") as f:
+        json.dump(index, f)
+
+    model = torch.nn.Module()
+    model.e_score_correction_bias = torch.nn.Parameter(fp32_val.to(torch.bfloat16))
+
+    _restore_fp32_params_from_source(model, str(source_dir))
+
+    # The good shard is still processed despite the corrupt one being skipped.
+    assert model.e_score_correction_bias.dtype == torch.float32
+    assert torch.equal(model.e_score_correction_bias.data, fp32_val)

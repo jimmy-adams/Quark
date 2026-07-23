@@ -174,3 +174,95 @@ def test_get_model_minimax_m3_vl_uses_image_text_loader(monkeypatch):
     assert model.registered_auto_class is None
     assert not model.training
     assert model_dtype is torch.float32
+
+
+def test_get_model_compressed_tensors_restores_fp32_params_when_auto(monkeypatch):
+    """
+    The compressed-tensors loading branch (used by e.g. Kimi-K2.5) returns early, before the
+    generic `AutoModelForCausalLM.from_pretrained` path's `_restore_fp32_params_from_source` call.
+    `get_model` must also invoke it in this branch when `data_type="auto"`, otherwise fp32
+    parameters downcast during compressed-tensors loading (e.g. `e_score_correction_bias`) are
+    never restored.
+    """
+    ckpt_path = "moonshotai/Kimi-K2.5"
+    config = SimpleNamespace(model_type="kimi_k25")
+    calls = {}
+
+    class DummyAutoConfig:
+        @staticmethod
+        def from_pretrained(path, **kwargs):
+            return config
+
+    class DummyModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.config = SimpleNamespace(_name_or_path="")
+            self.weight = torch.nn.Parameter(torch.ones(1, dtype=torch.bfloat16))
+
+    def dummy_load_from_compressed_tensors(**kwargs):
+        calls["load_from_compressed_tensors"] = kwargs
+        return DummyModel()
+
+    monkeypatch.setattr(model_preparation_module, "AutoConfig", DummyAutoConfig)
+    monkeypatch.setattr(model_preparation_module, "_is_compressed_tensors_model", lambda _: True)
+    monkeypatch.setattr(model_preparation_module, "_load_from_compressed_tensors", dummy_load_from_compressed_tensors)
+    monkeypatch.setattr(
+        model_preparation_module,
+        "_restore_fp32_params_from_source",
+        lambda model, path: calls.setdefault("restore_fp32_params", (model, path)),
+    )
+
+    model, model_dtype = get_model(
+        ckpt_path=ckpt_path,
+        data_type="auto",
+        device="cpu",
+        multi_gpu=False,
+        multi_device=False,
+        attn_implementation="eager",
+        trust_remote_code=True,
+    )
+
+    assert "restore_fp32_params" in calls, (
+        "_restore_fp32_params_from_source must be called for the compressed-tensors branch"
+    )
+    assert calls["restore_fp32_params"] == (model, ckpt_path)
+    assert model_dtype is None
+
+
+def test_get_model_compressed_tensors_skips_restore_fp32_params_when_not_auto(monkeypatch):
+    """When data_type is not "auto", the compressed-tensors branch must not attempt to restore fp32 params."""
+    ckpt_path = "moonshotai/Kimi-K2.5"
+    config = SimpleNamespace(model_type="kimi_k25")
+    calls = {}
+
+    class DummyAutoConfig:
+        @staticmethod
+        def from_pretrained(path, **kwargs):
+            return config
+
+    class DummyModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.config = SimpleNamespace(_name_or_path="")
+            self.weight = torch.nn.Parameter(torch.ones(1, dtype=torch.bfloat16))
+
+    monkeypatch.setattr(model_preparation_module, "AutoConfig", DummyAutoConfig)
+    monkeypatch.setattr(model_preparation_module, "_is_compressed_tensors_model", lambda _: True)
+    monkeypatch.setattr(model_preparation_module, "_load_from_compressed_tensors", lambda **kwargs: DummyModel())
+    monkeypatch.setattr(
+        model_preparation_module,
+        "_restore_fp32_params_from_source",
+        lambda model, path: calls.setdefault("restore_fp32_params", (model, path)),
+    )
+
+    get_model(
+        ckpt_path=ckpt_path,
+        data_type="bfloat16",
+        device="cpu",
+        multi_gpu=False,
+        multi_device=False,
+        attn_implementation="eager",
+        trust_remote_code=True,
+    )
+
+    assert "restore_fp32_params" not in calls

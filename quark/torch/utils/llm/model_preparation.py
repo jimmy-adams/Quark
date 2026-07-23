@@ -2,9 +2,12 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import json
 import os
 import random
 import sys
+from collections import defaultdict
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -12,6 +15,7 @@ from tqdm import tqdm
 
 from quark.common.utils.import_utils import (
     is_psutil_available,
+    is_safetensors_available,
     is_torch_available,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
@@ -24,6 +28,9 @@ from quark.torch.utils.llm.preprocessing import maybe_save_preprocessors
 
 if is_psutil_available():
     import psutil  # type: ignore[import-untyped]
+
+if is_safetensors_available():
+    import safetensors
 
 if is_torch_available():
     import torch
@@ -376,6 +383,8 @@ def get_model(
         )
         model.config._name_or_path = ckpt_path
         model.eval()
+        if data_type == "auto":
+            _restore_fp32_params_from_source(model, ckpt_path)
         return model, None
 
     # ``--multi_gpu`` and ``--multi_device`` both produce multi-GPU placement; treat
@@ -514,7 +523,95 @@ def get_model(
     model.eval()  # type: ignore[no-untyped-call]
     model_dtype = next(model.parameters()).dtype
 
+    if data_type == "auto":
+        _restore_fp32_params_from_source(model, ckpt_path)
+
     return model, model_dtype
+
+
+def _restore_fp32_params_from_source(model: "nn.Module", ckpt_path: str) -> None:
+    """
+    Restore parameters/buffers that are float32 in the source checkpoint but were downcast
+    during loading (e.g. Kimi-K2.5 missing _keep_in_fp32_modules = ["MoEGate"] causes
+    e_score_correction_bias to be silently cast to bfloat16 with torch_dtype="auto").
+
+    Reads only safetensors headers (via lazy tensor slices) to detect mismatches; full
+    tensor data is loaded only for the affected parameters.
+    """
+    if not is_safetensors_available():
+        return
+
+    # Resolve ckpt_path: local directory first, then HuggingFace cache.
+    source_dir = Path(ckpt_path)
+    if not source_dir.exists():
+        if not is_transformers_available():
+            return
+        try:
+            from transformers.utils import cached_file  # type: ignore[attr-defined]
+
+            local_config = cached_file(ckpt_path, "config.json", local_files_only=True)
+            source_dir = Path(local_config).parent
+        except Exception:
+            # Best-effort restore: e.g. the model wasn't loaded from a locally cached HF repo.
+            # Not finding a source checkpoint to compare against is not an error condition.
+            logger.info(
+                "[restore_fp32_params] Could not resolve source dir for %s, skipping.",
+                ckpt_path,
+                allow_duplicate=False,
+            )
+            return
+
+    index_path = source_dir / "model.safetensors.index.json"
+    single_path = source_dir / "model.safetensors"
+    if index_path.exists():
+        with open(index_path) as f:
+            shard_names: list[str] = list(set(json.load(f)["weight_map"].values()))
+    elif single_path.exists():
+        shard_names = ["model.safetensors"]
+    else:
+        # E.g. the checkpoint is stored as pytorch_model.bin instead of safetensors.
+        logger.info(
+            "[restore_fp32_params] No safetensors files found under %s, skipping.",
+            source_dir,
+            allow_duplicate=False,
+        )
+        return
+
+    # Collect float32 keys from source checkpoint headers (no tensor data loaded).
+    fp32_keys_to_shard_name: dict[str, Path] = {}
+    for shard_name in shard_names:
+        shard_path = source_dir / shard_name
+        try:
+            with safetensors.safe_open(str(shard_path), framework="pt", device="cpu") as f:
+                for key in f.keys():  # noqa: SIM118
+                    if f.get_slice(key).get_dtype() == "F32":
+                        fp32_keys_to_shard_name[key] = shard_path
+        except (OSError, safetensors.SafetensorError):
+            logger.warning("[restore_fp32_params] Could not read header from %s, skipping.", shard_path)
+            continue
+
+    model_params = dict(model.named_parameters())
+    model_params.update(model.named_buffers())
+    downcast_keys = [k for k in fp32_keys_to_shard_name if k in model_params and model_params[k].dtype != torch.float32]
+    if not downcast_keys:
+        return
+
+    logger.warning(
+        "[restore_fp32_params] %d parameter(s) are float32 in source but downcast during loading "
+        "(likely missing _keep_in_fp32_modules). Restoring: %s%s",
+        len(downcast_keys),
+        downcast_keys[:10],
+        " ..." if len(downcast_keys) > 10 else "",
+    )
+    keys_by_shard: dict[Path, list[str]] = defaultdict(list)
+    for key in downcast_keys:
+        keys_by_shard[fp32_keys_to_shard_name[key]].append(key)
+    for shard_path, keys in keys_by_shard.items():
+        with safetensors.safe_open(str(shard_path), framework="pt", device="cpu") as f:
+            for key in keys:
+                param = model_params[key]
+                # Use .data = to preserve float32 dtype; .copy_() would cast to the existing bfloat16.
+                param.data = f.get_tensor(key).to(param.device)
 
 
 def create_model_skeleton(
