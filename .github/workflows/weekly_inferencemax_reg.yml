@@ -1147,6 +1147,102 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: MiniMax-M3
+              model_path_suffix: MiniMaxAI/MiniMax-M3
+              quant_scheme: mxfp4
+              # quant_scheme is supplied via the matrix field above (the harness
+              # prepends --quant_scheme), so it is intentionally omitted here.
+              base_params: "--exclude_layers *lm_head *vision_tower* *multi_modal_projector* *patch_merge_mlp* *block_sparse_moe.gate *self_attn* *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              transformers_version: "5.12.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Server mode; gsm8k driven via the chat-completions endpoint
+              # (eval_chat_completions=true adds local-chat-completions +
+              # /v1/chat/completions + --apply_chat_template --fewshot_as_multiturn).
+              # PPL stays on plain /v1/completions.
+              eval_backend: "lm_eval"
+              eval_chat_completions: true
+              eval_tp_size: 8
+              eval_trust_remote_code: true
+              eval_gsm8k: true
+              eval_gsm8k_num_fewshot: 5
+              eval_batch_size: "1"
+              # model / base_url supplied by the harness; only in-request knobs here.
+              eval_gsm8k_model_args_extra: "num_concurrent=32,max_gen_toks=16384"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              # -tp and --trust-remote-code are added by the harness; do not repeat here.
+              eval_vllm_serve_args: "--block-size 128 --attention-backend TRITON_ATTN --mm-encoder-tp-mode data --mm-encoder-attn-backend ROCM_AITER_FA --tool-call-parser minimax_m3 --enable-auto-tool-choice --reasoning-parser minimax_m3 --moe-backend emulation --skip-mm-profiling"
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+              eval_vllm_reinstall_from_source: "false"
+              # Image (built 06/11) predates vLLM PR #45794 (merged 06/17), which
+              # adds MiniMax-M3 MXFP4 packed_modules_mapping + swiglu params and is
+              # REQUIRED to load this checkpoint (otherwise weight loading aborts
+              # with param_data.shape != loaded_weight.shape). Pure-Python fix
+              # applied in place on top of the image's vLLM; no rebuild needed.
+              eval_vllm_patch_urls: "https://github.com/vllm-project/vllm/pull/45794.diff"
+              eval_vllm_image_name: "rocm/pytorch-private:vllm-hy-mm-06112026"
+              # Internals verified from the running container: ROCm 7.2.3,
+              # torch 2.10.0, python 3.12, vLLM 0.22.1rc1.dev26.
+              eval_vllm_selector_vllm_version: "0.22.1rc1.dev26"
+              eval_vllm_accelerator_version: rocm-7.2
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.10.0"
+            # Same MiniMax-M3 source as the w_mxfp4_a_mxfp4 entry above; only the
+            # attention precision differs: MoE stays mxfp4, self_attn (q/k/v/o_proj)
+            # is overridden to ptpc_fp8 (--layer_quant_scheme '*self_attn*' ptpc_fp8),
+            # so self_attn is NOT in --exclude_layers here. Reproduces
+            # amd/MiniMax-M3-MXFP4-AttnFP8. Both mxfp4 and ptpc_fp8 are native Quark
+            # schemes, so no customized_cfg change is needed.
+            - cfg_name: "w_mxfp4_attn_fp8"
+              model_name: MiniMax-M3
+              model_path_suffix: MiniMaxAI/MiniMax-M3
+              quant_scheme: mxfp4
+              base_params: "--layer_quant_scheme '*self_attn*' ptpc_fp8 --exclude_layers *lm_head *vision_tower* *multi_modal_projector* *patch_merge_mlp* *block_sparse_moe.gate *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization --skip_evaluation"
+              transformers_version: "5.12.0"
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+              runner: MI325
+              eval_with_vllm: true
+              # Server mode; gsm8k driven via the chat-completions endpoint
+              # (eval_chat_completions=true adds local-chat-completions +
+              # /v1/chat/completions + --apply_chat_template --fewshot_as_multiturn).
+              # PPL stays on plain /v1/completions.
+              eval_backend: "lm_eval"
+              eval_chat_completions: true
+              eval_tp_size: 8
+              eval_trust_remote_code: true
+              eval_gsm8k: true
+              eval_gsm8k_num_fewshot: 5
+              eval_batch_size: "1"
+              eval_gsm8k_model_args_extra: "num_concurrent=32,max_gen_toks=16384"
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              eval_vllm_serve_args: "--block-size 128 --attention-backend TRITON_ATTN --mm-encoder-tp-mode data --mm-encoder-attn-backend ROCM_AITER_FA --tool-call-parser minimax_m3 --enable-auto-tool-choice --reasoning-parser minimax_m3 --moe-backend emulation --skip-mm-profiling"
+              eval_lm_eval_install: "true"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.12"
+              eval_vllm_reinstall_from_source: "false"
+              # Image (built 06/11) predates vLLM PR #45794 (merged 06/17), which
+              # adds MiniMax-M3 MXFP4 packed_modules_mapping + swiglu params and is
+              # REQUIRED to load this checkpoint (otherwise weight loading aborts
+              # with param_data.shape != loaded_weight.shape). Pure-Python fix
+              # applied in place on top of the image's vLLM; no rebuild needed.
+              eval_vllm_patch_urls: "https://github.com/vllm-project/vllm/pull/45794.diff"
+              eval_vllm_image_name: "rocm/pytorch-private:vllm-hy-mm-06112026"
+              # Internals verified from the running container: ROCm 7.2.3,
+              # torch 2.10.0, python 3.12, vLLM 0.22.1rc1.dev26.
+              eval_vllm_selector_vllm_version: "0.22.1rc1.dev26"
+              eval_vllm_accelerator_version: rocm-7.2
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.10.0"
             # Step-3.5-Flash temporarily disabled: model setup is complex
             # (custom vLLM image + vLLM source rebuild at de7dd63 +
             # QUARK_MXFP4_IMPL=triton). Re-enable once the recipe is stable.
@@ -1394,6 +1490,15 @@ jobs:
           GSM8K_NUM_QUESTIONS: ${{ matrix.eval_gsm8k_num_questions || '1000' }}
           EVAL_PPL: ${{ matrix.eval_ppl || 'false' }}
           PPL_MODEL_ARGS_EXTRA: ${{ matrix.eval_ppl_model_args_extra || '' }}
+          # Opt-in (lm_eval backend): drive gsm8k via the chat-completions endpoint
+          # (local-chat-completions + /v1/chat/completions + --apply_chat_template
+          # --fewshot_as_multiturn). PPL stays on plain completions. format(...)
+          # avoids the GH-Actions quirk where `null == false` is truthy.
+          EVAL_CHAT_COMPLETIONS: ${{ format('{0}', matrix.eval_chat_completions) == 'true' && 'true' || 'false' }}
+          # Optional space-separated unified-diff URLs (e.g. a GitHub PR .diff)
+          # applied in place on top of the image's vLLM before serving. Empty by
+          # default; used to carry post-image-build pure-Python vLLM fixes.
+          EVAL_VLLM_PATCH_URLS: ${{ matrix.eval_vllm_patch_urls || '' }}
           # Default true: vLLM serve gets --trust-remote-code AND lm_eval gets
           # --trust_remote_code (auto-merges into model_args). Set matrix entry to
           # `false` to opt out per case. format(...) avoids the GH-Actions quirk
@@ -1467,6 +1572,8 @@ jobs:
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e EVAL_TRANSFORMERS_PIP_SPEC="${EVAL_TRANSFORMERS_PIP_SPEC}" \
           -e EVAL_CLEAN_AITER_JIT_CACHE=${EVAL_CLEAN_AITER_JIT_CACHE} \
+          -e EVAL_CHAT_COMPLETIONS=${EVAL_CHAT_COMPLETIONS} \
+          -e EVAL_VLLM_PATCH_URLS="${EVAL_VLLM_PATCH_URLS}" \
           --entrypoint /bin/bash \
           ${{ steps.docker-pull-vllm-eval.outputs.image }} \
           "${GITHUB_WORKSPACE}/tools/ci/run_llm_eval_with_vllm.sh" \

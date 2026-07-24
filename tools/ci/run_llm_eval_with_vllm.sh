@@ -9,6 +9,8 @@ usage() {
     echo "  eval_gsm8k:   true|false – whether to run the gsm8k task"
     echo "  eval_ppl:     true|false – whether to additionally run the wikitext PPL task"
     echo "  eval_backend: lm_eval (server + local-completions), gsm8k_eval (server + gsm8k_eval.py), or lm_eval_vllm (offline lm_eval --model vllm; no vllm serve)"
+    echo "  EVAL_CHAT_COMPLETIONS (env, lm_eval backend only): true drives gsm8k via local-chat-completions + /v1/chat/completions with --apply_chat_template --fewshot_as_multiturn (PPL stays on plain /v1/completions)"
+    echo "  EVAL_VLLM_PATCH_URLS (env): optional space-separated unified-diff URLs (e.g. a GitHub PR .diff) applied in place on top of the installed vLLM before serving; empty = no patching"
     echo "  gsm8k_gen_kwargs: optional comma-separated value for lm_eval --gen_kwargs (e.g. temperature=1.0,top_p=0.95,top_k=40)"
     echo "  eval_trust_remote_code: true|false – when true, add lm_eval CLI flag --trust_remote_code (auto-merges into model_args)"
     echo "  transformers_pip_spec: optional pip spec installed before evaluation (e.g. 'transformers==5.3.0' or"
@@ -59,6 +61,43 @@ install_vllm_from_source() {
     popd > /dev/null
 }
 
+# Apply one or more patches (space-separated URLs to unified diffs, e.g. a
+# GitHub PR ".diff") on top of the *already-installed* vLLM, in place, without
+# rebuilding. Intended for pure-Python fixes that landed after the image was
+# built (e.g. vLLM PR #45794, which adds MiniMax-M3 MXFP4 packed_modules_mapping
+# + swiglu params and is required for that model to load). No-op when the
+# argument is empty (the matrix default). Fails hard if a patch cannot be
+# applied so a silently-unpatched run never produces misleading results.
+apply_vllm_patches() {
+    local urls="$1"
+    [ -z "${urls}" ] && return 0
+    local pkg_parent
+    pkg_parent="$(python -c 'import os, vllm; print(os.path.dirname(os.path.dirname(vllm.__file__)))')"
+    if [ -z "${pkg_parent}" ] || [ ! -d "${pkg_parent}/vllm" ]; then
+        log_error "Cannot locate installed vLLM package dir to patch (pkg_parent='${pkg_parent}')."
+        exit 1
+    fi
+    log_info "Applying vLLM patch(es) in place under ${pkg_parent} ..."
+    local url patch_file
+    for url in ${urls}; do
+        patch_file="$(mktemp /tmp/vllm_patch_XXXXXX.diff)"
+        log_info "Downloading vLLM patch: ${url}"
+        if ! curl -fsSL "${url}" -o "${patch_file}"; then
+            log_error "Failed to download vLLM patch: ${url}"
+            exit 1
+        fi
+        # -p1 strips the a/ b/ prefixes so a/vllm/... maps to <site-packages>/vllm/...
+        if patch -p1 -d "${pkg_parent}" --forward < "${patch_file}"; then
+            log_info "Applied vLLM patch: ${url}"
+        elif patch -p1 -d "${pkg_parent}" -R --dry-run < "${patch_file}" > /dev/null 2>&1; then
+            log_info "vLLM patch already present; skipping: ${url}"
+        else
+            log_error "Failed to apply vLLM patch: ${url}"
+            exit 1
+        fi
+    done
+}
+
 resolve_gsm8k_eval_script() {
     local local_script="${VLLM_SRC_DIR}/tests/evals/gsm8k/gsm8k_eval.py"
     local ref="${VLLM_GSM8K_EVAL_REF}"
@@ -87,6 +126,35 @@ resolve_gsm8k_eval_script() {
     echo "${cached_script}"
 }
 
+purge_stale_site_package() {
+    # Force-remove a package's installed files (top-level dir + dist-info /
+    # egg-info) from site-packages so a subsequent `pip install` is a clean fresh
+    # install rather than an upgrade. Works around pip aborting an upgrade with
+    # "OSError: [Errno 39] Directory not empty" on eval images whose preinstalled
+    # packages left untracked files behind (observed for onnx's
+    # backend/test/data/... tree and transformers' models/<arch> dirs). Uses
+    # sysconfig to locate site-packages (no hardcoded path) and is best-effort:
+    # a no-op when the package is absent. The <pkg>-* globs only match the exact
+    # package (e.g. "onnx-*.dist-info" does not match "onnxruntime-*").
+    local pkg="$1"
+    pip uninstall -y "${pkg}" > /dev/null 2>&1 || true
+    PURGE_PKG="${pkg}" python3 - <<'PY' 2>/dev/null || true
+import glob, os, shutil, sysconfig
+pkg = os.environ["PURGE_PKG"]
+targets = set()
+for key in ("purelib", "platlib"):
+    site_dir = sysconfig.get_paths().get(key)
+    if not site_dir:
+        continue
+    for pat in (pkg, f"{pkg}-*.dist-info", f"{pkg}-*.egg-info"):
+        targets.update(glob.glob(os.path.join(site_dir, pat)))
+for path in targets:
+    shutil.rmtree(path, ignore_errors=True)
+    if os.path.exists(path):
+        print(f"[warn] could not fully remove stale {pkg} path: {path}")
+PY
+}
+
 install_lm_eval() {
     # Accepts a whitespace-separated list of pip specs so callers can install
     # auxiliary deps (e.g. ray, which lm_eval/models/vllm_causallms.py imports
@@ -109,6 +177,10 @@ install_transformers() {
         log_info "No transformers pip spec provided; using image-preinstalled transformers."
         return 0
     fi
+    # Same "Directory not empty" upgrade hazard as onnx above: bumping the image's
+    # preinstalled transformers (e.g. 5.11.0 -> 5.12.0) aborts on untracked
+    # transformers/models/<arch> dirs. Purge first so this is a clean fresh install.
+    purge_stale_site_package transformers
     log_info "Installing transformers via pip spec: ${pip_spec}"
     pip install --no-cache-dir "${pip_spec}"
 }
@@ -127,6 +199,12 @@ install_quark_runtime() {
 
     log_info "Reinstalling Quark runtime for vLLM ..."
     pip uninstall -y amd-quark quark > /dev/null 2>&1 || true
+
+    # amd-quark depends on a newer onnx than some eval images ship; pip's UPGRADE
+    # (uninstall old onnx) aborts with "OSError: [Errno 39] Directory not empty"
+    # on the image's untracked onnx/backend/test/data/... tree. Purge onnx first
+    # so the quark install lays down a clean fresh onnx (no uninstall step).
+    purge_stale_site_package onnx
 
     # Prefer the wheel built in quantization stage for exact version parity.
     # Typical path: <workspace_root_dir>/output_whl/amd_quark-*.whl
@@ -359,25 +437,36 @@ run_lm_eval() {
     local batch_size="${8:-1}"
     local task_model_args_extra="${9:-}"
     local trust_remote_code="${10:-false}"
+    local use_chat="${11:-false}"
     local model_args
     local lm_eval_log
     local lm_eval_results
     local -a eval_cmd=()
+    local lm_eval_model_type="local-completions"
+    local endpoint="/v1/completions"
+    if is_true "${use_chat}"; then
+        lm_eval_model_type="local-chat-completions"
+        endpoint="/v1/chat/completions"
+    fi
 
-    model_args="model=${model_name},base_url=${server_url}/v1/completions"
+    model_args="model=${model_name},base_url=${server_url}${endpoint}"
     if [ -n "${task_model_args_extra}" ]; then
         model_args="${model_args},${task_model_args_extra}"
     fi
-    log_info "Running lm_eval (task=${task}) ..."
+    log_info "Running lm_eval (task=${task}, model=${lm_eval_model_type}) ..."
     lm_eval_results="${output_dir}/lm_eval_${output_label}_results.json"
     eval_cmd=(
         lm_eval
-        --model local-completions
+        --model "${lm_eval_model_type}"
         --model_args "${model_args}"
         --tasks "${task}"
         --batch_size "${batch_size}"
         --output_path "${lm_eval_results}"
     )
+
+    if is_true "${use_chat}"; then
+        eval_cmd+=(--apply_chat_template --fewshot_as_multiturn)
+    fi
 
     if [ -n "${num_fewshot}" ]; then
         eval_cmd+=(--num_fewshot "${num_fewshot}")
@@ -521,8 +610,17 @@ main() {
     local eval_batch_size="${10:-${EVAL_BATCH_SIZE:-1}}"
     local gsm8k_model_args_extra="${11:-${GSM8K_MODEL_ARGS_EXTRA:-}}"
     local eval_backend="${12:-${EVAL_BACKEND:-lm_eval}}"
+    # Opt-in (env-only): for the lm_eval backend, drive the generative task via the
+    # chat-completions endpoint (local-chat-completions + /v1/chat/completions) with
+    # --apply_chat_template --fewshot_as_multiturn. Default false = plain
+    # local-completions. Only affects gsm8k; PPL stays on plain /v1/completions
+    # since chat endpoints can't serve loglikelihood_rolling.
+    local eval_chat_completions="${EVAL_CHAT_COMPLETIONS:-false}"
     local gsm8k_num_questions="${13:-${GSM8K_NUM_QUESTIONS:-1000}}"
     local vllm_reinstall_from_source="${14:-${VLLM_REINSTALL_FROM_SOURCE:-true}}"
+    # Optional space-separated unified-diff URLs applied in place on top of the
+    # installed vLLM (see apply_vllm_patches). Empty = no patching (default).
+    local vllm_patch_urls="${EVAL_VLLM_PATCH_URLS:-}"
     local lm_eval_install="${15:-${LM_EVAL_INSTALL:-true}}"
     local lm_eval_pip_spec="${16:-${LM_EVAL_PIP_SPEC:-lm-eval}}"
     local eval_ppl="${17:-${EVAL_PPL:-false}}"
@@ -556,6 +654,7 @@ main() {
     log_info "gsm8k_gen_kwargs=${gsm8k_gen_kwargs:-<none>}"
     log_info "gsm8k_num_questions=${gsm8k_num_questions}"
     log_info "eval_ppl=${eval_ppl}"
+    log_info "eval_chat_completions=${eval_chat_completions}"
     log_info "ppl_model_args_extra=${ppl_model_args_extra:-<none>}"
     log_info "eval_trust_remote_code=${eval_trust_remote_code}"
     log_info "output_dir=${output_dir}"
@@ -563,6 +662,7 @@ main() {
     log_info "vllm_serve_args=${vllm_serve_args:-<none>}"
     log_info "vllm_env_vars=${vllm_env_vars:-<none>}"
     log_info "vllm_reinstall_from_source=${vllm_reinstall_from_source}"
+    log_info "vllm_patch_urls=${vllm_patch_urls:-<none>}"
     log_info "lm_eval_install=${lm_eval_install}"
     log_info "lm_eval_pip_spec=${lm_eval_pip_spec}"
     log_info "transformers_pip_spec=${transformers_pip_spec:-<image default>}"
@@ -581,6 +681,9 @@ main() {
     else
         log_info "Skipping vLLM reinstall from source; using image preinstalled vLLM."
     fi
+    # Apply any in-place vLLM source patches on top of whichever vLLM is now
+    # installed (image-preinstalled or freshly built above), before serving.
+    apply_vllm_patches "${vllm_patch_urls}"
     install_quark_runtime
     # Order matters: align transformers AFTER vllm/quark so any older transformers
     # pulled in by those installs gets overridden to the quant-side version.
@@ -648,7 +751,7 @@ main() {
             fi
             resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
             if is_true "${eval_gsm8k}"; then
-                run_lm_eval "${resolved_model_name}" "${server_url}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${eval_trust_remote_code}"
+                run_lm_eval "${resolved_model_name}" "${server_url}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${eval_trust_remote_code}" "${eval_chat_completions}"
             else
                 log_info "eval_gsm8k=false, skipping gsm8k task."
             fi

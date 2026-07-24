@@ -290,6 +290,25 @@ mappings:
     is_public: false
     description: Private vLLM ROCm image for GLM-5 / GLM-5.1 evaluation
 
+  # MiniMax-M3 multimodal evaluation image. Internals verified from the running
+  # container: ROCm 7.2.3 (hip 7.2.53211), torch 2.10.0, python 3.12,
+  # vLLM 0.22.1rc1.dev26. Private on docker.io (only pullable while logged in),
+  # so is_public: false -> CI logs in with the DOCKER_ROCM_VLLM_PRIVATE_* secrets
+  # before pulling.
+  - image_name: rocm/pytorch-private:vllm-hy-mm-06112026
+    vllm_version: "0.22.1rc1.dev26"
+    accelerator_version: rocm-7.2
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.10.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/pytorch-private
+    tag: "vllm-hy-mm-06112026"
+    is_public: false
+    description: Private vLLM ROCm image for MiniMax-M3 multimodal evaluation
+
   - image_name: vllm/vllm-openai-rocm:v0.14.0
     vllm_version: "0.14.0"
     accelerator_version: rocm-7.0
