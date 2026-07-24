@@ -56,10 +56,15 @@ COPY ../../utils.sh /tmp/utils.sh
 # zip: required by tools/packaging.sh's docs-bundling phase; the manylinux
 # base doesn't ship it (apt-fallback in packaging.sh fails on AlmaLinux 8).
 # pandoc: required by nbconvert during the docs build (build_docs.sh ->
-# install_pandoc.sh). Baking it in lets ``command -v pandoc`` short-circuit the
-# runtime installer so the build never depends on GitHub/conda at CI time.
-# pandoc lives in EPEL on el8, so enable it first.
-RUN dnf install -y epel-release && dnf install -y zip pandoc && dnf clean all
+# install_pandoc.sh). On el8 the pandoc RPM lives in the PowerTools (CRB) repo,
+# not EPEL. The rocm manylinux base has PowerTools enabled (so pandoc installs
+# fine there), but the cpu/cuda bases do not -- hence the
+# "No match for argument: pandoc" failure seen on those images. Enable
+# powertools for this install so pandoc resolves on every base. Baking it in
+# lets ``command -v pandoc`` short-circuit the runtime installer
+# (docs/install_pandoc.sh) so the docs build never fetches pandoc per run.
+RUN dnf install -y --enablerepo=powertools zip pandoc && dnf clean all && \
+    pandoc --version | head -n1
 
 # Install the wheel-build tooling + torch/ort build deps into the native
 # manylinux interpreter matching PYTHON_VERSION (e.g. 3.13 -> cp313-cp313),
