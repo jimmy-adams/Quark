@@ -388,7 +388,7 @@ jobs:
           -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          -e WORKSPACE_ROOT_DIR=${{ github.workspace }} \
           -e FREQUENCY=${FREQUENCY} \
           -e EVAL_N_SAMPLES=${EVAL_N_SAMPLES} \
           -e CALIB_N_SAMPLES=${CALIB_N_SAMPLES} \
@@ -396,8 +396,8 @@ jobs:
           rocm/pytorch:rocm6.4.4_ubuntu24.04_py3.12_pytorch_release_2.7.1 \
           bash -c '
             set -e
-            echo "The folder dir is: ${WORKSPACE_ROOT_DIR}"
-            cd "${WORKSPACE_ROOT_DIR}"
+            echo "The folder dir is: ${{ github.workspace }}"
+            cd "${{ github.workspace }}"
 
             pip install -r tools/ci/requirements.txt
 
@@ -407,9 +407,9 @@ jobs:
 
             echo "[INFO] Analyzing regression results..."
             python tools/ci/analyze_onnx_reg_results.py \
-              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
-              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
-              "${WORKSPACE_ROOT_DIR}/tools/ci/golden" \
+              "${{ github.workspace }}/logs_regression_test" \
+              "${{ github.workspace }}/logs_regression_test" \
+              "${{ github.workspace }}/tools/ci/golden" \
               weekly_timm
 
             echo "[INFO] Building sphinx report..."
