@@ -217,6 +217,7 @@ ExtendedQuantFormat
 ExtendedQuantType
 ExtendedQuantizeLinear
 ExtraOpTypesToQuantize
+FFN
 FID
 FP16
 FP4
@@ -726,6 +727,7 @@ Utils
 V4
 VAE
 VL
+VLM
 VLMs
 VMAF
 Vaiml
