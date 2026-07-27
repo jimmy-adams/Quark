@@ -413,8 +413,10 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 4
               eval_gsm8k: true
+              eval_ppl: true
               eval_gsm8k_num_fewshot: 5
               eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
               eval_vllm_selector_vllm_version: "0.17.0"
               eval_vllm_accelerator_version: rocm-7.0
@@ -1131,6 +1133,13 @@ jobs:
               eval_backend: "gsm8k_eval"
               eval_tp_size: 4
               eval_gsm8k: true
+              # PPL runs as a follow-up lm_eval wikitext pass against the same
+              # vLLM server; gsm8k_eval.py itself only covers gsm8k.
+              eval_ppl: true
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
+              # gsm8k_eval doesn't install lm-eval by default; pin it so the PPL
+              # pass has the same lm-eval as the rest of the M2.x / K2.x family.
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
               # Per dev: MiniMax-M2.7 needs minimax_m2 tool-call + the
               # minimax_m2_append_think reasoning parser at serve time so
               # gsm8k_eval.py's chat-completions requests parse correctly.
@@ -1289,11 +1298,25 @@ jobs:
               require_gpu_count: 1
               runner: MI325
               eval_with_vllm: true
-              # Offline mode: lm_eval drives vLLM in-process via --model vllm; no vllm serve.
-              eval_backend: "lm_eval_vllm"
+              # Online mode: vllm serve + lm_eval local-completions over /v1/completions.
+              # Switched from offline lm_eval_vllm so the server's own scheduler
+              # (chunked prefill / max_num_batched_tokens) paces the PPL prefill and
+              # avoids the offline full-vocab-logprobs OOM. No vLLM serve args added;
+              # the server uses its defaults.
+              eval_backend: "lm_eval"
+              # TP=4: in online mode the server paces the PPL prefill, so the
+              # offline-only OOM that previously forced TP=8 no longer applies.
               eval_tp_size: 4
               eval_gsm8k: true
+              eval_ppl: true
+              # Online mode: the server paces the PPL prefill, so gsm8k and PPL
+              # share a single batch size (auto).
               eval_batch_size: "auto"
+              # lm_eval client-side args (NOT vLLM serve args): num_concurrent=32
+              # parallelizes the HTTP requests (default is serial => ~30s/req),
+              # tokenized_requests=False sends raw text for gsm8k. Mirrors Kimi-K2.5.
+              eval_gsm8k_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260417"
               eval_vllm_selector_vllm_version: "0.19.1rc1.dev369+gb1dc87a09"
               eval_vllm_accelerator_version: rocm-7.2.1
@@ -1302,7 +1325,10 @@ jobs:
               eval_vllm_pytorch_version: "2.10.0"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "true"
-              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
+              # Offline lm_eval --model vllm imports `ray` at module load
+              # (lm_eval/models/vllm_causallms.py), which the eval image doesn't
+              # ship, so include it here alongside lm-eval.
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11 ray"
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           python3 -c "

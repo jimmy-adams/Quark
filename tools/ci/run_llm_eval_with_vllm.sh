@@ -286,6 +286,25 @@ is_true() {
     esac
 }
 
+# Decide whether an eval task actually succeeded. The exit code alone is NOT
+# reliable: lm_eval / vLLM can print a fatal traceback (EngineDeadError, a HIP /
+# CUDA OOM, or a crashed WorkerProc) and STILL exit 0, which would let a broken
+# run pass CI. So we fail on a non-zero status OR any known fatal marker found in
+# the captured task log.
+EVAL_FATAL_LOG_MARKERS="${EVAL_FATAL_LOG_MARKERS:-EngineDeadError|EngineCore encountered a fatal error|WorkerProc hit an exception|(HIP|CUDA) out of memory|OutOfMemoryError}"
+eval_task_status() {
+    local status="$1"
+    local log_file="$2"
+    if [ "${status}" -ne 0 ]; then
+        return "${status}"
+    fi
+    if [ -f "${log_file}" ] && grep -Eq "${EVAL_FATAL_LOG_MARKERS}" "${log_file}"; then
+        log_error "Fatal runtime error detected in ${log_file} despite exit code 0; treating task as failed."
+        return 1
+    fi
+    return 0
+}
+
 clean_aiter_jit_cache_if_requested() {
     # aiter ships per-arch HIP-JIT artifacts under <aiter_pkg>/jit/*.so. When the
     # eval container was built against a different gfx target (e.g. gfx90a for
@@ -485,6 +504,11 @@ run_lm_eval() {
     log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
     log_command "lm_eval command" "${eval_cmd[@]}"
     "${eval_cmd[@]}" 2>&1 | tee "${lm_eval_log}"
+    # Use PIPESTATUS[0] (lm_eval), not tee's; and also scan the log because
+    # lm_eval can crash (EngineDeadError / OOM) yet still exit 0.
+    local lm_eval_status="${PIPESTATUS[0]}"
+    eval_task_status "${lm_eval_status}" "${lm_eval_log}"
+    return $?
 }
 
 run_lm_eval_vllm() {
@@ -540,6 +564,11 @@ run_lm_eval_vllm() {
     log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
     log_command "lm_eval command" "${eval_cmd[@]}"
     "${eval_cmd[@]}" 2>&1 | tee "${lm_eval_log}"
+    # Use PIPESTATUS[0] (lm_eval), not tee's; and also scan the log because
+    # lm_eval can crash (EngineDeadError / OOM) yet still exit 0.
+    local lm_eval_status="${PIPESTATUS[0]}"
+    eval_task_status "${lm_eval_status}" "${lm_eval_log}"
+    return $?
 }
 
 run_gsm8k_eval() {
@@ -567,6 +596,11 @@ run_gsm8k_eval() {
     )
     log_command "gsm8k_eval command" "${eval_cmd[@]}"
     "${eval_cmd[@]}" 2>&1 | tee "${gsm8k_log}"
+    # Use PIPESTATUS[0], not tee's; also scan the log for fatal markers in case
+    # the server/engine died but the client still exited 0.
+    local gsm8k_status="${PIPESTATUS[0]}"
+    eval_task_status "${gsm8k_status}" "${gsm8k_log}"
+    return $?
 }
 
 run_additional_ppl_eval() {
@@ -639,6 +673,10 @@ main() {
     local server_url="http://${server_host}:${server_port}"
     local vllm_log="${output_dir}/vllm_server.log"
     local need_lm_eval_engine="false"
+    # Tracks whether any eval task failed. We run every enabled task (so a
+    # gsm8k failure doesn't hide PPL results and vice versa) and then exit
+    # non-zero at the end if any of them failed, so CI turns red.
+    local eval_failed=0
 
     trap cleanup EXIT
     mkdir -p "${output_dir}"
@@ -721,7 +759,8 @@ main() {
             fi
         fi
         if is_true "${eval_gsm8k}"; then
-            run_lm_eval_vllm "${model_path}" "${tp_size}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${gsm8k_gen_kwargs}" "${eval_trust_remote_code}"
+            run_lm_eval_vllm "${model_path}" "${tp_size}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${gsm8k_gen_kwargs}" "${eval_trust_remote_code}" \
+                || { log_error "gsm8k task (offline lm_eval --model vllm) failed."; eval_failed=1; }
         else
             log_info "eval_gsm8k=false, skipping gsm8k task."
         fi
@@ -732,7 +771,12 @@ main() {
             else
                 merged_ppl_args="tokenizer=${model_path}"
             fi
-            run_lm_eval_vllm "${model_path}" "${tp_size}" "wikitext" "" "${output_dir}" "wikitext" "" "${eval_batch_size}" "${merged_ppl_args}" "" "${eval_trust_remote_code}"
+            run_lm_eval_vllm "${model_path}" "${tp_size}" "wikitext" "" "${output_dir}" "wikitext" "" "${eval_batch_size}" "${merged_ppl_args}" "" "${eval_trust_remote_code}" \
+                || { log_error "PPL task (offline lm_eval --model vllm) failed."; eval_failed=1; }
+        fi
+        if [ "${eval_failed}" -ne 0 ]; then
+            log_error "One or more evaluation tasks failed. See logs in ${output_dir}."
+            return 1
         fi
         log_info "Evaluation complete. Results saved to ${output_dir}"
         return 0
@@ -751,17 +795,20 @@ main() {
             fi
             resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
             if is_true "${eval_gsm8k}"; then
-                run_lm_eval "${resolved_model_name}" "${server_url}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${eval_trust_remote_code}" "${eval_chat_completions}"
+                run_lm_eval "${resolved_model_name}" "${server_url}" "gsm8k" "${gsm8k_num_fewshot}" "${output_dir}" "gsm8k" "${gsm8k_limit}" "${eval_batch_size}" "${gsm8k_model_args_extra}" "${eval_trust_remote_code}" "${eval_chat_completions}" \
+                    || { log_error "gsm8k task (lm_eval) failed."; eval_failed=1; }
             else
                 log_info "eval_gsm8k=false, skipping gsm8k task."
             fi
             if is_true "${eval_ppl}"; then
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}" \
+                    || { log_error "PPL task (lm_eval wikitext) failed."; eval_failed=1; }
             fi
             ;;
         gsm8k_eval)
             if is_true "${eval_gsm8k}"; then
-                run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}"
+                run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}" \
+                    || { log_error "gsm8k task (gsm8k_eval.py) failed."; eval_failed=1; }
             else
                 log_info "eval_gsm8k=false, skipping gsm8k_eval.py."
             fi
@@ -774,7 +821,8 @@ main() {
                     fi
                 fi
                 resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${eval_batch_size}" "${model_path}" "${ppl_model_args_extra}" "${eval_trust_remote_code}" \
+                    || { log_error "PPL task (lm_eval wikitext) failed."; eval_failed=1; }
             fi
             ;;
         *)
@@ -783,6 +831,10 @@ main() {
             ;;
     esac
 
+    if [ "${eval_failed}" -ne 0 ]; then
+        log_error "One or more evaluation tasks failed. See logs in ${output_dir}."
+        return 1
+    fi
     log_info "Evaluation complete. Results saved to ${output_dir}"
 }
 
