@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader
 
 from quark.common.utils.import_utils import is_transformers_available
 from quark.common.utils.log import ScreenLogger
+from quark.experimental.torch.twobitscalar.twobitscalar import TwoBitScalarProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
@@ -51,6 +52,7 @@ PROCESSOR_MAP = {
     "blockwise_joint_tuning": BlockwiseJointTuningProcessor,
     "layer_importance_depth_pruning": LayerImportancePrunerProcessor,
     "svdquant": SVDQuantProcessor,
+    "twobitscalar": TwoBitScalarProcessor,
 }
 
 

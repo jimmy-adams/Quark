@@ -2195,6 +2195,12 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
         return cast(AlgoConfig, QronosConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "svdquant":
         return cast(AlgoConfig, SVDQuantConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "twobitscalar":
+        from quark.experimental.torch.twobitscalar.config import TwoBitScalarConfig
+
+        # TwoBitScalarConfig inherits BaseAlgoConfig (not the torch AlgoConfig, to avoid a
+        # circular import); from_dict is the strict cls(**data) that raises on unknown keys.
+        return cast(AlgoConfig, TwoBitScalarConfig.from_dict(algo_config_dict))
     else:
         raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
 

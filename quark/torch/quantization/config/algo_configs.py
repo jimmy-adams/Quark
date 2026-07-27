@@ -4,6 +4,7 @@
 #
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from quark.torch.quantization.config.config import (
     AlgoConfig,
@@ -15,6 +16,9 @@ from quark.torch.quantization.config.config import (
     RotationConfig,
     SmoothQuantConfig,
 )
+
+if TYPE_CHECKING:
+    from quark.experimental.torch.twobitscalar.config import TwoBitScalarConfig
 
 # AWQ configs, these are the default configs for each model, can be updated by user
 AWQ_MAP = {
@@ -1404,6 +1408,34 @@ ROTATION_MAP = {
 }
 
 
+def _twobitscalar_default() -> "TwoBitScalarConfig":
+    """Model-agnostic TwoBitScalar default (2-bit, g=64, AWQ+SRHT, Lloyd-Max).
+
+    Only ``embed_tokens``/``lm_head`` are excluded, which is standard across these
+    decoder-LLM architectures, so every supported model type maps to the same
+    settings. A fresh instance is returned per call to avoid shared mutable state.
+    """
+    from quark.experimental.torch.twobitscalar.config import TwoBitScalarConfig
+
+    return TwoBitScalarConfig(
+        bits=2,
+        group_size=64,
+        act_scale_alpha=0.5,
+        enable_incoherence=True,
+        use_lloyd_max_levels=True,
+        exclude_layers=["*embed_tokens*", "*lm_head*"],
+    )
+
+
+# Built-in TwoBitScalar defaults per model type (users can still override via a
+# config file / `algo_configs`). The settings are model-agnostic; the same default
+# is used for every supported decoder-LLM architecture.
+TWOBITSCALAR_MAP: Mapping[str, AlgoConfig] = {
+    model_type: _twobitscalar_default()  # type: ignore[misc]
+    for model_type in ("llama", "qwen2", "qwen3", "phi3", "mistral")
+}
+
+
 ALGORITHM_CONFIG_MAPS: dict[str, Mapping[str, AlgoConfig]] = {
     "awq": AWQ_MAP,
     "gptq": GPTQ_MAP,
@@ -1412,6 +1444,7 @@ ALGORITHM_CONFIG_MAPS: dict[str, Mapping[str, AlgoConfig]] = {
     "smoothquant": SQ_MAP,
     "autosmoothquant": AUTOSMOOTHQUANT_MAP,
     "rotation": ROTATION_MAP,
+    "twobitscalar": TWOBITSCALAR_MAP,
 }
 
 
