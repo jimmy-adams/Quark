@@ -21,7 +21,12 @@ from tqdm import tqdm
 from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.scale import apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import append_str_prefix, get_moe_layers, get_named_quant_linears
+from quark.torch.algorithm.utils.module import (
+    append_str_prefix,
+    get_moe_layers,
+    get_named_quant_linears,
+    resolve_per_layer_kwargs,
+)
 from quark.torch.algorithm.utils.prepare import (
     cache_model_inps,
     get_layers_for_scaling,
@@ -130,9 +135,10 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                 inp = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
 
+        layer_kwargs = resolve_per_layer_kwargs(layer, self.module_kwargs)
         outputs = []
         for in_data in self.inps:
-            outputs.append(layer(in_data, **self.module_kwargs))
+            outputs.append(layer(in_data, **layer_kwargs))
         self.inps = [output[0] if isinstance(output, tuple) else output for output in outputs]
 
         for h in handles:
