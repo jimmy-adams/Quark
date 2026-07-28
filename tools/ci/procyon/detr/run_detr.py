@@ -46,6 +46,7 @@ def main():
         default="../datasets/detr",
     )
     parser.add_argument("--workspace_dir", type=str, help="Workspace dir for regression JSON output", default="")
+    parser.add_argument("--eval_n_samples", type=int, default=0, help="Max evaluation samples (0 = all).")
 
     args = parser.parse_args()
     ep_name = args.ep
@@ -100,6 +101,11 @@ def main():
     test_inputs = np.load(os.path.join(args.test_data_dir, "test_inputs.npy"))
     test_input_sizes = np.load(os.path.join(args.test_data_dir, "test_target_sizes.npy"))
     test_detections = np.load(os.path.join(args.test_data_dir, "test_detections.npy"), allow_pickle=True)
+
+    if args.eval_n_samples > 0:
+        test_inputs = test_inputs[: args.eval_n_samples]
+        test_input_sizes = test_input_sizes[: args.eval_n_samples]
+        test_detections = test_detections[: args.eval_n_samples]
 
     samples = []
     class_names = read_class_names(os.path.join(args.test_data_dir, "coco.91.txt"))

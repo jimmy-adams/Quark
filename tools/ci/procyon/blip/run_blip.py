@@ -86,6 +86,7 @@ def main():
         default="../datasets/blip",
     )
     parser.add_argument("--workspace_dir", type=str, help="Workspace dir for regression JSON output", default="")
+    parser.add_argument("--eval_n_samples", type=int, default=0, help="Max evaluation samples (0 = all).")
 
     args = parser.parse_args()
     ep_name = args.ep
@@ -145,6 +146,10 @@ def main():
 
     test_inputs = np.load(os.path.join(args.test_data_dir, "test_inputs.npy"))
     test_captions = np.load(os.path.join(args.test_data_dir, "test_captions.npy"))
+
+    if args.eval_n_samples > 0:
+        test_inputs = test_inputs[: args.eval_n_samples]
+        test_captions = test_captions[: args.eval_n_samples]
 
     vocab = load_vocab(os.path.join(args.test_data_dir, "blip_vocab.txt"))
 

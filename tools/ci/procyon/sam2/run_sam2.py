@@ -52,6 +52,7 @@ def main():
         default="../datasets/sam2.1",
     )
     parser.add_argument("--workspace_dir", type=str, help="Workspace dir for regression JSON output", default="")
+    parser.add_argument("--eval_n_samples", type=int, default=0, help="Max evaluation samples (0 = all).")
 
     args = parser.parse_args()
     ep_name = args.ep
@@ -114,6 +115,11 @@ def main():
     test_inputs = np.load(os.path.join(args.test_data_dir, "test_inputs.npy"))
     test_bbs = np.load(os.path.join(args.test_data_dir, "test_bbs.npy"))
     test_masks = np.load(os.path.join(args.test_data_dir, "test_masks.npy"))
+
+    if args.eval_n_samples > 0:
+        test_inputs = test_inputs[: args.eval_n_samples]
+        test_bbs = test_bbs[: args.eval_n_samples]
+        test_masks = test_masks[: args.eval_n_samples]
 
     ious = []
 

@@ -39,6 +39,7 @@ def main():
         "--test_data", type=str, help="Path to test_inputs.npy", default="../datasets/esrgan/test_inputs.npy"
     )
     parser.add_argument("--workspace_dir", type=str, help="Workspace dir for regression JSON output", default="")
+    parser.add_argument("--eval_n_samples", type=int, default=0, help="Max evaluation samples (0 = all).")
 
     args = parser.parse_args()
     ep_name = args.ep
@@ -92,6 +93,9 @@ def main():
     print(output_names)
 
     test_inputs = np.load(args.test_data).astype(np.float32)
+
+    if args.eval_n_samples > 0:
+        test_inputs = test_inputs[: args.eval_n_samples]
 
     psnr_list = []
     ssim_list = []

@@ -34,9 +34,13 @@ ACCELERATOR_VERSION="$8"
 TRANSFORMERS_VERSION="$9"
 PATH_OR_URL_TO_QUARK_WHEEL=${10:-"${QUARK_WHEEL_PATH_OR_URL:-}"}
 FREQUENCY="${FREQUENCY:-""}"
+EVAL_N_SAMPLES="${EVAL_N_SAMPLES:-""}"
+CALIB_N_SAMPLES="${CALIB_N_SAMPLES:-""}"
 
 echo "Procyon Regression Test args: $@"
 echo "Procyon Regression Test FREQUENCY: ${FREQUENCY}"
+echo "Procyon Regression Test EVAL_N_SAMPLES: ${EVAL_N_SAMPLES}"
+echo "Procyon Regression Test CALIB_N_SAMPLES: ${CALIB_N_SAMPLES}"
 echo "Procyon model: ${PROCYON_MODEL}"
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
@@ -88,6 +92,9 @@ case "${PROCYON_MODEL}" in
 esac
 
 CALIB_SIZE="${PROCYON_CALIB_SIZE:-200}"
+if [[ -n "${CALIB_N_SAMPLES}" ]]; then
+    CALIB_SIZE="${CALIB_N_SAMPLES}"
+fi
 
 echo "MODEL_DIR=${MODEL_DIR}"
 echo "CALIB_DIR=${CALIB_DIR}"
@@ -179,6 +186,11 @@ run_quantize_stage() {
 # ---------------------------------------------------------------------------
 mkdir -p output
 
+EVAL_EXTRA_ARGS=()
+if [[ -n "${EVAL_N_SAMPLES}" ]]; then
+    EVAL_EXTRA_ARGS+=("--eval_n_samples" "${EVAL_N_SAMPLES}")
+fi
+
 start=$(date +%s)
 
 case "${PROCYON_MODEL}" in
@@ -194,7 +206,8 @@ case "${PROCYON_MODEL}" in
             --ep CPU \
             --model         output/detr_resnet50_quant.onnx \
             --test_data_dir "${TEST_DIR}" \
-            --workspace_dir "${WORKSPACE_ROOT_DIR}" 2>&1 | tee -a "${LOG_FILE}"
+            --workspace_dir "${WORKSPACE_ROOT_DIR}" \
+            "${EVAL_EXTRA_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
         ;;
 
     convnext)
@@ -208,7 +221,8 @@ case "${PROCYON_MODEL}" in
             --ep CPU \
             --model         output/convnext_quant.onnx \
             --test_data_dir "${TEST_DIR}" \
-            --workspace_dir "${WORKSPACE_ROOT_DIR}" 2>&1 | tee -a "${LOG_FILE}"
+            --workspace_dir "${WORKSPACE_ROOT_DIR}" \
+            "${EVAL_EXTRA_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
         ;;
 
     esrgan)
@@ -222,7 +236,8 @@ case "${PROCYON_MODEL}" in
             --ep CPU \
             --model     output/esrgan_quant.onnx \
             --test_data "${TEST_DIR}/test_inputs.npy" \
-            --workspace_dir "${WORKSPACE_ROOT_DIR}" 2>&1 | tee -a "${LOG_FILE}"
+            --workspace_dir "${WORKSPACE_ROOT_DIR}" \
+            "${EVAL_EXTRA_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
         ;;
 
     sam2)
@@ -246,7 +261,8 @@ case "${PROCYON_MODEL}" in
             --encoder_model output/sam2_image_encoder_quant.onnx \
             --decoder_model output/sam2_image_decoder_quant.onnx \
             --test_data_dir "${TEST_DIR}" \
-            --workspace_dir "${WORKSPACE_ROOT_DIR}" 2>&1 | tee -a "${LOG_FILE}"
+            --workspace_dir "${WORKSPACE_ROOT_DIR}" \
+            "${EVAL_EXTRA_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
         ;;
 
     blip)
@@ -271,7 +287,8 @@ case "${PROCYON_MODEL}" in
             --encoder_model output/blip_image_encoder_quant.onnx \
             --decoder_model output/blip_text_decoder_quant.onnx \
             --test_data_dir "${TEST_DIR}" \
-            --workspace_dir "${WORKSPACE_ROOT_DIR}" 2>&1 | tee -a "${LOG_FILE}"
+            --workspace_dir "${WORKSPACE_ROOT_DIR}" \
+            "${EVAL_EXTRA_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
         ;;
 
     *)
