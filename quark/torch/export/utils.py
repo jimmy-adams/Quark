@@ -318,7 +318,8 @@ def _route_prequantized_layers(
 
         native_config = convert_prequantized_module_to_quark_config(module)
         if native_config is None or not _quant_tensor_configs_match(native_config.weight, layer_config.weight):
-            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
+            # Requantize from fp32 to avoid double rounding.
+            dequant_linear = dequantize_prequantized_to_linear(module, dtype=torch.float32)
             setattr_recursive(model, name, dequant_linear)
             converted += 1
             del module

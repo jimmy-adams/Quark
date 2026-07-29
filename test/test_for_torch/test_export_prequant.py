@@ -237,7 +237,9 @@ def _run_route(layer_config: object, native_config: object) -> tuple[int, int, o
         patch("quark.torch.export.utils.dequantize_prequantized_to_linear", return_value=replacement) as dequant_mock,
         patch("quark.torch.export.utils.setattr_recursive") as setattr_mock,
     ):
-        converted, preserved = _route_prequantized_layers(model, quantization_config=object(), model_dtype=None)
+        converted, preserved = _route_prequantized_layers(
+            model, quantization_config=object(), model_dtype=torch.bfloat16
+        )
     return converted, preserved, (dequant_mock, setattr_mock, replacement)
 
 
@@ -250,15 +252,15 @@ _PRESERVED = (0, 1)
 
 
 @pytest.mark.parametrize(
-    ("layer_config", "native_config", "expected"),
+    ("layer_config", "native_config", "expected", "expected_dtype"),
     [
-        pytest.param(None, _WeightCfg(object()), _DEQUANTIZED, id="no_layer_config"),
-        pytest.param(_WeightCfg(object()), None, _DEQUANTIZED, id="no_native_config"),
-        pytest.param(_WeightCfg(_FP8), _WeightCfg(_INT8), _DEQUANTIZED, id="config_mismatch"),
-        pytest.param(_WeightCfg(_FP8), _WeightCfg(_FP8), _PRESERVED, id="config_match"),
+        pytest.param(None, _WeightCfg(object()), _DEQUANTIZED, torch.bfloat16, id="no_layer_config"),
+        pytest.param(_WeightCfg(object()), None, _DEQUANTIZED, torch.float32, id="no_native_config"),
+        pytest.param(_WeightCfg(_FP8), _WeightCfg(_INT8), _DEQUANTIZED, torch.float32, id="config_mismatch"),
+        pytest.param(_WeightCfg(_FP8), _WeightCfg(_FP8), _PRESERVED, None, id="config_match"),
     ],
 )
-def test_route_prequantized_layers_branches(layer_config, native_config, expected) -> None:
+def test_route_prequantized_layers_branches(layer_config, native_config, expected, expected_dtype) -> None:
     converted, preserved, (dequant_mock, setattr_mock, replacement) = _run_route(layer_config, native_config)
     assert (converted, preserved) == expected
     if expected == _PRESERVED:
@@ -266,6 +268,7 @@ def test_route_prequantized_layers_branches(layer_config, native_config, expecte
         setattr_mock.assert_not_called()
     else:
         dequant_mock.assert_called_once()
+        assert dequant_mock.call_args.kwargs["dtype"] == expected_dtype
         setattr_mock.assert_called_once()
         assert setattr_mock.call_args.args[1] == "layer0"
         assert setattr_mock.call_args.args[2] is replacement
