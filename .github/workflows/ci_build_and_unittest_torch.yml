@@ -82,7 +82,11 @@ jobs:
   # to the same artifact name on both sides. runs-on / gpu count stay leg-specific.
   test-quark-torch:
     needs: check-paths
-    if: (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch') || (github.event.action == 'labeled' && (github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'))
+    if: >-
+      needs.check-paths.outputs.should-run == 'true' ||
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'include-slow-tests') ||
+      contains(github.event.pull_request.labels.*.name, 'include-dual-gpu-tests')
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ inputs.python-version }}
