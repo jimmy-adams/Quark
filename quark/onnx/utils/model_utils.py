@@ -571,6 +571,48 @@ class ONNXQuantizedModel:
 
         return node_struct
 
+    def get_target_node_struct(self, target_node: NodeProto) -> dict[str, Any]:
+        """
+        Get the qdqs on all inputs and outputs of the target node.
+
+        :param NodeProto target_node: The target node.
+
+        :return: The extracted structure containing input and output quantization nodes.
+        """
+        node_struct: dict[str, Any] = {
+            "node": None,
+            "input_qdqs": [],
+            "output_qdqs": [],
+        }
+
+        for node in self.model.graph.node:
+            if node is target_node:
+                node_struct["node"] = node
+
+                input_qdqs = []
+                for tensor_name in node.input:
+                    fn = self._find_node_input_fn(node, tensor_name)
+                    if fn is not None:
+                        input_qdqs.append((fn,))
+                    else:
+                        dq, q = self._find_node_input_qdq(node, tensor_name)
+                        input_qdqs.append((dq, q))
+                node_struct["input_qdqs"] = input_qdqs
+
+                output_qdqs = []
+                for tensor_name in node.output:
+                    fn = self._find_node_output_fn(node, tensor_name)
+                    if fn is not None:
+                        output_qdqs.append((fn,))
+                    else:
+                        q, dq = self._find_node_output_qdq(node, tensor_name)
+                        output_qdqs.append((dq, q))
+                node_struct["output_qdqs"] = output_qdqs
+
+                break
+
+        return node_struct
+
 
 @log_errors
 def save_model(model: ModelProto, path: str, as_text: bool = False) -> None:

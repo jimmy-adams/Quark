@@ -2226,7 +2226,14 @@ def insert_quant_nodes_at_boundaries(
         assert hasattr(td, "range_value"), f"Invalid tensor range {td} without range_value"
 
         rmin, rmax = td.range_value[0], td.range_value[1]
-        symmetric = extra_options.get("ActivationSymmetric", qtype in [onnx.TensorProto.INT8, onnx.TensorProto.INT16])
+        symmetric = qtype in (
+            onnx_proto.TensorProto.INT8,
+            onnx_proto.TensorProto.INT16,
+            onnx_proto.TensorProto.INT32,
+            onnx_proto.TensorProto.FLOAT16,
+            onnx_proto.TensorProto.BFLOAT16,
+        )
+        symmetric = extra_options.get("ActivationSymmetric", symmetric)
         use_pof2s = extra_options.get("UsePowerOf2Scale", True)
 
         qmin, qmax = get_qmin_qmax_for_qType(qtype, reduce_range=reduce_range, symmetric=symmetric)
@@ -2316,6 +2323,7 @@ def insert_quant_nodes_at_boundaries(
                             "tensor_index": input_index,  # For example, 0
                             "tensor_name": input_name,  # For example, "input_0_DequantizeLinear_output"
                             "override_tensor_name": input_override_tensor_name,  # For example, "input_0"
+                            "calib_tensor_name": upstream_source_name,  # For example, "input_0" (float tensor in tensors_range)
                             "stage_kind": upstream_kind,  # For example, "pair"
                             "stage_signature": upstream_signature,  # For example, ("quant", "ai.onnx::QuantizeLinear", 1)
                             "stage_nodes": upstream_nodes,  # For example, (quant_template, dequant_template)
@@ -2339,6 +2347,7 @@ def insert_quant_nodes_at_boundaries(
                             "tensor_index": output_index,
                             "tensor_name": output_name,
                             "override_tensor_name": output_override_tensor_name,
+                            "calib_tensor_name": downstream_source_name,  # float tensor after DQ (in tensors_range)
                             "stage_kind": downstream_kind,
                             "stage_signature": downstream_signature,
                             "stage_nodes": downstream_nodes,
@@ -2399,7 +2408,11 @@ def insert_quant_nodes_at_boundaries(
             if info["stage_signature"] == template_signature:
                 continue
             info["template_index"] = template_index  # Update the template index for potential use
-            qparam_tensor_name = info["override_tensor_name"] or info["tensor_name"]
+            primary = info["override_tensor_name"] or info["tensor_name"]
+            calib_fallback = info.get("calib_tensor_name", "")
+            qparam_tensor_name = (
+                primary if (tensors_range is None or primary in tensors_range or not calib_fallback) else calib_fallback
+            )
 
             target_node_name = info["target_node"].name or info["target_node"].op_type
             inserted_tensor_key = (node_name, info["tensor_name"], target_node_name)

@@ -637,6 +637,7 @@ def quantize_static(
         float_model,
         quant_model,
         cached_data_reader,
+        tensors_range=tensors_range,
         calibrate_method=calibrate_method,
         activation_type=activation_type,
         weight_type=weight_type,
