@@ -674,6 +674,8 @@ SmoothAlpha
 SmoothQuant
 SmoothQuantConfig
 SmoothQuantProcessor
+SoC
+SoCs
 Softmax
 SpaceToDepth
 SpinQuant
@@ -731,9 +733,11 @@ VLM
 VLMs
 VMAF
 Vaiml
+Versal
 ValueError
 VINT
 Vit
+Vitis
 VitisDequantizeLinear
 VitisInstanceNormalization
 VitisLSTM

@@ -87,6 +87,7 @@ Key Features
 
    AMD Ryzen AI <supported_accelerators/ryzenai/index>
    AMD Instinct <supported_accelerators/mi_gpus/index>
+   AMD Adaptive SoC <supported_accelerators/adaptive_soc/index>
 
 .. _advanced-quark-features-pytorch:
 .. toctree::
