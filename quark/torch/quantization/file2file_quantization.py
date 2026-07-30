@@ -540,8 +540,17 @@ def _recover_compressed_tensors_weights(
 
     # Decompress each module's state dict individually via the public
     # ``BaseCompressor.decompress`` API.
+    # Upcast weight_scale to fp32 before decompression: the compressor's dequantize
+    # step does `x_q.to(scale.dtype) * scale`, so the multiply precision is
+    # determined by scale.dtype.  Upcasting scale here ensures the INT4 × scale
+    # multiply runs in fp32 rather than bf16/fp16.
     scheme = QuantizationScheme(targets=[], weights=quant_args)
     for module_path, module_state_dict in module_state_dicts.items():
+        if "weight_scale" in module_state_dict and module_state_dict["weight_scale"].is_floating_point():
+            module_state_dict = {
+                **module_state_dict,
+                "weight_scale": module_state_dict["weight_scale"].to(torch.float32),
+            }
         recovered_tensors[f"{module_path}.weight"] = compressor.decompress(state_dict=module_state_dict, scheme=scheme)[
             "weight"
         ]

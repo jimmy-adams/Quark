@@ -2281,3 +2281,97 @@ def test_recover_fp8_weights_routes_real_fp8_attn_through_existing_path_when_mxf
     # Neither sibling scale leaks into the output.
     assert attn_scale not in recovered
     assert expert_scale not in recovered
+
+
+def test_recover_compressed_tensors_weights_returns_fp32(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decompressed INT4 weights must be fp32, achieved by upcasting weight_scale
+    to fp32 before calling decompress.
+
+    The compressor's dequantize step does `x_q.to(scale.dtype) * scale`, so
+    multiply precision is controlled by scale.dtype.  If scale stays bf16/fp16
+    the INT4 × scale multiply runs in bf16 and the result is already truncated
+    before we even see it.  Upcasting scale to fp32 before decompress is the
+    only way to get a full-precision result.  This test fails on code that
+    passes the bf16 scale directly to the compressor.
+    """
+    pytest.importorskip("compressed_tensors", reason="compressed_tensors required")
+
+    import tempfile
+
+    import safetensors.torch
+
+    # Build a minimal pack-quantized INT4 shard: one quantized module with the
+    # weight_packed / weight_scale / weight_shape tensors that the compressor
+    # expects, plus one non-quantized bf16 tensor that must pass through as-is.
+    #
+    # Dimensions chosen so pack_to_int32 arithmetic works out:
+    #   weight shape: (4, 8), group_size=4  ->  scale shape: (4, 2)
+    #   pack factor for 4-bit into int32: 8 values per int32
+    #   packed cols: ceil(8/8) = 1  ->  weight_packed shape: (4, 1)
+    original_weight = torch.tensor(
+        [
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            [1, 2, 3, 4, 5, 6, 7, 8],
+        ],
+        dtype=torch.int8,
+    )
+    scale = torch.ones(4, 2, dtype=torch.bfloat16)
+
+    from compressed_tensors.compressors.quantized_compressors.pack_quantized import PackQuantizedCompressor
+    from compressed_tensors.quantization import QuantizationArgs
+
+    quant_args = QuantizationArgs(num_bits=4, type="int", strategy="group", group_size=4, symmetric=True)
+    compressor = PackQuantizedCompressor()
+    packed = compressor.compress_weight(
+        weight=original_weight.float(),
+        scale=scale,
+        zero_point=None,
+        quantization_args=quant_args,
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        shard_path = str(Path(tmp) / "model.safetensors")
+        tensors_to_save = {
+            "layer.weight_packed": packed["weight_packed"],
+            "layer.weight_scale": packed["weight_scale"],
+            "layer.weight_shape": packed["weight_shape"],
+            "other.weight": torch.ones(2, 2, dtype=torch.bfloat16),
+        }
+        safetensors.torch.save_file(tensors_to_save, shard_path)
+
+        hf_quant_config_dict = {
+            "quant_method": "compressed-tensors",
+            "format": "pack-quantized",
+            "config_groups": {
+                "group_0": {
+                    "targets": ["Linear"],
+                    "weights": {
+                        "num_bits": 4,
+                        "type": "int",
+                        "strategy": "group",
+                        "group_size": 4,
+                        "symmetric": True,
+                    },
+                }
+            },
+        }
+
+        recovered = _recover_compressed_tensors_weights(
+            safetensor_path=shard_path,
+            quant_config=_build_minimal_quant_config(),
+            hf_quant_config_dict=hf_quant_config_dict,
+            device="cpu",
+            keep_excluded_layers_as_original_model_state=False,
+        )
+
+    decompressed = recovered["layer.weight"]
+    # Must be fp32: the multiply inside decompress runs at scale.dtype, so
+    # upcasting scale to fp32 before the call is the only effective fix.
+    assert decompressed.dtype == torch.float32, (
+        f"Expected fp32 but got {decompressed.dtype}; weight_scale must be "
+        f"upcast to fp32 before calling compressor.decompress."
+    )
+    # Non-quantized tensor must pass through unchanged.
+    assert recovered["other.weight"].dtype == torch.bfloat16
