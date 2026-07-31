@@ -2300,14 +2300,9 @@ def test_recover_compressed_tensors_weights_returns_fp32(monkeypatch: pytest.Mon
 
     import safetensors.torch
 
-    # Build a minimal pack-quantized INT4 shard: one quantized module with the
-    # weight_packed / weight_scale / weight_shape tensors that the compressor
-    # expects, plus one non-quantized bf16 tensor that must pass through as-is.
-    #
-    # Dimensions chosen so pack_to_int32 arithmetic works out:
-    #   weight shape: (4, 8), group_size=4  ->  scale shape: (4, 2)
-    #   pack factor for 4-bit into int32: 8 values per int32
-    #   packed cols: ceil(8/8) = 1  ->  weight_packed shape: (4, 1)
+    # Build a minimal pack-quantized INT4 shard manually using pack_to_int32, which is
+    # a stable public re-export from compressed_tensors.compressors across all versions.
+    # Avoids depending on the compressor class hierarchy (internal paths moved in v0.15+).
     original_weight = torch.tensor(
         [
             [1, 2, 3, 4, 5, 6, 7, 8],
@@ -2319,24 +2314,17 @@ def test_recover_compressed_tensors_weights_returns_fp32(monkeypatch: pytest.Mon
     )
     scale = torch.ones(4, 2, dtype=torch.bfloat16)
 
-    from compressed_tensors.compressors.quantized_compressors.pack_quantized import PackQuantizedCompressor
-    from compressed_tensors.quantization import QuantizationArgs
+    from compressed_tensors.compressors import pack_to_int32
 
-    quant_args = QuantizationArgs(num_bits=4, type="int", strategy="group", group_size=4, symmetric=True)
-    compressor = PackQuantizedCompressor()
-    packed = compressor.compress_weight(
-        weight=original_weight.float(),
-        scale=scale,
-        zero_point=None,
-        quantization_args=quant_args,
-    )
+    weight_packed = pack_to_int32(original_weight, num_bits=4)
+    weight_shape = torch.tensor(original_weight.shape)
 
     with tempfile.TemporaryDirectory() as tmp:
         shard_path = str(Path(tmp) / "model.safetensors")
         tensors_to_save = {
-            "layer.weight_packed": packed["weight_packed"],
-            "layer.weight_scale": packed["weight_scale"],
-            "layer.weight_shape": packed["weight_shape"],
+            "layer.weight_packed": weight_packed,
+            "layer.weight_scale": scale,
+            "layer.weight_shape": weight_shape,
             "other.weight": torch.ones(2, 2, dtype=torch.bfloat16),
         }
         safetensors.torch.save_file(tensors_to_save, shard_path)
