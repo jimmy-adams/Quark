@@ -2,15 +2,11 @@
 Simple test for model loading using get_model() function.
 """
 
-import os
-import sys
 from types import SimpleNamespace
 
 import pytest
 import torch
-
-# Add the examples directory to sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../examples/torch/language_modeling")))
+from transformers import AutoConfig
 
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.torch.utils.llm import get_model
@@ -25,6 +21,8 @@ from quark.torch.utils.llm import model_preparation as model_preparation_module
 def test_get_model_qwen35_0_8b():
     """Test loading Qwen/Qwen3.5-0.8B model using get_model()."""
     model_id = "Qwen/Qwen3.5-0.8B"
+
+    config = AutoConfig.from_pretrained(model_id)
 
     # Load model with default parameters
     model, model_dtype = get_model(
@@ -55,25 +53,7 @@ def test_get_model_qwen35_0_8b():
     num_params = sum(p.numel() for p in model.parameters())
     assert num_params > 0, "Model should have parameters"
 
-    print(f"✓ Successfully loaded {model_id}")
-    print(f"  - Model type: {model.config.model_type}")
-    print(f"  - Dtype: {model_dtype}")
-    print(f"  - Parameters: {num_params:,}")
-    print(f"  - Device: {next(model.parameters()).device}")
-
-
-if __name__ == "__main__":
-    print("Running Qwen/Qwen3.5-0.8B model loading tests...\n")
-
-    if torch.cuda.is_available():
-        try:
-            test_get_model_qwen35_0_8b()
-            print("\n✓ All tests passed!")
-        except Exception as e:
-            print(f"\n✗ Test failed: {e}")
-            raise
-    else:
-        print("⚠ CUDA not available, skipping tests")
+    assert model.config.model_type == config.model_type
 
 
 def test_get_model_minimax_m3_vl_uses_image_text_loader(monkeypatch):

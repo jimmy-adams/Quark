@@ -1275,6 +1275,11 @@ DEFAULT_TEMPLATES = {
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
     },
+    "qwen3_5": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+    },
     "qwen3_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",

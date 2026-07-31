@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import copy
 import gc
 import os
 import re
@@ -38,7 +39,7 @@ from quark.common.utils.testing_utils import (
     torch_device,
     use_temporary_directory,
 )
-from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
+from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model, patch_missing_weights
@@ -1355,8 +1356,6 @@ def test_amdfp4_export_import(weight_format: str, model_id: str):
         Import Format:            Json-safetensors
         Quantization Method:      amdfp4
     """
-    from quark.torch import LLMTemplate
-
     # Load model to get config
     model = AutoModelForCausalLM.from_pretrained(model_id)
 
@@ -2531,3 +2530,69 @@ def test_restore_fp32_params_from_source_unreadable_shard_is_skipped(tmp_path):
     # The good shard is still processed despite the corrupt one being skipped.
     assert model.e_score_correction_bias.dtype == torch.float32
     assert torch.equal(model.e_score_correction_bias.data, fp32_val)
+
+
+# TODO: Extend this test with all supported architectures.
+@pytest.mark.parametrize("model_spec", [("qwen3_5", "optimum-intel-internal-testing/tiny-random-qwen3.5")])
+def test_quantization_and_export_validity(model_spec: tuple[str, str]):
+    """
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      mxfp4, via `LLMTemplate`
+
+    Verifies that quantizing and exporting a model with an `LLMTemplate`-provided
+    configuration preserves the original `config.json` `model_type`, and that layers
+    matched by the template's `exclude_layers_name` are not quantized.
+    """
+    model_id = model_spec[1]
+
+    original_checkpoint_dir = huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model")
+    original_checkpoint_weights = _load_weights_from_safetensors(original_checkpoint_dir)
+
+    model, _ = get_model(model_id, device=torch_device)
+    original_model_type = model.config.model_type
+
+    assert original_model_type == model_spec[0]
+
+    # Keys present in the source checkpoint but not materialized as parameters/buffers in the
+    # loaded `nn.Module` (e.g. weights dropped through `_keys_to_ignore_on_load_unexpected`)
+    # must still be carried over into the exported checkpoint untouched.
+    loaded_state_dict_keys = set(model.state_dict().keys())
+    keys_missing_from_model = set(original_checkpoint_weights.keys()) - loaded_state_dict_keys
+
+    template = LLMTemplate.get(model.config.model_type)
+    quant_config = template.get_config("mxfp4")
+
+    model.eval()
+
+    preprocess_for_quantization(model)
+
+    quantizer = ModelQuantizer(copy.deepcopy(quant_config))
+    quant_model = quantizer.quantize_model(model, dataloader=None)
+    quant_model = quantizer.freeze(quant_model)
+
+    with tempfile.TemporaryDirectory() as export_dir:
+        with torch.no_grad():
+            export_safetensors(
+                model=quant_model,
+                output_dir=export_dir,
+                weight_format="real_quantized",
+                pack_method="reorder",
+            )
+
+        exported_config = AutoConfig.from_pretrained(export_dir, trust_remote_code=True)
+        assert exported_config.model_type == original_model_type
+
+        exported_weights = _load_weights_from_safetensors(export_dir)
+        for key in keys_missing_from_model:
+            assert key in exported_weights, f"{key} missing from exported checkpoint"
+            assert torch.equal(exported_weights[key], original_checkpoint_weights[key])
+
+        with safe_open(Path(export_dir, "model.safetensors"), framework="pt") as f:
+            checkpoint_keys = list(f.keys())
+
+        for excluded_layer_name in template.exclude_layers_name:
+            excluded_pattern = excluded_layer_name.lstrip("*")
+            assert not any(excluded_pattern in key and key.endswith("weight_scale") for key in checkpoint_keys)
+
+        assert any(key.endswith("weight_scale") for key in checkpoint_keys)

@@ -74,7 +74,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.57
     )
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.2.0"):
-    from transformers import Qwen3_5MoeForConditionalGeneration
+    from transformers import Qwen3_5ForConditionalGeneration, Qwen3_5MoeForConditionalGeneration
 
 if TYPE_CHECKING:
     from transformers.tokenization_utils_base import PreTrainedTokenizerBase
@@ -281,12 +281,6 @@ def _prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
     if config is None:
         logger.warning("Model has no config; skipping MoE preprocess")
         return
-    model_type = config.model_type
-
-    if model_type in ["qwen3_5"]:
-        raise ValueError(
-            f"The quantization of MoE layer for model architecture {model_type} is not yet supported in Quark."
-        )
 
     for name, module in model.named_modules(remove_duplicate=False):
         module_type = type(module)
@@ -392,45 +386,25 @@ def get_model(
     # deadlock / post-load caching_allocator_warmup OOM on GPU 0).
     is_multi_gpu = bool(multi_gpu) or multi_device
     _hf_loader_saved = _set_hf_loader_workers(_hf_loader_target_workers(is_multi_gpu, config))
+    load_kwargs = {
+        "torch_dtype": model_dtype,
+        "device_map": device_map,
+        "max_memory": max_memory,
+        "trust_remote_code": trust_remote_code,
+        "attn_implementation": attn_implementation,
+    }
     try:
         if config.model_type == "mllama":
-            model = MllamaForConditionalGeneration.from_pretrained(
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
-            )  # type: ignore[no-untyped-call]
+            model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, **load_kwargs)  # type: ignore[no-untyped-call]
         elif config.model_type == "llama4":
-            model = Llama4ForConditionalGeneration.from_pretrained(
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
-            )  # type: ignore[no-untyped-call]
+            model = Llama4ForConditionalGeneration.from_pretrained(ckpt_path, **load_kwargs)  # type: ignore[no-untyped-call]
         elif config.model_type == "gpt_oss":
             quantization_config = Mxfp4Config(dequantize=True)  # type: ignore[misc]
             model = AutoModelForCausalLM.from_pretrained(
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
-                quantization_config=quantization_config,
+                ckpt_path, quantization_config=quantization_config, **load_kwargs
             )  # type: ignore[no-untyped-call]
         elif config.model_type == "minimax_m3_vl":
-            model = AutoModelForImageTextToText.from_pretrained(
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
-            )  # type: ignore[no-untyped-call]
+            model = AutoModelForImageTextToText.from_pretrained(ckpt_path, **load_kwargs)  # type: ignore[no-untyped-call]
             if (
                 trust_remote_code
                 and hasattr(model, "register_for_auto_class")
@@ -440,42 +414,21 @@ def get_model(
                 model.register_for_auto_class("AutoModelForCausalLM")  # type: ignore[no-untyped-call]
         elif config.model_type == "qwen3_vl_moe":
             model = Qwen3VLMoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
+                ckpt_path, **load_kwargs
             )  # type: ignore[no-untyped-call]
         elif config.model_type == "qwen3_5_moe":
             model = Qwen3_5MoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
+                ckpt_path, **load_kwargs
+            )  # type: ignore[no-untyped-call]
+        elif config.model_type == "qwen3_5":
+            model = Qwen3_5ForConditionalGeneration.from_pretrained(  # type: ignore[misc]
+                ckpt_path, **load_kwargs
             )  # type: ignore[no-untyped-call]
         elif config.model_type == "deepseek_vl_v2":
-            model = AutoModel.from_pretrained(
-                ckpt_path,
-                device_map=device_map,
-                torch_dtype=model_dtype,
-                max_memory=max_memory,
-                trust_remote_code=trust_remote_code,
-                attn_implementation=attn_implementation,
-                use_safetensors=True,
-            )  # type: ignore[no-untyped-call]
+            model = AutoModel.from_pretrained(ckpt_path, **load_kwargs)  # type: ignore[no-untyped-call]
         else:
             try:
-                model = AutoModelForCausalLM.from_pretrained(
-                    ckpt_path,
-                    device_map=device_map,
-                    torch_dtype=model_dtype,
-                    max_memory=max_memory,
-                    trust_remote_code=trust_remote_code,
-                    attn_implementation=attn_implementation,
-                )  # type: ignore[no-untyped-call]
+                model = AutoModelForCausalLM.from_pretrained(ckpt_path, **load_kwargs)  # type: ignore[no-untyped-call]
             except Exception:
                 # Some models / transformers versions do not accept attn_implementation.
                 logger.exception(
