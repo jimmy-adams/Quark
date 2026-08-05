@@ -85,6 +85,22 @@ set_conda() {
         conda install -y pip
     fi
 
+    # Put the env's libstdc++ ahead of the system one on the loader search path.
+    # conda-forge's libsqlite >= 3.53.4 pulls ICU into the env, and its
+    # libicui18n.so.78 is built with gcc-14, so it needs CXXABI_1.3.15 while the
+    # Ubuntu 22.04 system libstdc++ only goes up to CXXABI_1.3.13. The env does
+    # ship a new enough libstdc++ (libstdcxx-ng, installed at image build time),
+    # but `import torch` loads the system copy first -- the torch wheel's RPATH
+    # doesn't cover libstdc++ -- and a SONAME that is already loaded is reused
+    # without re-running the search, so ICU inherits the old one and `import
+    # sqlite3` (reached via nltk in the llm_ptq examples) fails. Exporting this
+    # makes that first load resolve to the env copy, which is ABI backward
+    # compatible and therefore safe for torch as well.
+    if [[ -n "${CONDA_PREFIX}" ]]; then
+        export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+        echo "[set_conda] LD_LIBRARY_PATH=${LD_LIBRARY_PATH}"
+    fi
+
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh
     install_torch ${torch_version} ${accelerator_version} ${conda_env_name} ${workspace_root_dir}
