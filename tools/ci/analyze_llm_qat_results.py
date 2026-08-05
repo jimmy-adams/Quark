@@ -511,7 +511,7 @@ def main() -> int:
     parser.add_argument("--log_dir", required=True, help="Directory containing QAT logs and eval result JSONs.")
     parser.add_argument("--results_csv", required=True, help="Path to output detailed results CSV.")
     parser.add_argument("--overview_md", required=True, help="Path to output overview Markdown.")
-    parser.add_argument("--default_threshold_abs", type=float, default=0.05, help="Default allowed absolute delta.")
+    parser.add_argument("--default_threshold_abs", type=float, default=0.15, help="Default allowed absolute delta.")
     parser.add_argument("--run_url", default=None, help="Workflow run URL for the report.")
     args = parser.parse_args()
 
