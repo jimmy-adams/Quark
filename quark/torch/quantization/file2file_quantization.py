@@ -2011,22 +2011,27 @@ def _build_exclude_aware_quant_config(
             quant_config, source_quantization_config, excluded_module_names, pretrained_model_path
         )
 
+    # ``quant_method: "fp8"`` block quantization is E4M3 by default (weights are
+    # ``fp8_e4m3`` unless the config's ``fmt`` field explicitly says ``e5m2``).
     SUPPORTED_FMT_TO_DTYPE = {
         "e4m3": "fp8_e4m3",
         "e5m2": "fp8_e5m2",
     }
+    # Normalize ``fmt`` spellings some exporters emit (e.g. MiniMax sets
+    # ``fmt: "float8_e4m3fn"``)
+    _FMT_ALIASES = {
+        "float8_e4m3fn": "e4m3",
+        "float8_e4m3": "e4m3",
+        "float8_e5m2": "e5m2",
+    }
     source_fmt = source_quantization_config.get("fmt")
-    if source_fmt is None:
-        raise ValueError(
-            "The 'fmt' field is missing in the model's quantization_config. "
-            "Cannot determine the quantization dtype for excluded layers."
-        )
-    dtype_str = SUPPORTED_FMT_TO_DTYPE.get(source_fmt)
-    if dtype_str is None:
+    source_fmt = _FMT_ALIASES.get(source_fmt, source_fmt)
+    if source_fmt is not None and source_fmt not in SUPPORTED_FMT_TO_DTYPE:
         raise ValueError(
             f"Unsupported quantization format 'fmt={source_fmt}' in the model's quantization_config. "
             f"Currently supported formats: {sorted(SUPPORTED_FMT_TO_DTYPE.keys())}."
         )
+    dtype_str = SUPPORTED_FMT_TO_DTYPE.get(source_fmt, "fp8_e4m3")
 
     if source_quantization_config.get("activation_scheme") != "dynamic":
         raise ValueError(

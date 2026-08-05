@@ -1365,11 +1365,6 @@ def test_build_exclude_aware_quant_config_returns_sorted_excludes_when_not_keepi
     ("hf_quantization_config", "expected_message"),
     [
         pytest.param(
-            {"activation_scheme": "dynamic", "weight_block_size": [128, 128]},
-            "The 'fmt' field is missing",
-            id="missing-fmt",
-        ),
-        pytest.param(
             {"fmt": "unsupported", "activation_scheme": "dynamic", "weight_block_size": [128, 128]},
             "Unsupported quantization format",
             id="unsupported-fmt",
@@ -1407,6 +1402,128 @@ def test_build_exclude_aware_quant_config_validates_source_quantization_config(
             hf_model_config={"quantization_config": hf_quantization_config},
             keep_excluded_layers_as_original_model_state=True,
         )
+
+
+def _patch_source_shards(
+    monkeypatch: pytest.MonkeyPatch,
+    excluded: set[str],
+    non_quantized: set[str],
+    mxfp4: set[str] | None = None,
+) -> None:
+    """Stub the disk-scanning helpers so ``_build_exclude_aware_quant_config`` runs
+    without real safetensors files."""
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: excluded,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: non_quantized,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_mxfp4_source_module_names",
+        lambda *_args, **_kwargs: mxfp4 or set(),
+    )
+
+
+def test_build_exclude_aware_quant_config_defaults_omitted_fmt_to_e4m3(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``quant_method: fp8`` with ``fmt`` omitted (e.g. Qwen3.5-35B-A3B-FP8)
+    defaults to ``fp8_e4m3`` instead of raising. (fmt-present paths are covered by
+    ``splits_retained_exclude_and_layer_config`` / ``describes_mxfp4...``.)"""
+    quant_config = _build_minimal_quant_config(exclude=["*.experts.*"])
+    quant_config.layer_quant_config = None  # type: ignore[assignment]
+    _patch_source_shards(
+        monkeypatch,
+        excluded={"model.layers.0.mlp.experts.0.w2.weight"},
+        non_quantized=set(),
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=quant_config,
+        hf_model_config={"quantization_config": {"activation_scheme": "dynamic", "weight_block_size": [128, 128]}},
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.layer_quant_config is not None
+    described = updated_config.layer_quant_config["model.layers.0.mlp.experts.0.w2"]
+    assert described.weight is not None and not isinstance(described.weight, list)
+    assert described.weight.dtype is Dtype.fp8_e4m3
+
+
+def test_build_exclude_aware_quant_config_honors_explicit_e5m2_fmt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An explicit ``fmt: e5m2`` overrides the E4M3 default."""
+    quant_config = _build_minimal_quant_config(exclude=["*.experts.*"])
+    quant_config.layer_quant_config = None  # type: ignore[assignment]
+    _patch_source_shards(
+        monkeypatch,
+        excluded={"model.layers.0.mlp.experts.0.w2.weight"},
+        non_quantized=set(),
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=quant_config,
+        hf_model_config={
+            "quantization_config": {
+                "fmt": "e5m2",
+                "activation_scheme": "dynamic",
+                "weight_block_size": [128, 128],
+            }
+        },
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.layer_quant_config is not None
+    described = updated_config.layer_quant_config["model.layers.0.mlp.experts.0.w2"]
+    assert described.weight is not None and not isinstance(described.weight, list)
+    assert described.weight.dtype is Dtype.fp8_e5m2
+
+
+@pytest.mark.parametrize(
+    ("fmt_value", "expected_dtype"),
+    [
+        pytest.param("float8_e4m3fn", "fp8_e4m3", id="float8_e4m3fn"),
+        pytest.param("float8_e4m3", "fp8_e4m3", id="float8_e4m3"),
+        pytest.param("float8_e5m2", "fp8_e5m2", id="float8_e5m2"),
+    ],
+)
+def test_build_exclude_aware_quant_config_normalizes_torch_style_fmt(
+    monkeypatch: pytest.MonkeyPatch,
+    fmt_value: str,
+    expected_dtype: str,
+) -> None:
+    """``fmt`` spellings like ``float8_e4m3fn``) are normalized to the
+    short HF form instead of raising ``Unsupported format``."""
+    quant_config = _build_minimal_quant_config(exclude=["*.experts.*"])
+    quant_config.layer_quant_config = None  # type: ignore[assignment]
+    _patch_source_shards(
+        monkeypatch,
+        excluded={"model.layers.0.mlp.experts.0.w2.weight"},
+        non_quantized=set(),
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=quant_config,
+        hf_model_config={
+            "quantization_config": {
+                "fmt": fmt_value,
+                "activation_scheme": "dynamic",
+                "weight_block_size": [128, 128],
+            }
+        },
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.layer_quant_config is not None
+    described = updated_config.layer_quant_config["model.layers.0.mlp.experts.0.w2"]
+    assert described.weight is not None and not isinstance(described.weight, list)
+    assert described.weight.dtype is getattr(Dtype, expected_dtype)
 
 
 def test_build_exclude_aware_quant_config_splits_retained_exclude_and_layer_config(
