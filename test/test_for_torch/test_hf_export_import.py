@@ -42,7 +42,7 @@ from quark.common.utils.testing_utils import (
 from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model, patch_missing_weights
+from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model
 from quark.torch.export.utils import _build_quantized_model, _fix_loaded_weights_key_mismatch
 from quark.torch.quantization import (
     FP4PerGroupSpec,
@@ -2163,7 +2163,8 @@ def test_patch_missing_weights_restores_mtp(tmp_path):
     Regression test for the bug where Qwen3.5 mtp.* weights were silently absent from the
     exported safetensors because Qwen3_5ForConditionalGeneration does not instantiate them
     in __init__ and lists `^mtp.*` in _keys_to_ignore_on_load_unexpected. This test fails on
-    `main` (mtp weights missing from export) and passes with the patch_missing_weights fix.
+    `main` (mtp weights missing from export) and passes once the missing weights are merged
+    into the state_dict passed to `model.save_pretrained`.
     """
     model_id = "trl-internal-testing/tiny-Qwen3_5ForConditionalGeneration-NoThink"
     model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto", attn_implementation="eager")
@@ -2195,8 +2196,8 @@ def test_patch_missing_weights_restores_mtp(tmp_path):
 @slow_test
 @require_torch_higher_or_equal("2.6")
 def test_patch_missing_weights_does_not_leak_compressed_tensors_artifacts(tmp_path):
-    """End-to-end guard with a real compressed-tensors checkpoint: patch_missing_weights must
-    only copy back weights matching the model's _keys_to_ignore_on_load_unexpected patterns,
+    """End-to-end guard with a real compressed-tensors checkpoint: the missing-weights merge must
+    only restore weights matching the model's _keys_to_ignore_on_load_unexpected patterns,
     and must never transfer compressed-tensors artifacts (weight_scale_inv, etc.) into the export.
 
     Uses Qwen/Qwen3-0.6B-FP8 truncated to 2 layers. The full source checkpoint on disk holds all
@@ -2217,7 +2218,7 @@ def test_patch_missing_weights_does_not_leak_compressed_tensors_artifacts(tmp_pa
     model.eval()
 
     # Qwen3ForCausalLM does not declare an ignore list, so it stays at the base-class default (None),
-    # which patch_missing_weights maps to the built-in mtp.* pattern -- never to scale_inv artifacts.
+    # which the missing-weights merge maps to the built-in mtp.* pattern -- never to scale_inv artifacts.
     assert model._keys_to_ignore_on_load_unexpected is None
 
     export_dir = tmp_path / "export"
@@ -2241,89 +2242,33 @@ def test_patch_missing_weights_respects_explicit_empty_ignore_list(tmp_path):
     """
     import types
 
-    # Source checkpoint contains an mtp weight; export does not.
+    # Source checkpoint contains an mtp weight; the model's own state_dict does not.
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     save_file({"mtp.fc.weight": torch.ones(2, 2)}, str(source_dir / "model.safetensors"), metadata={"format": "pt"})
-
-    def _make_export_dir(name):
-        d = tmp_path / name
-        d.mkdir()
-        save_file({"model.embed.weight": torch.zeros(2, 2)}, str(d / "model.safetensors"), metadata={"format": "pt"})
-        return d
 
     def _make_model(ignore_attr):
         model = types.SimpleNamespace()
         model.config = types.SimpleNamespace(_name_or_path=str(source_dir))
         model._keys_to_ignore_on_load_unexpected = ignore_attr
+        model.state_dict = lambda: {"model.embed.weight": torch.zeros(2, 2)}
+        model.save_pretrained = lambda export_dir, state_dict: save_file(
+            state_dict, str(Path(export_dir) / "model.safetensors"), metadata={"format": "pt"}
+        )
+        model.generation_config = None
         return model
 
     # Case 1: explicit empty list -> no-op, mtp must NOT be restored.
-    export_empty = _make_export_dir("export_empty")
-    patch_missing_weights(export_empty, _make_model([]))
+    export_empty = tmp_path / "export_empty"
+    export_empty.mkdir()
+    export_hf_model(_make_model([]), export_empty)
     assert "mtp.fc.weight" not in _load_weights_from_safetensors(str(export_empty))
 
     # Case 2: absent / None -> default pattern applies, mtp IS restored.
-    export_none = _make_export_dir("export_none")
-    patch_missing_weights(export_none, _make_model(None))
+    export_none = tmp_path / "export_none"
+    export_none.mkdir()
+    export_hf_model(_make_model(None), export_none)
     assert "mtp.fc.weight" in _load_weights_from_safetensors(str(export_none))
-
-
-def test_patch_missing_weights_appends_to_last_shard_for_sharded_export(tmp_path):
-    """For a sharded export, missing weights must be appended into the last existing shard,
-    keeping standard shard naming intact (no extra/out-of-range shard like 00016-of-00015,
-    which some downstream loaders reject). The index weight_map and total_size are updated.
-    """
-    import json
-    import types
-
-    # Source checkpoint contains an mtp weight.
-    source_dir = tmp_path / "source"
-    source_dir.mkdir()
-    save_file({"mtp.fc.weight": torch.ones(2, 2)}, str(source_dir / "model.safetensors"), metadata={"format": "pt"})
-
-    # Sharded export: two shards + index, no mtp.
-    export_dir = tmp_path / "export"
-    export_dir.mkdir()
-    save_file(
-        {"model.a.weight": torch.zeros(2, 2)},
-        str(export_dir / "model-00001-of-00002.safetensors"),
-        metadata={"format": "pt"},
-    )
-    save_file(
-        {"model.b.weight": torch.zeros(2, 2)},
-        str(export_dir / "model-00002-of-00002.safetensors"),
-        metadata={"format": "pt"},
-    )
-    index = {
-        "metadata": {"total_size": 32},
-        "weight_map": {
-            "model.a.weight": "model-00001-of-00002.safetensors",
-            "model.b.weight": "model-00002-of-00002.safetensors",
-        },
-    }
-    with open(export_dir / "model.safetensors.index.json", "w") as f:
-        json.dump(index, f)
-
-    model = types.SimpleNamespace()
-    model.config = types.SimpleNamespace(_name_or_path=str(source_dir))
-    model._keys_to_ignore_on_load_unexpected = None
-
-    patch_missing_weights(export_dir, model)
-
-    # No extra/renamed shard file is created.
-    shard_files = sorted(p.name for p in export_dir.glob("*.safetensors"))
-    assert shard_files == ["model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"]
-
-    # mtp weight landed in the last shard and the index points to it.
-    from safetensors.torch import load_file as _load_file
-
-    last_shard = _load_file(str(export_dir / "model-00002-of-00002.safetensors"))
-    assert "mtp.fc.weight" in last_shard
-    with open(export_dir / "model.safetensors.index.json") as f:
-        updated_index = json.load(f)
-    assert updated_index["weight_map"]["mtp.fc.weight"] == "model-00002-of-00002.safetensors"
-    assert updated_index["metadata"]["total_size"] > 32
 
 
 def test_restore_fp32_params_from_source(tmp_path):
