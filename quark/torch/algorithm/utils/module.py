@@ -22,8 +22,8 @@ def get_named_quant_linears(module: nn.Module) -> dict[str, nn.Linear]:
     return {name: m for name, m in module.named_modules() if isinstance(m, QuantLinear)}
 
 
-def get_moe_layers(module: nn.Module) -> dict[str, nn.Linear]:
-    return {name: m for name, m in module.named_modules() if "MoeBlock" in m.__class__.__name__}
+def get_moe_layers(module: nn.Module) -> dict[str, nn.Module]:
+    return {name: m for name, m in module.named_modules() if hasattr(m, "experts")}
 
 
 NestedStrListTuple = (

@@ -11,7 +11,13 @@ from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, Llama4Config, Llama4ForConditionalGeneration
 
 from quark.common.utils.log import ScreenLogger
-from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, set_environment_variables, torch_device
+from quark.common.utils.testing_utils import (
+    FROM_PRETRAINED_KWARGS,
+    set_environment_variables,
+    skip_if_no_gpu,
+    slow_test,
+    torch_device,
+)
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import (
     FP8E4M3PerTensorSpec,
@@ -20,9 +26,10 @@ from quark.torch.quantization import (
     load_pre_optimization_config_from_file,
     load_quant_algo_config_from_file,
 )
-from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import GPTAQConfig, QConfig, QLayerConfig, QronosConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.observer.observer import PlaceholderObserver
+from quark.torch.utils.llm import preprocess_for_quantization
 
 logger = ScreenLogger(__name__)
 
@@ -96,6 +103,32 @@ def test_moe_qronos():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/qronos_config.json")
+    quant_config = QConfig(
+        global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
+    )
+
+    # apply algorithm
+    quantizer = ModelQuantizer(quant_config)
+    model = quantizer._prepare_model(model)
+    model = quantizer._apply_advanced_quant_algo(model, dataloader)
+
+    # check results
+    logits_smooth = model(dataloader.dataset).logits
+    assert (logits_original - logits_smooth).abs().max().item() < 5e-3
+
+
+def test_moe_gptaq():
+    # dataset
+    config_path = "./test/test_for_torch/configs/moe_model/mixtral"
+    dataloader = get_dataloader(config_path, torch_device)
+
+    # original results
+    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True, **FROM_PRETRAINED_KWARGS)
+    model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
+    logits_original = model(dataloader.dataset).logits
+
+    # algorithm config
+    algo_config = load_quant_algo_config_from_file(config_path + "/gptaq_config.json")
     quant_config = QConfig(
         global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
@@ -210,3 +243,86 @@ def test_moe_smoothquant():
     logits_smooth = model(dataloader.dataset).logits
     assert (logits_original - logits_smooth).abs().max().item() < 5e-3
     logger.info("MoE SmoothQuant is checked valid!")
+
+
+OLMOE_MODEL_ID = "allenai/OLMoE-1B-7B-0924"
+OLMOE_INSIDE_LAYER_MODULES = [
+    "mlp.experts.*.gate_proj",
+    "mlp.experts.*.up_proj",
+    "mlp.experts.*.down_proj",
+]
+
+
+def _build_olmoe():
+    torch.manual_seed(0)
+    input_ids = torch.randint(1000, (1, 128), device=torch_device)
+    dataloader = DataLoader(input_ids)
+
+    model = AutoModelForCausalLM.from_pretrained(OLMOE_MODEL_ID, dtype=torch.float16, **FROM_PRETRAINED_KWARGS)
+    model = model.to(torch_device).eval()
+    # OLMoE ships fused experts (OlmoeExperts); split into per-expert linears so the algorithm can quantize them.
+    preprocess_for_quantization(model)
+    return model, dataloader
+
+
+def _max_logit_err(model, dataloader, quant_config):
+    with torch.no_grad():
+        logits_original = model(dataloader.dataset).logits.float()
+    quantizer = ModelQuantizer(quant_config)
+    model = quantizer.quantize_model(model, dataloader)
+    with torch.no_grad():
+        logits_quant = model(dataloader.dataset).logits.float()
+    return (logits_original - logits_quant).abs().max().item()
+
+
+def _assert_algo_beats_rtn(algo_config):
+    model, dataloader = _build_olmoe()
+    rtn_config = QConfig(global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, exclude=["lm_head", "*gate"])
+    err_rtn = _max_logit_err(model, dataloader, rtn_config)
+
+    model, dataloader = _build_olmoe()
+    algo_quant_config = QConfig(
+        global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
+    )
+    err_algo = _max_logit_err(model, dataloader, algo_quant_config)
+
+    assert err_algo < err_rtn, f"{algo_config.name} did not beat RTN: algo={err_algo:.6f} rtn={err_rtn:.6f}"
+    logger.info(f"MoE {algo_config.name} beats RTN on OLMoE: algo={err_algo:.6f} < rtn={err_rtn:.6f}")
+
+
+@slow_test
+@skip_if_no_gpu
+def test_moe_gptaq_beats_rtn():
+    """GPTAQ on a real MoE checkpoint must beat round-to-nearest.
+
+    GPTAQ runs two forward passes per block (quantized weights, then original weights) and the
+    MoE router recomputes independently on each. The router-alignment fix replays the
+    quantized-pass routing on the original pass so both passes agree on token->expert routing;
+    without it the passes diverge on a real router. This asserts the algorithm produces lower
+    quantization error than plain RTN on OLMoE.
+    """
+    _assert_algo_beats_rtn(
+        GPTAQConfig(
+            model_decoder_layers="model.layers",
+            inside_layer_modules=OLMOE_INSIDE_LAYER_MODULES,
+            block_size=128,
+        )
+    )
+
+
+@slow_test
+@skip_if_no_gpu
+def test_moe_qronos_beats_rtn():
+    """Qronos on a real MoE checkpoint must beat round-to-nearest.
+
+    Like GPTAQ, Qronos runs a quantized pass and an original-weights pass per block and relies on
+    the router-alignment fix to keep token->expert routing identical across the two. This asserts
+    the algorithm produces lower quantization error than plain RTN on OLMoE.
+    """
+    _assert_algo_beats_rtn(
+        QronosConfig(
+            model_decoder_layers="model.layers",
+            inside_layer_modules=OLMOE_INSIDE_LAYER_MODULES,
+            block_size=128,
+        )
+    )
