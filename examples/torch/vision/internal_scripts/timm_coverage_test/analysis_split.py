@@ -123,6 +123,8 @@ _torch_export_incompatible = [
 # | gc_efficientnetv2_rw_t   | EfficientNetV2    | efficientnetv2_rw_s, efficientnetv2_*  |
 # | fbnetv3_d                | FBNet             | (depthwise-separable, same root cause) |
 # | hardcorenas_c            | HardCoReNAS       | hardcorenas_b                          |
+# | maxvit_tiny_pm_256       | MaxViT            | maxvit_base_tf_*, maxvit_large_tf_*, …  |
+# | mobilenetv3_large_150d   | MobileNetV3       | (depthwise-separable, same root cause) |
 _fx_output_diverges = [
     # EfficientNet-ES variants (fused depthwise-conv + SE block decomposition)
     "efficientnet_es",
@@ -177,6 +179,16 @@ _fx_output_diverges = [
     # FBNet / HardCoReNAS (hardcorenas_b already whitelisted)
     "fbnetv3_d",
     "hardcorenas_c",
+    # maxvit_tiny_pm_256: MaxViT partition-mask variant; torch.export decomposes the
+    # grid/block attention differently from eager mode, causing allclose(atol=1e-5) to
+    # fail before Quark is invoked (run 3181780, 2026-08-06, torch 2.13.0, ROCm 7.2).
+    # Quark's quantization logic is not involved.
+    "maxvit_tiny_pm_256",
+    # mobilenetv3_large_150d: depthwise-separable conv ATen decomposition diverges
+    # between eager and fx-graph in torch 2.13.0 (same category-B root cause as the
+    # MobileNet-EdgeTPU and MobileNetV4 entries above).  Observed on run 3181780
+    # (2026-08-06, ROCm 7.2); failure is in the FP32 allclose check, not in Quark.
+    "mobilenetv3_large_150d",
 ]
 
 
