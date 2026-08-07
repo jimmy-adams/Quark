@@ -35,11 +35,9 @@ Calibration-focused settings
 ----------------------------
 
 - ``CalibOptimizeMem`` reduces calibration memory pressure and is a strong
-  default for large models or large calibration datasets. For
-  ``CalibMethod.LayerwisePercentile`` it also controls activation storage:
-  leave it enabled (default) to cache activations to disk and keep peak memory
-  low; disable it to keep activations in memory for the shortest calibration
-  time and minimal disk usage.
+  default for large models or large calibration datasets. It applies to the
+  ``MinMSE``, ``MinMax``, ``NonOverflow``, ``Percentile``, ``Entropy``, and
+  ``Distribution`` calibration methods.
 - ``CalibPassthroughOpTypes`` enables Selective Calibration Propagation for
   distribution-preserving ops such as ``Reshape``, ``Transpose``, ``MaxPool``,
   ``Split``, ``Slice``, ``Squeeze``, ``Unsqueeze``, and ``Gather``.
@@ -67,9 +65,9 @@ Practical guidance
 - If a model previously failed with ``LayerwisePercentile`` because of memory,
   retry it on the current pipeline before falling back to a less accurate
   calibration method.
-- Use ``CalibOptimizeMem`` first when calibration hits memory limits.
-- For ``LayerwisePercentile``, keep ``CalibOptimizeMem`` enabled to minimize
-  memory; disable it only when shorter runtime matters more than peak memory.
+- Use ``CalibOptimizeMem`` first when calibration hits memory limits with the
+  methods that expose it (``MinMSE``, ``MinMax``, ``NonOverflow``,
+  ``Percentile``, ``Entropy``, ``Distribution``).
 - Set ``CalibPassthroughOpTypes`` to the recommended passthrough-op list to
   avoid redundant calibration work.
 - Keep ``CalibWorkerNum`` moderate on memory-constrained machines.

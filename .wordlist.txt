@@ -322,7 +322,6 @@ LRAdjust
 LSQ
 LSTM
 LWPMetric
-LWPUseHistogram
 LayerImportancePruneConfig
 LayerNorm
 LayerNormalization

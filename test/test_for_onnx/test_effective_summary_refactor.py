@@ -62,7 +62,7 @@ def _capture(func, **call_kwargs) -> str:
                 "symmetric": True,
                 "percentile": 99.999,
                 "lwp_use_histogram": True,
-                "optimize_mem": True,
+                "optimize_mem": False,
                 "percentile_candidates": [99.99, 99.999, 99.99999],
                 "lwp_metric": "mae",
             },
@@ -215,7 +215,7 @@ def test_lwp_defaults_show_in_summary():
     for s in [
         "CalibTensorRangeSymmetric --- True",
         "LWPUseHistogram --- True",
-        "CalibOptimizeMem --- True",
+        "CalibOptimizeMem --- False",
         "Percentile --- 99.999",
         "PercentileCandidates --- [99.99, 99.999, 99.99999]",
     ]:

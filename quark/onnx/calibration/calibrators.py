@@ -98,7 +98,8 @@ _CALIB_METHOD_DEFAULTS: dict[Any, dict[str, Any]] = {
         "lwp_metric": "mae",
         "percentile_candidates": [99.99, 99.999, 99.99999],
         "lwp_use_histogram": True,
-        "optimize_mem": True,
+        # In-memory scoring is the best-performing default for LayerWisePercentile.
+        "optimize_mem": False,
     },
 }
 
@@ -544,6 +545,9 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             else:
                 clean_merged_dict = get_clean_merged_dict([fixed_outputs], output_names, self.tensors_to_calibrate)
             self.collector.collect(clean_merged_dict)
+            # Free this batch's activations early to lower peak memory.
+            if not self.optimize_mem and not layer_wise:
+                del clean_merged_dict, fixed_outputs, outputs
             collect_data_end_time = time.perf_counter()
 
             onnx_infer_time.append(collect_data_onnx_infer_time - collect_data_start_time)
@@ -1000,12 +1004,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
     :param int activation_type: Bitwidth setting for activations.QuantType.QInt8.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.99999]``.
-    :param bool lwp_use_histogram: When ``True`` (default) the optimal percentile is scored
-        directly from each tensor's histogram in a single inference pass; when ``False``
-        it is scored from the cached raw activations.
-    :param bool optimize_mem: When ``True`` (default), cache activations to disk to keep
-        peak memory low; when ``False``, keep activations in memory instead, trading
-        higher memory for shorter calibration time.
+    :param bool lwp_use_histogram: Score the optimal percentile from each tensor's histogram. Default is ``True``.
+    :param bool optimize_mem: Keep activations in memory (``False``) or cache to disk (``True``) during scoring. Default is ``False``.
     """
 
     def __init__(

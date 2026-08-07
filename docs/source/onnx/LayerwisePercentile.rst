@@ -59,13 +59,10 @@ Key settings
 Memory and disk behavior
 ------------------------
 
-- By default, the optimal percentile is scored from each tensor's histogram in
-  a single inference pass, with activations cached to disk to keep peak memory
-  low. Set ``LWPUseHistogram`` to False to score from the cached raw
-  activations instead.
-- ``CalibOptimizeMem`` (default enabled) caches activations to disk to keep peak
-  memory low. Disable it to keep activations in memory instead, minimizing
-  calibration time and disk usage when enough memory is available.
+- The optimal percentile is scored from each tensor's histogram in a single
+  inference pass.
+- Activations are kept in memory during calibration, minimizing calibration
+  time and disk usage.
 - ``CalibPassthroughOpTypes`` reduces redundant calibration work on
   distribution-preserving ops and can further lower peak RSS.
 - ``TmpDir`` lets you move temporary calibration files away from a small
@@ -76,8 +73,7 @@ Takeaway
 
 For most models, you can now choose ``LayerwisePercentile`` based on accuracy
 needs rather than assuming it will exceed available memory. Start with the
-default memory-saving settings, then tune percentile candidates and worker
-count as needed.
+default settings, then tune percentile candidates and worker count as needed.
 
 Related references
 ------------------
