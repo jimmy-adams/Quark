@@ -92,7 +92,9 @@ def main(args: argparse.Namespace) -> None:
     if not os.path.exists(index_path):
         sys.exit(f"ERROR: index not found: {index_path}")
     if not os.path.exists(args.input_scale_path):
-        sys.exit(f"ERROR: input_scale file not found: {args.input_scale_path}")
+        # Sidecar removed by a prior successful run — nothing left to merge.
+        logger.info(f"input_scale file not found at {args.input_scale_path}; assuming already merged. Exiting.")
+        return
 
     logger.info(
         "Attach input_scale tensors into existing checkpoint shard\n"
@@ -109,6 +111,7 @@ def main(args: argparse.Namespace) -> None:
     weight_map: dict[str, str] = index["weight_map"]
 
     target_shard_name = sorted(set(weight_map.values()))[-1]
+    target_shard_path = os.path.join(ckpt, target_shard_name)
 
     to_wire, unmatched, already = [], 0, 0
     for name in scale_keys:
@@ -119,8 +122,7 @@ def main(args: argparse.Namespace) -> None:
         if base + ".weight" not in weight_map or base + ".weight_scale_2" not in weight_map:
             unmatched += 1
             continue
-        existing_shard = weight_map.get(name)
-        if existing_shard is not None and os.path.exists(os.path.join(ckpt, existing_shard)):
+        if weight_map.get(name) == target_shard_name:
             already += 1
             continue
         to_wire.append(name)
@@ -144,7 +146,6 @@ def main(args: argparse.Namespace) -> None:
     new_scales = {name: all_input_scales[name] for name in to_wire}
 
     if new_scales:
-        target_shard_path = os.path.join(ckpt, target_shard_name)
         shard_tensors = load_file(target_shard_path)
         shard_tensors.update(new_scales)
         save_file(shard_tensors, target_shard_path)
@@ -161,6 +162,12 @@ def main(args: argparse.Namespace) -> None:
         json.dump(index, f, indent=2)
 
     logger.info(f"Done. Wired {len(to_wire)} input_scale tensors -> {target_shard_name}.\nUpdated index: {index_path}")
+
+    try:
+        os.remove(args.input_scale_path)
+        logger.info(f"Removed input_scale file: {args.input_scale_path}")
+    except OSError as e:
+        logger.warning(f"Could not remove input_scale file {args.input_scale_path}: {e}. Remove it manually.")
 
     # Update config.json to reflect that input activations are now quantized.
     # Stage 1 exports input_tensors=null because activation scales are not yet
