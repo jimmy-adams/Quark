@@ -1,11 +1,41 @@
+# ruff: noqa: E402
+
+import os
+from collections.abc import Generator
+from unittest.mock import MagicMock
+
 import pytest
+
+# TODO: Remove when ROCm 7.2 support is dropped.
+# Workaround for segfaults: https://github.com/ROCm/rocm-systems/issues/5071
+# The patch https://github.com/ROCm/rocm-systems/pull/4066 is part of ROCm 7.14.
+# See quark/torch/algorithm/gptq/gptq.py.
+# Must be set before `hsa_init` (ROCm initialization), so this cannot be done via a
+# pytest fixture.
+_original_hsa_tools_disable_register = os.environ.get("HSA_TOOLS_DISABLE_REGISTER")
+os.environ["HSA_TOOLS_DISABLE_REGISTER"] = "1"
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _restore_hsa_tools_disable_register() -> Generator[None, None, None]:
+    # Restores the pre-existing environment once this module's tests are done, so the workaround
+    # does not leak into later test modules or into subprocesses spawned by later tests.
+    yield
+    if _original_hsa_tools_disable_register is None:
+        os.environ.pop("HSA_TOOLS_DISABLE_REGISTER", None)
+    else:
+        os.environ["HSA_TOOLS_DISABLE_REGISTER"] = _original_hsa_tools_disable_register
+
+
 import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.common.utils.testing_utils import require_torch_higher_or_equal, skip_if_no_gpu, torch_device
 from quark.torch import ModelQuantizer
-from quark.torch.algorithm.gptq.gptq import _compute_hinv_cholesky_factor
+from quark.torch.algorithm.common import BaseHessianProcessor
+from quark.torch.algorithm.gptq import gptq as gptq_module
+from quark.torch.algorithm.gptq.gptq import GptqProcessor, _compute_hinv_cholesky_factor
 from quark.torch.quantization import Uint4PerChannelSpec
 from quark.torch.quantization.config.config import (
     GPTQConfig,
@@ -61,6 +91,25 @@ def test_gptq_hinv_cholesky_factor_reraises_linalg_error_after_retry_exhaustion(
     assert attempts == 6
 
 
+def test_gptq_processor_warns_on_rocm_7_2_hip_graph_instability(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_init(self: GptqProcessor, model: object, quant_algo_config: object, data_loader: object) -> None:
+        self.use_cuda_graphs = True
+
+    monkeypatch.setattr(BaseHessianProcessor, "__init__", fake_init)
+    monkeypatch.setattr(torch.version, "hip", "7.2.0")
+    monkeypatch.setenv("HSA_TOOLS_DISABLE_REGISTER", "0")
+    warning_mock = MagicMock()
+    monkeypatch.setattr(gptq_module.logger, "warning", warning_mock)
+
+    quant_algo_config = MagicMock()
+    quant_algo_config.damp_percent = 0.01
+
+    GptqProcessor(model=MagicMock(), quant_algo_config=quant_algo_config, data_loader=MagicMock())
+
+    warning_mock.assert_called_once()
+    assert "ROCm 7.2 HIP Graph replay is known to have instabilities" in warning_mock.call_args[0][0]
+
+
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
 @skip_if_no_gpu
@@ -68,7 +117,7 @@ def test_gptq_hinv_cholesky_factor_reraises_linalg_error_after_retry_exhaustion(
 @pytest.mark.parametrize("dtype", ["uint4", "mxfp4"])
 @pytest.mark.parametrize("qscheme", ["per_group", "per_channel"])
 @pytest.mark.parametrize("model_id", ["facebook/opt-125m", "HuggingFaceTB/SmolLM-135M"])
-def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: str):
+def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: str) -> None:
     n_layers = 2
 
     if "llama" in model_id or "SmolLM" in model_id:

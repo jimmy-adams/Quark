@@ -31,6 +31,13 @@ $constraintsFile = Join-Path $env:RUNNER_TEMP "quark-pip-constraints.txt"
 Write-Host "Pinning torch + torchvision via pip constraints:"
 Get-Content $constraintsFile
 
+# brevitas is installed with --no-deps because its setuptools<70.0 pin conflicts with newer
+# torch's setuptools>=77.0.3; its other runtime deps are listed in test/requirements.txt.
+# TODO: Remove explicit brevitas install, and add it back to `test/requirements.txt` once
+# https://github.com/Xilinx/brevitas/pull/1563 is released.
+& $pipExe install --no-deps brevitas
+if ($LASTEXITCODE -ne 0) { throw "pip install brevitas failed" }
+
 & $pipExe install -c $constraintsFile -r ./test/requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "pip install -r test/requirements.txt failed" }
 

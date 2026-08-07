@@ -19,6 +19,7 @@ repos:
           - jupyter
         args: [--autofix, --no-sort-keys]
     -   id: requirements-txt-fixer
+        exclude: ^test/requirements\.txt$
     -   id: trailing-whitespace
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit

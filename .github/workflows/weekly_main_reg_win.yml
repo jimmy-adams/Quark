@@ -54,7 +54,7 @@ jobs:
       run: |
         echo ${env:PATH}
         conda env list
-        pip install torch==2.11.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
+        pip install torch==2.13.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
         pip install -r requirements.txt
         pip install -r test\requirements.txt
         pip install build setuptools wheel
@@ -62,7 +62,7 @@ jobs:
         $torchVer = python -c "import torch; print(torch.__version__.split('+')[0])"
         echo "torch-version=$torchVer" >> ${env:GITHUB_OUTPUT}
     # The action exports QUARK_BUILD_DISABLE_JIT_FALLBACK to $GITHUB_ENV directly
-    # (torch >= 2.10), so subsequent native steps inherit it with no set-env step.
+    # (torch >= 2.11), so subsequent native steps inherit it with no set-env step.
     - name: Check JIT Fallback
       id: jit-fallback
       uses: ./.github/actions/get_torch_disable_jit_fallback_policy

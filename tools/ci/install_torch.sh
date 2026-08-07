@@ -44,6 +44,8 @@ _torch_to_torchvision() {
         2.10.0) echo "0.25.0" ;;
         2.11.0) echo "0.26.0" ;;
         2.12.0) echo "0.27.0" ;;
+        2.12.1) echo "0.27.1" ;;
+        2.13.0) echo "0.28.0" ;;
         *)      echo "" ;;
     esac
 }
@@ -76,7 +78,7 @@ install_torch() {
     case "${accel_lower}" in
         cpu)
             index_slug="cpu"
-            supported_torch="2.0.0 2.0.1 2.1.0 2.1.1 2.1.2 2.2.0 2.2.1 2.2.2 2.3.0 2.3.1 2.4.0 2.4.1 2.5.0 2.5.1 2.6.0 2.7.0 2.7.1 2.8.0 2.9.0 2.9.1 2.10.0 2.11.0 2.12.0"
+            supported_torch="2.0.0 2.0.1 2.1.0 2.1.1 2.1.2 2.2.0 2.2.1 2.2.2 2.3.0 2.3.1 2.4.0 2.4.1 2.5.0 2.5.1 2.6.0 2.7.0 2.7.1 2.8.0 2.9.0 2.9.1 2.10.0 2.11.0 2.12.0 2.12.1 2.13.0"
             ;;
         cuda-11.8|cuda-11.8.*)
             index_slug="cu118"
@@ -84,15 +86,23 @@ install_torch() {
             ;;
         cuda-12.6|cuda-12.6.*)
             index_slug="cu126"
-            supported_torch="2.6.0 2.7.0 2.7.1 2.8.0 2.9.0 2.9.1 2.10.0 2.11.0 2.12.0"
+            supported_torch="2.6.0 2.7.0 2.7.1 2.8.0 2.9.0 2.9.1 2.10.0 2.11.0 2.12.0 2.12.1 2.13.0"
             ;;
         cuda-12.8|cuda-12.8.*)
             index_slug="cu128"
             supported_torch="2.7.0 2.7.1 2.8.0 2.9.0 2.9.1 2.10.0 2.11.0"
             ;;
+        cuda-12.9|cuda-12.9.*)
+            index_slug="cu129"
+            supported_torch="2.12.1 2.13.0"
+            ;;
         cuda-13.0|cuda-13.0.*)
             index_slug="cu130"
-            supported_torch="2.9.0 2.9.1 2.10.0 2.11.0 2.12.0"
+            supported_torch="2.9.0 2.9.1 2.10.0 2.11.0 2.12.0 2.12.1 2.13.0"
+            ;;
+        cuda-13.2|cuda-13.2.*)
+            index_slug="cu132"
+            supported_torch="2.13.0"
             ;;
         rocm-6.4|rocm-6.4.*)
             index_slug="rocm6.4"
@@ -104,15 +114,15 @@ install_torch() {
             ;;
         rocm-7.1|rocm-7.1.*)
             index_slug="rocm7.1"
-            supported_torch="2.10.0 2.11.0 2.12.0"
+            supported_torch="2.10.0 2.11.0 2.12.0 2.12.1 2.13.0"
             ;;
         rocm-7.2|rocm-7.2.*)
             index_slug="rocm7.2"
-            supported_torch="2.11.0 2.12.0"
+            supported_torch="2.11.0 2.12.0 2.12.1 2.13.0"
             ;;
         *)
             echo "Invalid accelerator version ${accelerator_version}"
-            echo "Supported: cpu, cuda-11.8, cuda-12.6, cuda-12.8, cuda-13.0, rocm-6.4, rocm-7.0, rocm-7.1, rocm-7.2"
+            echo "Supported: cpu, cuda-11.8, cuda-12.6, cuda-12.8, cuda-12.9, cuda-13.0, cuda-13.2, rocm-6.4, rocm-7.0, rocm-7.1, rocm-7.2"
             exit 1
             ;;
     esac

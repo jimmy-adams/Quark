@@ -1,5 +1,4 @@
 accelerate<1.12
-brevitas
 compressed-tensors>=0.15.0
 diffusers>=0.37.0
 gguf>=0.10.0
@@ -28,3 +27,15 @@ trl>=0.28.0,<=1.6.0
 # Policy: Test 2 versions - chosen stable version and latest version for future compatibility
 # See .github/workflows/ci_unittest_main_{torch,onnx}.yml for tested versions (currently 4.55.4 and 4.57.0)
 # Installation happens in tools/ci/install_quark.sh:set_conda() using the transformers-version parameter
+
+# brevitas is installed separately with --no-deps (see tools/ci install scripts) because its
+# setuptools<70.0 pin conflicts with newer torch's setuptools>=77.0.3, forcing pip to downgrade
+# torch. The lines below are brevitas's other runtime deps from
+# https://github.com/Xilinx/brevitas/blob/v0.13.0/requirements/requirements.txt
+# TODO: Remove this and add back `brevitas` once https://github.com/Xilinx/brevitas/pull/1563
+# is released.
+dependencies==2.0.1
+packaging
+sympy
+typing-extensions>=3.7.4
+unfoldNd

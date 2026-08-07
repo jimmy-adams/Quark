@@ -38,10 +38,10 @@ on:
         required: false
         default: false
       torch_version:
-        description: 'PyTorch version for the test env. Drives the Docker image. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Drives the Docker image. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'
       python_version:
         description: 'Python version for the test env. Drives the Docker image. Default 3.13.'
         type: string
@@ -136,10 +136,10 @@ on:
         required: false
         default: 'true'
       torch_version:
-        description: 'PyTorch version for the test env. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       python_version:
         description: 'Python version for the test env. Default 3.13.'
         type: string

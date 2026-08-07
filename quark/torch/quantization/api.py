@@ -463,6 +463,12 @@ class ModelQuantizer:
 
                             setattr_recursive(model, full_name, frozen_quantized_module)
 
+            # TODO: Remove once ROCm 7.2 support is dropped.
+            if torch.version.hip is not None and torch.version.hip.startswith("7.2") and counter % 500 == 0:
+                # Workaround for segfaults: https://github.com/ROCm/rocm-systems/issues/5071
+                # The patch https://github.com/ROCm/rocm-systems/pull/4066 is part of ROCm 7.14.
+                torch.cuda.synchronize()
+
         # ----if model is quantized in fx.graph mode--------------
         if isinstance(model, torch.fx.GraphModule):
             # The graph may have `ScaledFakeQuantize` that are not leafs of

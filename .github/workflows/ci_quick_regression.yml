@@ -33,10 +33,10 @@ on:
         required: false
         default: false
       torch_version:
-        description: 'PyTorch version for the test env. Drives BOTH the Docker image and (if a prebuilt wheel is used) the native wheel variant. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and (if a prebuilt wheel is used) the native wheel variant. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       python_version:
         description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
         type: string
@@ -133,10 +133,10 @@ on:
         required: false
         default: 'true'
       torch_version:
-        description: 'PyTorch version for the test env. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       python_version:
         description: 'Python version for the test env. Default 3.13.'
         type: string

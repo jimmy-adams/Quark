@@ -31,10 +31,10 @@ on:
         required: false
         default: 'true'
       torch_version:
-        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant, so they always match. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       python_version:
         description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
         type: string
@@ -83,8 +83,8 @@ permissions:
 
 env:
   PYTHON_VERSION: ${{ inputs.python_version || '3.13' }}
-  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
-  PYTORCH_VERSION: ${{ inputs.torch_version || '2.11.0' }}
+  ONNXRUNTIME_VERSION: 1.24.2   # The latest version
+  PYTORCH_VERSION: ${{ inputs.torch_version || '2.13.0' }}
   TRANSFORMERS_VERSION: 5.2.0   # The latest version
   ACCELERATOR_VERSION: ${{ inputs.accelerator_version || 'rocm-7.2' }}
   OS_VERSION: ubuntu-22.04

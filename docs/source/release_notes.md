@@ -2,6 +2,10 @@
 
 # Release Notes
 
+## Release 0.13
+
+AMD Quark 0.13 supports Python 3.11-3.13, is tested against PyTorch 2.12.1 and 2.13.0.
+
 ## Release 0.12
 
 AMD Quark 0.12 supports Python 3.11-3.13, is tested against PyTorch 2.10 and 2.11, ONNXRuntime 1.23.2, 1.24.2, and 1.25.1, and is compatible with upstream `transformers==4.57.6` and `transformers==5.2`. It bumps the minimum required `numpy` to `>= 2.0` across both PyTorch and ONNX flows, and supports `onnx` version `>=1.21.0,<=1.22.0`.

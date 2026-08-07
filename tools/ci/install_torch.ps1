@@ -5,7 +5,7 @@
 # install_torch.ps1 - PyTorch installation script for Windows
 #
 # Installs PyTorch and torchvision for the specified accelerator + torch
-# version. Supports CPU, CUDA (11.8, 12.6, 12.8, 13.0), and ROCm
+# version. Supports CPU, CUDA (11.8, 12.6, 12.8, 12.9, 13.0, 13.2), and ROCm
 # (6.4, 7.0, 7.1, 7.2) variants. Uses pip from the activated conda environment.
 #
 # The torch version list per accelerator mirrors what upstream actually
@@ -73,13 +73,15 @@ ${torchvisionMap} = @{
     "2.10.0" = "0.25.0"
     "2.11.0" = "0.26.0"
     "2.12.0" = "0.27.0"
+    "2.12.1" = "0.27.1"
+    "2.13.0" = "0.28.0"
 }
 
 # Per-accelerator: pip index URL and torch versions actually published there.
 ${accelMap} = @{
     "cpu" = @{
         index    = "https://download.pytorch.org/whl/cpu"
-        versions = @("2.0.0","2.0.1","2.1.0","2.1.1","2.1.2","2.2.0","2.2.1","2.2.2","2.3.0","2.3.1","2.4.0","2.4.1","2.5.0","2.5.1","2.6.0","2.7.0","2.7.1","2.8.0","2.9.0","2.9.1","2.10.0","2.11.0","2.12.0")
+        versions = @("2.0.0","2.0.1","2.1.0","2.1.1","2.1.2","2.2.0","2.2.1","2.2.2","2.3.0","2.3.1","2.4.0","2.4.1","2.5.0","2.5.1","2.6.0","2.7.0","2.7.1","2.8.0","2.9.0","2.9.1","2.10.0","2.11.0","2.12.0","2.12.1","2.13.0")
     }
     "cuda-11.8" = @{
         index    = "https://download.pytorch.org/whl/cu118"
@@ -87,15 +89,23 @@ ${accelMap} = @{
     }
     "cuda-12.6" = @{
         index    = "https://download.pytorch.org/whl/cu126"
-        versions = @("2.6.0","2.7.0","2.7.1","2.8.0","2.9.0","2.9.1","2.10.0","2.11.0","2.12.0")
+        versions = @("2.6.0","2.7.0","2.7.1","2.8.0","2.9.0","2.9.1","2.10.0","2.11.0","2.12.0","2.12.1","2.13.0")
     }
     "cuda-12.8" = @{
         index    = "https://download.pytorch.org/whl/cu128"
         versions = @("2.7.0","2.7.1","2.8.0","2.9.0","2.9.1","2.10.0","2.11.0")
     }
+    "cuda-12.9" = @{
+        index    = "https://download.pytorch.org/whl/cu129"
+        versions = @("2.8.0","2.9.0","2.9.1")
+    }
     "cuda-13.0" = @{
         index    = "https://download.pytorch.org/whl/cu130"
-        versions = @("2.9.0","2.9.1","2.10.0","2.11.0","2.12.0")
+        versions = @("2.9.0","2.9.1","2.10.0","2.11.0","2.12.0","2.12.1","2.13.0")
+    }
+    "cuda-13.2" = @{
+        index    = "https://download.pytorch.org/whl/cu132"
+        versions = @("2.13.0")
     }
     "rocm-6.4" = @{
         index    = "https://download.pytorch.org/whl/rocm6.4"
@@ -107,11 +117,11 @@ ${accelMap} = @{
     }
     "rocm-7.1" = @{
         index    = "https://download.pytorch.org/whl/rocm7.1"
-        versions = @("2.10.0","2.11.0","2.12.0")
+        versions = @("2.10.0","2.11.0","2.12.0","2.12.1","2.13.0")
     }
     "rocm-7.2" = @{
         index    = "https://download.pytorch.org/whl/rocm7.2"
-        versions = @("2.11.0","2.12.0")
+        versions = @("2.11.0","2.12.0","2.12.1","2.13.0")
     }
 }
 
@@ -127,7 +137,7 @@ if (${acceleratorVersionLower} -eq "cpu") {
     ${hwKey} = $matches[1]
 } else {
     Write-Error "Invalid accelerator version: ${AcceleratorVersion}"
-    Write-Host "Supported values: cpu, cuda-11.8, cuda-12.6, cuda-12.8, cuda-13.0, rocm-6.4, rocm-7.0, rocm-7.1, rocm-7.2"
+    Write-Host "Supported values: cpu, cuda-11.8, cuda-12.6, cuda-12.8, cuda-12.9, cuda-13.0, cuda-13.2, rocm-6.4, rocm-7.0, rocm-7.1, rocm-7.2"
     exit 1
 }
 

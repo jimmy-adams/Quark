@@ -49,7 +49,7 @@ on:
 
 jobs:
   # accel/torch/ort follows the wheel catalog + published build images:
-  # rocm-7.2 -> torch 2.11.0; the rocm-7.2 image rows publish ort 1.22.2 /
+  # rocm-7.2 -> torch 2.13.0; the rocm-7.2 image rows publish ort 1.22.2 /
   # 1.23.2 / 1.24.2 / 1.25.1 (see docker_image_mapping.yaml), and we pick 1.25.1
   # here simply because it is the latest. The gpu accelerator serves the
   # torch/cli/contrib legs; the cpu accelerator serves the ci/onnx legs.
@@ -68,7 +68,7 @@ jobs:
         run: |
           {
             echo "python=${{ inputs.python-version || '3.13' }}"  # the latest version
-            echo "torch=${{ inputs.torch-version || '2.11.0' }}"  # the latest version
+            echo "torch=${{ inputs.torch-version || '2.13.0' }}"  # the latest version
             echo "onnxruntime=${{ inputs.onnxruntime-version || '1.25.1' }}"  # the latest version
             echo "transformers=${{ inputs.transformers-version || '5.2.0' }}"  # the latest version
             echo "gpu-accelerator=${{ inputs.gpu-accelerator || 'rocm-7.2' }}"  # the latest version

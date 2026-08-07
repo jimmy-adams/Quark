@@ -71,27 +71,38 @@ jobs:
           # packaging.sh) so they import on consumer distros below the build
           # image's glibc. Windows wheels are native; the universal wheel is
           # py3-none-any (no platform tag, so the build image is irrelevant).
-          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cpu,       py: '3.11', torch: '2.11.0', os_version: Windows }
-          - { accel: cpu,       py: '3.12', torch: '2.11.0', os_version: Windows }
-          - { accel: cpu,       py: '3.13', torch: '2.11.0', os_version: Windows }
+          - { accel: cpu,       py: '3.11', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.12', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.13', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.11', torch: '2.12.1', os_version: Windows }
+          - { accel: cpu,       py: '3.12', torch: '2.12.1', os_version: Windows }
+          - { accel: cpu,       py: '3.13', torch: '2.12.1', os_version: Windows }
+          - { accel: cpu,       py: '3.11', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.12', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.13', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cpu,       py: '3.11', torch: '2.13.0', os_version: Windows }
+          - { accel: cpu,       py: '3.12', torch: '2.13.0', os_version: Windows }
+          - { accel: cpu,       py: '3.13', torch: '2.13.0', os_version: Windows }
           # ROCm wheel rows pair each ROCm version with the torch its manylinux
-          # build image carries: rocm-7.1 -> 2.10.0, rocm-7.2 -> 2.11.0
-          # (install_torch.sh has no 2.10.0 wheel for rocm7.2).
-          - { accel: rocm-7.1,  py: '3.11', torch: '2.10.0', os_version: manylinux-2.28 }
-          - { accel: rocm-7.1,  py: '3.12', torch: '2.10.0', os_version: manylinux-2.28 }
-          - { accel: rocm-7.1,  py: '3.13', torch: '2.10.0', os_version: manylinux-2.28 }
-          - { accel: rocm-7.2,  py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: rocm-7.2,  py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: rocm-7.2,  py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cuda-12.8.1, py: '3.11', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cuda-12.8.1, py: '3.12', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cuda-12.8.1, py: '3.13', torch: '2.11.0', os_version: manylinux-2.28 }
-          - { accel: cuda-12.8.1, py: '3.11', torch: '2.11.0', os_version: Windows }
-          - { accel: cuda-12.8.1, py: '3.12', torch: '2.11.0', os_version: Windows }
-          - { accel: cuda-12.8.1, py: '3.13', torch: '2.11.0', os_version: Windows }
+          # build image carries: torch 2.12.1 and 2.13.0 both support rocm 7.2
+          - { accel: rocm-7.2,  py: '3.11', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.12', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.13', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.11', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.12', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: rocm-7.2,  py: '3.13', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.11', torch: '2.12.1', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.12', torch: '2.12.1', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.13', torch: '2.12.1', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.11', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.12', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.13', torch: '2.12.1', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.11', torch: '2.13.0', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.12', torch: '2.13.0', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.13', torch: '2.13.0', os_version: Windows }
+          - { accel: cuda-13.0.3, py: '3.11', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.12', torch: '2.13.0', os_version: manylinux-2.28 }
+          - { accel: cuda-13.0.3, py: '3.13', torch: '2.13.0', os_version: manylinux-2.28 }
           # universal:true makes packaging.sh build a torch-less bare py3-none-any
           # wheel, so the torch pin never reaches the artifact. Omit torch here;
           # pytorch_version below falls back to the standard catalog pin, which is
@@ -103,7 +114,7 @@ jobs:
       python_version: ${{ matrix.py }}
       # Universal cell omits matrix.torch; fall back to the standard catalog pin
       # (keep in sync with the platform rows above).
-      pytorch_version: ${{ matrix.torch || '2.11.0' }}
+      pytorch_version: ${{ matrix.torch || '2.13.0' }}
       os_version: ${{ matrix.os_version }}
       onnxruntime_version: ${{ inputs.onnxruntime_version }}
       transformers_version: ${{ inputs.transformers_version }}

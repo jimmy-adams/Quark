@@ -95,7 +95,7 @@ on:
         description: 'torch version'
         type: string
         required: false
-        default: '2.11.0'  # the latest version
+        default: '2.13.0'  # the latest version
       onnxruntime-version:
         description: 'onnxruntime version'
         type: string

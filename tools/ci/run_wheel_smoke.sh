@@ -26,6 +26,11 @@ pip freeze | grep -E "^(torch|torchvision)==" > "${constraints_file}"
 echo "Pinning torch + torchvision via pip constraints:"
 cat "${constraints_file}"
 
+# brevitas is installed with --no-deps because its setuptools<70.0 pin conflicts with newer
+# torch's setuptools>=77.0.3; its other runtime deps are listed in test/requirements.txt.
+# TODO: Remove explicit brevitas install, and add it back to `test/requirements.txt` once
+# https://github.com/Xilinx/brevitas/pull/1563 is released.
+pip install --no-deps brevitas
 pip install -c "${constraints_file}" -r ./test/requirements.txt
 pip install -c "${constraints_file}" "transformers==${transformers_version}"
 

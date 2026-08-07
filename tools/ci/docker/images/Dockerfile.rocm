@@ -50,6 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends file git build-
 WORKDIR /opt
 
 # Install quark repo if required
+# TODO: Remove explicit brevitas install, and add it back to `test/requirements.txt` once https://github.com/Xilinx/brevitas/pull/1563 is released.
 RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
     echo "INCLUDE_QUARK_VERSION=${INCLUDE_QUARK_VERSION}"; \
     echo "IS_QUARK_FROM_SOURCE=${IS_QUARK_FROM_SOURCE}"; \
@@ -66,6 +67,7 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
             pip install --no-cache-dir -e . && \
             if [[ ${IMAGE_TYPE,,} == "devel" ]]; then \
                 echo "Installing Quark's test dependencies for image type 'devel'" && \
+                pip install --no-cache-dir --no-deps brevitas && \
                 pip install --no-cache-dir -r test/requirements.txt; \
             fi; \
         else \

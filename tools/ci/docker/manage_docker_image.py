@@ -27,6 +27,13 @@ import json_parser
 DOCKER_BUILD_MAX_ATTEMPTS = int(os.environ.get("DOCKER_BUILD_MAX_ATTEMPTS", "4"))
 DOCKER_BUILD_RETRY_BACKOFF_SECONDS = int(os.environ.get("DOCKER_BUILD_RETRY_BACKOFF_SECONDS", "30"))
 
+# Retry defaults for `docker login`. The registry's TLS handshake can time out
+# transiently (e.g. "Client.Timeout exceeded while awaiting headers"), which
+# fails an otherwise-valid login. Retrying with exponential backoff makes the
+# CI matrix resilient to those blips.
+DOCKER_LOGIN_MAX_ATTEMPTS = int(os.environ.get("DOCKER_LOGIN_MAX_ATTEMPTS", "4"))
+DOCKER_LOGIN_RETRY_BACKOFF_SECONDS = int(os.environ.get("DOCKER_LOGIN_RETRY_BACKOFF_SECONDS", "30"))
+
 
 def _run_docker_build_with_retries(
     docker_build_command: list[str],
@@ -202,16 +209,25 @@ def build_docker_image(
     logger.debug(f"Docker build completed successfully for '{tag}'")
 
 
-def docker_login(registry: str, username: str, password: str) -> None:
-    """Authenticate with a Docker registry.
+def docker_login(
+    registry: str,
+    username: str,
+    password: str,
+    max_attempts: int = DOCKER_LOGIN_MAX_ATTEMPTS,
+    backoff_seconds: int = DOCKER_LOGIN_RETRY_BACKOFF_SECONDS,
+) -> None:
+    """Authenticate with a Docker registry, retrying on transient failures with exponential backoff.
 
     Args:
         registry: Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local').
         username: Username for registry authentication.
         password: Password or token for registry authentication.
+        max_attempts: Total number of attempts before giving up (>= 1).
+        backoff_seconds: Base backoff in seconds; attempt N waits
+            ``backoff_seconds * 2**(N-1)`` before retrying.
 
     Raises:
-        subprocess.CalledProcessError: If the docker login command fails.
+        subprocess.CalledProcessError: If every attempt fails.
     """
     logger.debug(f"Preparing docker login to registry: {registry}")
     logger.debug(f"Using username: {username}")
@@ -223,10 +239,25 @@ def docker_login(registry: str, username: str, password: str) -> None:
         f"{username}",
         "--password-stdin",
     ]
-    logger.info(f"Logging in to registry {registry}...")
     logger.debug(f"Docker login command: {' '.join(login_command)}")
-    subprocess.run(login_command, input=f"{password}\n", text=True, check=True)
-    logger.debug(f"Successfully logged in to registry {registry}")
+
+    max_attempts = max(1, max_attempts)
+    for attempt in range(1, max_attempts + 1):
+        logger.info(f"Logging in to registry {registry}...")
+        try:
+            subprocess.run(login_command, input=f"{password}\n", text=True, check=True)
+            logger.debug(f"Successfully logged in to registry {registry}")
+            return
+        except subprocess.CalledProcessError:
+            if attempt >= max_attempts:
+                logger.error(f"Docker login to {registry} failed after {attempt} attempt(s); giving up.")
+                raise
+            wait_seconds = backoff_seconds * (2 ** (attempt - 1))
+            logger.warning(
+                f"Docker login attempt {attempt}/{max_attempts} failed "
+                f"(possibly a transient registry timeout). Retrying in {wait_seconds}s..."
+            )
+            time.sleep(wait_seconds)
 
 
 def push_docker_image(image_name: str) -> None:

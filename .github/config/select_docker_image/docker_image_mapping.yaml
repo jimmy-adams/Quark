@@ -29,7 +29,7 @@ mappings:
   - accelerator_version: rocm-7.1
     os_version: manylinux-2.28
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.10.0"
+    pytorch_version: "2.13.0, 2.12.1"
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -38,12 +38,10 @@ mappings:
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.1
 
-  # rocm-7.2 ships torch 2.11.0 (install_torch.sh has no 2.10.0 wheel path for
-  # rocm7.2); keep it as its own entry rather than widening the rocm-7.1 row.
   - accelerator_version: rocm-7.2
     os_version: manylinux-2.28
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0"
+    pytorch_version: "2.13.0, 2.12.1"
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -52,28 +50,28 @@ mappings:
     is_public: false
     description: Private Quark manylinux 2.28 image for ROCm 7.2
 
-  # Selector is cuda-12.8.1 (matches the catalog / ubuntu naming), but the
-  # published image tag stays cuda12.8: the manylinux2_28-builder base
-  # (pytorch/manylinux2_28-builder:cuda12.8-<sha>) and the build matrix in
+  # Selector is cuda-13.0.3 (matches the catalog / ubuntu naming), but the
+  # published image tag stays cuda13.0: the manylinux2_28-builder base
+  # (pytorch/manylinux2_28-builder:cuda13.0-<sha>) and the build matrix in
   # docker_build_and_publish_for_ci.yml carry no patch suffix, so the tag the
-  # build job emits is cuda12.8. accelerator_version and tag are independent
+  # build job emits is cuda13.0. accelerator_version and tag are independent
   # fields, so they're allowed to differ here.
-  - accelerator_version: cuda-12.8.1
+  - accelerator_version: cuda-13.0.3
     os_version: manylinux-2.28
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0, 2.10.0, 2.9.1, 2.9.0"
+    pytorch_version: "2.13.0, 2.12.1"
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark-manylinux-build
-    tag: "latest-cuda12.8-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+    tag: "latest-cuda13.0-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
-    description: Private Quark manylinux 2.28 image for CUDA 12.8
+    description: Private Quark manylinux 2.28 image for CUDA 13.0
 
   - accelerator_version: cpu
     os_version: manylinux-2.28
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0, 2.10.0, 2.9.1, 2.9.0"
+    pytorch_version: "2.13.0, 2.12.1, 2.9.1, 2.9.0"
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -88,7 +86,7 @@ mappings:
   - accelerator_version: rocm-7.1                   # required
     os_version: ubuntu-22.04                        # required
     python_version: "3.13, 3.12, 3.11"              # required
-    pytorch_version: "2.11.0, 2.10.0"               # required
+    pytorch_version: "2.13.0, 2.12.1"               # required
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null                      # null means "any version is acceptable"
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -100,7 +98,7 @@ mappings:
   - accelerator_version: rocm-7.2                   # required
     os_version: ubuntu-22.04                        # required
     python_version: "3.13, 3.12, 3.11"              # required
-    pytorch_version: "2.11.0"                       # required
+    pytorch_version: "2.13.0, 2.12.1"               # required
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null                      # null means "any version is acceptable"
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -110,33 +108,15 @@ mappings:
     description: Private Quark image for ROCm 7.2 and Ubuntu 22.04
 
   ##############################################################################
-  # CUDA 12.x Images
-  ##############################################################################
-  # PyTorch 2.10 dropped CUDA 11.8; cu128 (CUDA 12.8) is the upstream-supported
-  # CUDA target for both torch 2.10.x and 2.11.x. Pair with nvidia/cuda:12.8.1
-  # base images already enumerated in tools/ci/docker/supported_images.json.
-  - accelerator_version: cuda-12.8.1
-    os_version: ubuntu-22.04
-    python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0, 2.10.0"
-    onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
-    transformers_version: null
-    registry: xcoartifactory.xilinx.com/uai-docker-local
-    image: amd_quark
-    tag: "latest-cuda12.8.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
-    is_public: false
-    description: Private Quark image for CUDA 12.8.1 and Ubuntu 22.04
-
-  ##############################################################################
   # CUDA 13.x Images
   ##############################################################################
-  # cu130 (CUDA 13.0) target for torch 2.10.x / 2.11.x. NOTE: onnxruntime-gpu
+  # cu130 (CUDA 13.0) target for torch 2.12.x / 2.11.x. NOTE: onnxruntime-gpu
   # 1.23.2 is NOT published for CUDA 13, so the build matrix excludes it (see
   # docker_build_and_publish_for_ci.yml); only 1.24.2 / 1.25.1 images exist here.
   - accelerator_version: cuda-13.0.3
     os_version: ubuntu-22.04
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0, 2.10.0"
+    pytorch_version: "2.13.0, 2.12.1"
     onnxruntime_version: "1.25.1, 1.24.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local
@@ -152,7 +132,7 @@ mappings:
   - accelerator_version: cpu
     os_version: ubuntu-22.04
     python_version: "3.13, 3.12, 3.11"
-    pytorch_version: "2.11.0, 2.10.0"
+    pytorch_version: "2.13.0, 2.12.1"
     onnxruntime_version: "1.25.1, 1.24.2, 1.23.2, 1.22.2"
     transformers_version: null
     registry: xcoartifactory.xilinx.com/uai-docker-local

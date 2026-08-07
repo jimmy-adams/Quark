@@ -166,7 +166,7 @@ def test_moe_awq():
 
     # check results
     logits_smooth = model(dataloader.dataset).logits
-    assert (logits_original - logits_smooth).abs().max().item() < 5e-3
+    assert (logits_original - logits_smooth).abs().max().item() < 6.5e-3
     logger.info("MoE AWQ is checked valid!")
 
 

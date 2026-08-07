@@ -92,6 +92,12 @@ EXTRA_PARAMS=""
 if needs_no_trust_remote_code "$MODEL_NAME"; then
     EXTRA_PARAMS="$EXTRA_PARAMS --no_trust_remote_code"
 fi
+# TODO: Remove once rocm7.2 support is dropped.
+# Workaround for segfaults: https://github.com/ROCm/rocm-systems/issues/5071
+# The patch https://github.com/ROCm/rocm-systems/pull/4066 is part of ROCm 7.14.
+if [[ "$ALGO_PARAM" == *"gptq"* ]]; then
+    export HSA_TOOLS_DISABLE_REGISTER=1
+fi
 SECONDS=0
 CMD="quark-cli torch-llm-ptq --model_dir ${MODEL_PATH} ${BASE_PARAMS} ${SCHEME_PARAM} ${ALGO_PARAM} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
 echo ">>> Running Export: ${CMD}"

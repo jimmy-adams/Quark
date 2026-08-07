@@ -53,7 +53,7 @@ on:
         description: 'PyTorch pin for the single docs build. Defaults to the catalog standard pin; must be supported by branch_name tools/ci/install_torch.sh.'
         type: string
         required: true
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       docs_dry_run:
         description: 'Build + stage docs but skip the push to github.com/amd/quark (verify via the uploaded HTML artifact + would-push diff). No effect when mode=wheel_only.'
         type: boolean

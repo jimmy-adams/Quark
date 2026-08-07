@@ -39,6 +39,13 @@ if [ -n "$QUANT_ALGO" ] && [ "$QUANT_ALGO" != "none" ]; then
     ALGO_PARAM="--quant_algo $QUANT_ALGO"
 fi
 
+# TODO: Remove once rocm7.2 support is dropped.
+# Workaround for segfaults: https://github.com/ROCm/rocm-systems/issues/5071
+# The patch https://github.com/ROCm/rocm-systems/pull/4066 is part of ROCm 7.14.
+if [[ "$QUANT_ALGO" == *"gptq"* ]]; then
+    export HSA_TOOLS_DISABLE_REGISTER=1
+fi
+
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
 

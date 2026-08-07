@@ -15,11 +15,6 @@ try:
 except ModuleNotFoundError:
     _HAS_TORCH = False
 
-try:
-    from quark.common.utils.testing_utils import set_environment_variables
-except ModuleNotFoundError:
-    set_environment_variables = None  # type: ignore[assignment]
-
 
 def pytest_addoption(parser):
     #  --limit option to limit the number of tests run, which is useful for debugging CI infra on a small subset of tests.
@@ -44,6 +39,12 @@ def env_vars():
                 assert os.getenv("MY_VAR") == "value"
             # Automatically restored after test
     """
+    # NOTE: lazy import to avoid `torch.cuda.is_available()` call in `quark.common.utils.testing_utils`, that triggers `hsa_init`.
+    try:
+        from quark.common.utils.testing_utils import set_environment_variables
+    except ModuleNotFoundError:
+        set_environment_variables = None  # type: ignore[assignment]
+
     if set_environment_variables is None:
         pytest.skip("quark.common.utils.testing_utils not importable in this env")
     return set_environment_variables

@@ -48,10 +48,10 @@ on:
         required: false
         default: '1.25.1'
       torch_version:
-        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 2.11.0.'
+        description: 'PyTorch version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 2.13.0.'
         type: string
         required: false
-        default: '2.11.0'
+        default: '2.13.0'  # The latest version
       python_version:
         description: 'Python version for the test env. Drives BOTH the Docker image and the native wheel variant. Default 3.13.'
         type: string
@@ -75,7 +75,7 @@ jobs:
     with:
       accelerator_version: ${{ inputs.accelerator_version || 'cuda-13.0.3' }}
       onnxruntime_version: ${{ inputs.onnxruntime_version || '1.25.1' }}
-      torch_version: ${{ inputs.torch_version || '2.11.0' }}
+      torch_version: ${{ inputs.torch_version || '2.13.0' }}
       python_version: ${{ inputs.python_version || '3.13' }}
       # Scheduled run always installs the latest published nightly wheel; manual
       # runs use the dispatch inputs (empty => build from source).

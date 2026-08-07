@@ -41,7 +41,7 @@ on:
       torch-version:
         type: string
         required: false
-        default: "2.11.0"
+        default: "2.13.0"  # The latest version
       onnxruntime-version:
         type: string
         required: false

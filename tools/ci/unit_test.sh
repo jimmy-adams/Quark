@@ -630,6 +630,11 @@ configure_env_vars
 # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <accelerator_version> <transformers_version> <conda_env_command> <conda_env_clone_from_env>
 conda_env_name="quark-env"
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
+# brevitas is installed with --no-deps because its setuptools<70.0 pin conflicts with newer
+# torch's setuptools>=77.0.3; its other runtime deps are listed in test/requirements.txt.
+# TODO: Remove explicit brevitas install, and add it back to `test/requirements.txt` once
+# https://github.com/Xilinx/brevitas/pull/1563 is released.
+pip install --no-deps brevitas
 pip install -r ${workspace_root_dir}/test/requirements.txt
 pip install transformers==${transformers_version}
 
