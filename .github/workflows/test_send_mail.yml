@@ -1,0 +1,44 @@
+name: Test Send Mail Credentials
+
+# Standalone workflow to verify the SMTP credentials used by CI failure
+# notifications (actions-ext/dawidd6-action-send-mail@v6). Run this manually
+# when credentials change or when notification emails are not arriving.
+
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: "Recipient email address(es), comma-separated."
+        required: false
+        default: "Quark.Devops@amd.com"
+      debug:
+        description: "Enable verbose nodemailer SMTP logging"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  send-test-email:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send test email
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "[TEST] Quark CI mail credentials check - run ${{ github.run_id }}"
+          to: ${{ inputs.to }}
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          body: |
+            This is a test email from the Quark "Test Send Mail Credentials" workflow.
+
+            If you received this, the SMTP credentials are configured correctly.
+
+            Triggered by: ${{ github.actor }}
+            Repository:   ${{ github.repository }}
+            Run URL:      ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
+          nodemailerlog: ${{ inputs.debug }}
+          nodemailerdebug: ${{ inputs.debug }}
