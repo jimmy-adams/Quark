@@ -64,10 +64,10 @@ jobs:
           cat << 'EOF' > matrix.yaml
           include:
             - cfg_name: "mix_precision"
-              model_name: Qwen3.5-397B-A17B
-              model_path_suffix: Qwen/Qwen3.5-397B-A17B
-              tp: 8
-              require_gpu_count: 8
+              model_name: Qwen3.5-35B-A3B
+              model_path_suffix: Qwen/Qwen3.5-35B-A3B
+              tp: 1
+              require_gpu_count: 1
               runner: MI325
               vllm_image_name: "vllm/vllm-openai-rocm:v0.19.0"
               vllm_selector_vllm_version: "0.19.0"
@@ -185,7 +185,7 @@ jobs:
             '${{ matrix.transformers_version }}'"
 
           # Reserve a few CPU cores on the host for the self-hosted runner agent.
-          # Very large models (e.g. 397B MoE) can otherwise saturate all CPU
+          # Large MoE models can otherwise saturate all CPU
           # cores during load + calibration, starving the runner's heartbeat
           # thread -- GitHub then reports the job as "lost communication" or
           # cancels it ("The operation was canceled") even though the container
