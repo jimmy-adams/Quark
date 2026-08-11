@@ -1,0 +1,80 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# NOT RUNNABLE AS-IS with the bundled trainer. This records the topology and
+# hyper-parameters of the reference MiniMax-M3 420B MXFP4 run, which used the
+# TorchSpec trainer in examples/experimental/speculative_decoding, not qsd.train.
+# Two blockers, both deliberate rather than latent:
+#   * `extraction: streaming` needs a vLLM-ROCm serve exposing the hidden-state
+#     extraction hook plus a transport (Mooncake or RCCL/shared-mem). Without
+#     them StreamingExtractor raises at construction; the transport itself is
+#     still a stub (see extraction/streaming.py and docs/streaming.md).
+#   * `num_gpus_per_node: 8` is rejected by qsd.train, which is single-GPU.
+# For a runnable, self-contained job use recipes/eagle3_default.yaml.
+
+method: eagle3
+
+model:
+  target_model_path: /models/MiniMax-M3-MXFP4    # Quark-quantized verifier
+  trust_remote_code: true
+  # This target nests its text tower, so name the input embedding explicitly
+  # instead of relying on get_input_embeddings(). Omit it for flat targets.
+  # There is no lm_head_key: the draft head is cold-started, and only the input
+  # embedding is tied to the target.
+  embedding_key: language_model.model.embed_tokens.weight
+
+eagle:
+  eagle_architecture_config:
+    num_hidden_layers: 1
+    hidden_size: 6144
+    fc_norm: true
+    draft_vocab_size: 32000
+  aux_hidden_layers: [2, 30, 57]
+  ttt_length: 7
+
+data:
+  train_data_path: /data/onpolicy_mixed.jsonl    # base-chat : code/tech : raw ~ 5:3:2, on-policy
+  eval_data_path: /data/onpolicy_eval.jsonl
+  draft_vocab_cache: /vocab/d2t.pt
+  chat_template: minimax-m3                       # MUST equal the serving template
+  max_seq_length: 16384
+
+training:
+  extraction: streaming                           # online | offline | streaming
+  cold_start: true
+  learning_rate: 1.0e-4
+  lr_schedule: cosine
+  warmup_ratio: 0.02
+  num_epochs: 1
+  micro_batch_size: 1
+  draft_accumulation_steps: 8
+  train_backend: fsdp2
+  num_gpus_per_node: 8
+  save_interval: 1000
+  serve_eval_interval: 1000
+  select_best_by: serve_al
+  watchdog: true
+  output_dir: ckpts/m3-eagle3
+
+# Recorded for reproducibility of the reference run. run.py reads only
+# `inference.target_endpoint`; the rest documents how the extraction/serving
+# vLLM-ROCm instance was launched and is reported as unconsumed at load time.
+inference:
+  engine: vllm
+  tp_size: 4
+  moe_backend: aiter                              # AITER MXFP4 fast path
+  attention_backend: TRITON_ATTN
+  block_size: 128
+  gpu_memory_utilization: 0.88
+  env:
+    VLLM_ROCM_USE_AITER: "1"
+    VLLM_ROCM_USE_AITER_MOE: "1"
+    VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS: "1"
+
+quant:
+  target: mxfp4                                   # verifier precision (already quantized)
+  draft: none                                     # none | fp8 | mxfp4 (PTQ/QAT via Quark)
+
+eval:                                             # also recorded, not consumed by run.py
+  binding_metric: throughput_per_gpu              # AL is diagnostic; throughput is the SLA metric
+  noise_floor_al: 0.02                            # TP all-reduce FP nondeterminism

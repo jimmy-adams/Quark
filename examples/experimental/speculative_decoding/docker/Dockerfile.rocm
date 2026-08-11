@@ -1,0 +1,53 @@
+# EAGLE-3 training/serving image for AMD ROCm (Qwen3-8B example).
+#
+# Base = a vLLM ROCm nightly that already ships:
+#   - the hidden-state extraction hook (speculative method `extract_hidden_states`
+#     + HiddenStateCacheSpec), used by TorchSpec streaming training, and
+#   - Qwen3ForCausalLM + LlamaForCausalLMEagle3 (the EAGLE-3 draft) support.
+#
+# We only ADD: TorchSpec's Python deps + a ROCm-usable Mooncake (single-node TCP
+# hidden-state transport). Mooncake's wheels link CUDA symbols; on ROCm we provide
+# libcudart.so.12 (pip package, files only) + a no-op libcuda.so.1 stub so the .so
+# loads. The single-node TCP/host-memory path never calls the CUDA driver.
+#
+# Pin this to a known-good commit for reproducibility.
+ARG VLLM_ROCM_IMAGE=vllm/vllm-openai-rocm:nightly-4c626633159887b0f2c962058c17c78f1434556d
+FROM ${VLLM_ROCM_IMAGE}
+
+# Pin pre-installed critical packages so nothing below upgrades torch/vllm/transformers.
+RUN python - > /tmp/constraints.txt <<'PY'
+import importlib.metadata as m
+for p in ["torch","vllm","transformers","numpy","protobuf","datasets","accelerate",
+          "pydantic","aiohttp","tokenizers","safetensors","triton","pytorch-triton-rocm",
+          "ray","numba","pyzmq"]:
+    try: print(f"{p}=={m.version(p)}")
+    except Exception: pass
+PY
+
+# TorchSpec deps + Mooncake + a CUDA runtime lib (supplies libcudart.so.12 file only).
+#
+# >>> NOTE: this image runs entirely on AMD ROCm GPUs. The `nvidia-cuda-runtime-cu12`
+# >>> package below is installed ONLY to drop the `libcudart.so.12` FILE on disk that
+# >>> Mooncake's prebuilt wheels are linked against — no NVIDIA hardware, driver, or
+# >>> CUDA kernel is ever used (see the libcuda.so.1 no-op stub below). <<<
+RUN pip install --no-cache-dir -c /tmp/constraints.txt \
+        omegaconf ray wandb \
+        "mooncake-transfer-engine>=0.3.10.post1" nvidia-cuda-runtime-cu12
+
+# Minimal libcuda.so.1 stub exporting exactly the CUDA driver symbols Mooncake
+# references (no-op, return CUDA_ERROR_UNKNOWN=999). Single-node TCP never calls them.
+RUN MC=$(python -c "import mooncake,os;print(os.path.dirname(mooncake.__file__))") && \
+    nm -D --undefined-only "$MC"/engine.so "$MC"/store.so 2>/dev/null \
+      | awk '{print $NF}' | sed 's/@.*//' | grep -E '^cu[A-Z]' | sort -u > /tmp/cusyms.txt && \
+    { echo 'int __stub(){return 999;}'; \
+      while read s; do echo "int $s() __attribute__((alias(\"__stub\")));"; done < /tmp/cusyms.txt; } > /tmp/cudastub.c && \
+    gcc -shared -fPIC -Wl,-soname,libcuda.so.1 -o /usr/local/lib/libcuda.so.1 /tmp/cudastub.c && \
+    ldconfig
+
+ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/dist-packages/nvidia/cuda_runtime/lib:/usr/local/lib:${LD_LIBRARY_PATH}
+# TorchSpec is mounted at runtime (git clone on the host) and put on PYTHONPATH.
+ENV PYTHONPATH=/workspace/TorchSpec:${PYTHONPATH}
+
+RUN python -c "from mooncake.engine import TransferEngine; from mooncake.store import MooncakeDistributedStore; print('mooncake import OK on ROCm')"
+
+WORKDIR /workspace

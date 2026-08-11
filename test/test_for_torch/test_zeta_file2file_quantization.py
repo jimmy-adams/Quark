@@ -2433,7 +2433,10 @@ def test_recover_compressed_tensors_weights_returns_fp32(monkeypatch: pytest.Mon
 
     from compressed_tensors.compressors import pack_to_int32
 
-    weight_packed = pack_to_int32(original_weight, num_bits=4)
+    # compressed-tensors >= 0.18 ends pack_to_int32 with a trailing slice
+    # (``output[:, :packed_cols]``), which returns a non-contiguous view that
+    # safetensors.save_file refuses to serialize.
+    weight_packed = pack_to_int32(original_weight, num_bits=4).contiguous()
     weight_shape = torch.tensor(original_weight.shape)
 
     with tempfile.TemporaryDirectory() as tmp:

@@ -113,6 +113,7 @@ CalibWorkerNum
 CalibrationDataReader
 CalibrationMethod
 ChatGLM
+checkpointing
 CheckpointMetric
 Claude
 CmaEs
@@ -147,6 +148,7 @@ CopyBiasInit
 CopySharedInit
 CrossLayerEqualization
 CryptoMode
+Ctrl
 CustomizableDetector
 CustomizableDetector's
 DIRS
@@ -155,6 +157,7 @@ DLRM
 DML
 DNNs
 DQ
+dataclasses
 DataLoader
 DataReader
 DataSize
@@ -176,11 +179,14 @@ Deserialization
 DevOps
 DiT
 DirectML
+disaggregated
 Dn
 Docker
 Dockerfile
 Docstrings
 Docutils
+dotlist
+dotlists
 DropRatio
 Dtype
 DualQuantNodes
@@ -343,6 +349,7 @@ LlamaMLP
 LlamaModel
 LlamaRMSNorm
 LlamaRotaryEmbedding
+LMs
 LoRA
 LogPeriod
 LpNormalization
@@ -418,6 +425,7 @@ ModelPruner
 ModelQuantizer
 ModifiedModel
 ModuleList
+Mooncake
 MostCommon
 Mrinal's
 int8
@@ -468,9 +476,11 @@ OOM
 OPs
 ORT
 ORT's
+OSL
 OSSCAR
 OSSCARConfig
 OSTQuant
+OmegaConf
 Onnx
 OnnxExporterConfig
 OnnxRuntime
@@ -669,6 +679,7 @@ SimplifyModel
 SimplifyModelOptions
 SimulateDPU
 SkipPreprocess
+SLA
 SmoothAlpha
 SmoothQuant
 SmoothQuantConfig
@@ -688,6 +699,7 @@ TBD
 THUDM
 TIMM
 TODO
+tok
 TPE
 TQT
 TTFT
@@ -706,6 +718,10 @@ ToPILImage
 ToTensor
 TopK
 TorchScript
+TorchSpec
+TorchSpec's
+TP
+TTT
 UIN
 UINT
 UInt
@@ -1333,6 +1349,7 @@ vLLM's
 vae
 vai
 vaiml
+verifier
 varunsh
 venv
 vit

@@ -1,0 +1,65 @@
+# TorchSpec EAGLE-3 cold-start training recipe (default target: Qwen/Qwen3-8B) on
+# 8x AMD Instinct. Streaming extraction: 4 vLLM engines produce target hidden states,
+# 4 FSDP ranks train the draft (LlamaForCausalLMEagle3, full vocab -> vLLM-loadable).
+#
+# This is the base recipe. `run_all.sh --base_model <hf-id>` writes an active copy
+# (outputs/active_config.yaml) with target_model_path, draft_model_config, data paths,
+# output_dir, chat_template, epochs and eval_interval overridden for your target.
+#
+# Paths are relative to the container /workspace (this example dir mounted there).
+
+model:
+  target_model_path: /models/Qwen3-8B          # local dir (see README: download once)
+  trust_remote_code: true
+  draft_model_config: /workspace/configs/qwen3_8b_eagle3_draft.json
+
+dataset:
+  train_data_path: /workspace/data/onpolicy_train.jsonl
+  eval_data_path: /workspace/data/onpolicy_eval.jsonl
+  eval_interval: 500
+  chat_template: qwen                            # non-Qwen targets: set CHAT_TEMPLATE=<family>
+  prompt_key: conversations
+
+training:
+  attention_backend: sdpa
+  continual_training: false                     # cold-start from scratch
+  micro_batch_size: 1
+  draft_accumulation_steps: 8
+  learning_rate: 1e-4
+  max_grad_norm: 1.0
+  max_seq_length: 8192
+  num_epochs: 2                                 # >=2 epochs recommended for clear speedup
+  seed: 42
+  training_num_gpus_per_node: 4
+  training_num_nodes: 1
+  ttt_length: 7
+  save_per_epoch: true
+  warmup_ratio: 0.015
+  gradient_checkpointing: true
+
+inference:
+  inference_engine_type: vllm
+  inference_num_gpus: 4
+  inference_num_gpus_per_engine: 1              # 4 engines x TP1 (Qwen3-8B fits on 1 GPU)
+  inference_num_gpus_per_node: 8
+  max_sample_pool_size: 64
+  inference_buffer_threshold: 32
+  inference_batch_size: 8
+  # aux_hidden_states_layers omitted -> TorchSpec default [1, 17, 32] for 36 layers
+  vllm:
+    tp_size: 1
+    mem_fraction_static: 0.80
+    extra_args:
+      max_num_batched_tokens: 8192
+
+mooncake:
+  master_server_address: null
+  metadata_server: null
+  protocol: tcp
+  global_segment_size: 32GB
+  local_buffer_size: 4GB
+  max_seq_len: 8192
+
+output_dir: /workspace/outputs/qwen3-8b-eagle3
+cache_dir: /workspace/cache
+model_download_dir: null

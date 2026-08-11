@@ -380,6 +380,9 @@ def get_package_data():
             "src/**/*",
             "include/**/*",
         ],
+        "quark.experimental.speculative_decoding.recipes": [
+            "*.yaml",
+        ],
     }
     return package_data
 
