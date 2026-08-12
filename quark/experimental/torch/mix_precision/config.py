@@ -159,15 +159,12 @@ For hybrid models (Qwen 3.5):
   - Search space includes configurations for all partitions
   - Example: linear_attn=fp8, self_attn=fp8, mlp=native
 
-Custom Sensitivity
-------------------
-Users can override via MixPrecisionConfig:
-
-    config = MixPrecisionConfig(
-        module_search_config=ModuleSearchConfig(
-            layer_sensitivity={"self_attn": 5, "mlp": 2}
-        )
-    )
+Internal Sensitivity
+--------------------
+Sensitivity weights are an internal candidate-generation heuristic. The
+public ``MixPrecisionConfig`` controls the mode subset and excluded modules;
+it does not expose model partitions or require users to assemble a
+``ModuleSearchConfig``.
 """
 DEFAULT_PARTITION_SENSITIVITY: dict[str, int | float] = {
     "linear_attn": 3,  # Linear attention (Qwen 3.5, etc.)
@@ -252,7 +249,7 @@ def config_to_str(config: QuantConfig) -> str:
 @dataclass
 class ModuleSearchConfig:
     """
-    Search configuration for MODULE granularity.
+    Internal search configuration for MODULE granularity.
 
     When using MODULE granularity, all decoder layers share the same
     quantization configuration. Search is performed over module partitions.
@@ -263,14 +260,8 @@ class ModuleSearchConfig:
         kv_cache_sensitivity: Sensitivity weight for KV cache quantization
         attention_sensitivity: Sensitivity weight for attention quantization
 
-    Example:
-        # Default partitioning (self_attn, mlp)
-        config = ModuleSearchConfig()
-
-        # Custom sensitivity weights
-        config = ModuleSearchConfig(
-            layer_sensitivity={"self_attn": 5, "mlp": 2}
-        )
+    This type is assembled by ``MixPrecisionConfig._build_search_config`` and
+    is intentionally not exported by the package public API.
     """
 
     layer_sensitivity: dict[str, int | float] | None = None
@@ -348,30 +339,25 @@ class MixPrecisionConfig:
         max_configs: Maximum configs to evaluate (None = all)
         early_stop: Stop when threshold exceeded
 
-        module_search_config: Config for MODULE granularity search
-        decoder_layer_config: Config for DECODER_LAYER granularity (future)
-        linear_layer_config: Config for LINEAR_LAYER granularity (future)
-
     Example:
         # Default module search
         config = MixPrecisionConfig(
-            hardware=HardwareTarget.MI300,
+            hardware="mi355",
             eval_metrics=["ppl"],
             eval_threshold=1.02,  # Allow PPL up to original_ppl * 1.02
         )
 
-        # Custom sensitivity weights
+        # Restrict the searched mode subset without constructing internal
+        # partition or sensitivity configuration objects.
         config = MixPrecisionConfig(
-            hardware=HardwareTarget.MI300,
-            module_search_config=ModuleSearchConfig(
-                layer_sensitivity={"self_attn": 5, "mlp": 2}
-            ),
+            hardware="mi355",
+            search_modes=["native", "ptpc_fp8", "mxfp4"],
         )
     """
 
     # Search settings
-    granularity: SearchGranularity = SearchGranularity.MODULE
-    hardware: HardwareTarget | None = None
+    granularity: SearchGranularity | str = SearchGranularity.MODULE
+    hardware: HardwareTarget | str = HardwareTarget.MI355
 
     # Evaluation settings
     eval_metrics: list[str] = field(default_factory=lambda: ["ppl"])
@@ -381,6 +367,9 @@ class MixPrecisionConfig:
     eval_max_new_tokens: int = 512  # For generation tasks like GSM8K
     eval_max_length: int = 2048
     eval_stride: int = 512
+    ppl_seq_len: int = 2048
+    ppl_max_chunks: int = 0
+    skip_baseline_eval: bool = False
 
     # Calibration settings
     num_calib_samples: int = 128
@@ -392,25 +381,36 @@ class MixPrecisionConfig:
     max_configs: int | None = None
     early_stop: bool = True
     seed: int = 42
+    search_modes: list[str] | None = None
+    kv_cache_quant: bool = False
 
-    # Granularity-specific search configs (mutually exclusive based on granularity)
-    module_search_config: ModuleSearchConfig | None = None
-    decoder_layer_config: DecoderLayerSearchConfig | None = None
-    linear_layer_config: LinearLayerSearchConfig | None = None
+    def __post_init__(self) -> None:
+        """Normalize user-facing string values to the internal enums."""
+        if isinstance(self.granularity, str):
+            self.granularity = SearchGranularity(self.granularity.lower())
+        if isinstance(self.hardware, str):
+            self.hardware = HardwareTarget(self.hardware.lower())
 
-    def get_search_config(self) -> ModuleSearchConfig | DecoderLayerSearchConfig | LinearLayerSearchConfig:
-        """Get the search config for the selected granularity."""
-        if self.granularity == SearchGranularity.MODULE:
-            return self.module_search_config or ModuleSearchConfig()
-        elif self.granularity == SearchGranularity.DECODER_LAYER:
-            if self.decoder_layer_config is None:
-                raise ValueError("decoder_layer_config required for DECODER_LAYER granularity")
-            return self.decoder_layer_config
-        elif self.granularity == SearchGranularity.LINEAR_LAYER:
-            if self.linear_layer_config is None:
-                raise ValueError("linear_layer_config required for LINEAR_LAYER granularity")
-            return self.linear_layer_config
-        raise ValueError(f"Unknown granularity: {self.granularity}")
+    @property
+    def hardware_target(self) -> HardwareTarget:
+        """Return the normalized hardware enum used by the search engine."""
+        if not isinstance(self.hardware, HardwareTarget):
+            raise TypeError("hardware was not normalized")
+        return self.hardware
+
+    @property
+    def search_granularity(self) -> SearchGranularity:
+        """Return the normalized granularity enum used by the search engine."""
+        if not isinstance(self.granularity, SearchGranularity):
+            raise TypeError("granularity was not normalized")
+        return self.granularity
+
+    def _build_search_config(self) -> ModuleSearchConfig:
+        """Assemble the internal module search config from user-level fields."""
+        return ModuleSearchConfig(
+            layer_modes=self.search_modes,
+            kv_cache_modes=None if self.kv_cache_quant else ["native"],
+        )
 
     def validate(self) -> None:
         """Validate configuration."""
@@ -432,6 +432,21 @@ class MixPrecisionConfig:
 
         if self.min_kv_scale < 0.0:
             raise ValueError("min_kv_scale must be >= 0.0")
+
+        if self.ppl_seq_len <= 1:
+            raise ValueError("ppl_seq_len must be > 1")
+        if self.ppl_max_chunks < 0:
+            raise ValueError("ppl_max_chunks must be >= 0")
+
+        if self.search_modes is not None:
+            hardware = self.hardware_target
+            supported_modes = set(get_supported_schemes(hardware))
+            invalid_modes = sorted(set(self.search_modes) - supported_modes)
+            if invalid_modes:
+                raise ValueError(
+                    f"Unsupported search modes for {hardware.value}: {invalid_modes}. "
+                    f"Supported modes: {sorted(supported_modes)}"
+                )
 
 
 # =============================================================================
@@ -467,7 +482,7 @@ class SearchResult:
 
     best_config: QuantConfig | None
     all_results: list[ConfigEvalResult]
-    baseline_metrics: dict[str, float]
+    baseline_metrics: dict[str, float | str]
     total_configs_evaluated: int
     total_configs_available: int
     search_time_seconds: float
@@ -501,17 +516,4 @@ def get_layer_config(mode: QuantMode) -> QLayerConfig | None:
     return scheme.config if scheme else None
 
 
-__all__ = [
-    # Enums
-    "SearchGranularity",
-    "HardwareTarget",
-    # Type alias
-    "QuantConfig",
-    # Search config
-    "ModuleSearchConfig",
-    # Main config
-    "MixPrecisionConfig",
-    # Result classes
-    "ConfigEvalResult",
-    "SearchResult",
-]
+__all__ = ["MixPrecisionConfig"]

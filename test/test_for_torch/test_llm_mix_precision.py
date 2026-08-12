@@ -147,21 +147,69 @@ class TestMixPrecisionConfigValidate:
         with pytest.raises(NotImplementedError):
             config.validate()
 
+    def test_user_facing_strings_are_normalized(self):
+        from quark.experimental.torch.mix_precision.config import HardwareTarget, MixPrecisionConfig, SearchGranularity
 
-class TestMixPrecisionConfigGetSearchConfig:
-    def test_returns_module_search_config_by_default(self):
+        config = MixPrecisionConfig(hardware="mi325", granularity="module")
+
+        assert config.hardware_target is HardwareTarget.MI325
+        assert config.search_granularity is SearchGranularity.MODULE
+
+    def test_search_modes_must_be_supported_by_hardware(self):
+        from quark.experimental.torch.mix_precision.config import MixPrecisionConfig
+
+        config = MixPrecisionConfig(hardware="mi300", search_modes=["native", "mxfp4"])
+
+        with pytest.raises(ValueError, match="Unsupported search modes"):
+            config.validate()
+
+
+class TestMixPrecisionConfigBuildSearchConfig:
+    def test_builds_module_search_config_by_default(self):
         from quark.experimental.torch.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
 
         config = MixPrecisionConfig()
-        search_config = config.get_search_config()
+        search_config = config._build_search_config()
         assert isinstance(search_config, ModuleSearchConfig)
 
-    def test_returns_provided_module_search_config(self):
+    def test_builds_search_scope_without_exposing_module_config(self):
         from quark.experimental.torch.mix_precision.config import MixPrecisionConfig, ModuleSearchConfig
 
-        custom = ModuleSearchConfig(layer_sensitivity={"self_attn": 5, "mlp": 2})
-        config = MixPrecisionConfig(module_search_config=custom)
-        assert config.get_search_config() is custom
+        config = MixPrecisionConfig(search_modes=["native", "ptpc_fp8"], kv_cache_quant=False)
+        search_config = config._build_search_config()
+
+        assert isinstance(search_config, ModuleSearchConfig)
+        assert search_config.layer_modes == ["native", "ptpc_fp8"]
+        assert search_config.kv_cache_modes == ["native"]
+
+
+class TestMixPrecisionPublicApi:
+    def test_package_exports_only_high_level_api(self):
+        import quark.experimental.torch.mix_precision as mix_precision
+
+        assert mix_precision.__all__ == ["MixPrecisionConfig", "MixPrecisionQuantizer"]
+
+    def test_quantizer_accepts_user_config(self):
+        from quark.experimental.torch.mix_precision import MixPrecisionConfig, MixPrecisionQuantizer
+
+        quantizer = MixPrecisionQuantizer(MixPrecisionConfig(hardware="mi300"))
+
+        assert quantizer.config.hardware_target.value == "mi300"
+        assert quantizer.result is None
+
+    def test_all_failed_candidate_evaluations_raise(self):
+        from quark.experimental.torch.mix_precision.quantizer import _require_successful_evaluation
+
+        with pytest.raises(RuntimeError, match="All 3.*disk full"):
+            _require_successful_evaluation([], ["config idx=0: disk full"], 3)
+
+    def test_at_least_one_successful_evaluation_is_accepted(self):
+        from quark.experimental.torch.mix_precision.config import ConfigEvalResult
+        from quark.experimental.torch.mix_precision.quantizer import _require_successful_evaluation
+
+        result = ConfigEvalResult(config={}, metrics={}, relative_change={}, is_valid=True, rank=1)
+
+        _require_successful_evaluation([result], ["another config failed"], 2)
 
 
 # =============================================================================
@@ -267,6 +315,181 @@ class TestConfigSearcher:
         }
         aggressive = {"self_attn_mode": "fp8", "mlp_mode": "fp8", "kv_cache_mode": "native", "attention_mode": "native"}
         assert searcher.compute_score(conservative) > searcher.compute_score(aggressive)
+
+
+class TestRooflineNavigation:
+    def test_valid_config_moves_to_immediate_higher_neighbor(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _next_roofline_neighbor
+
+        scores = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+
+        assert (
+            _next_roofline_neighbor(
+                scores=scores,
+                visited={1},
+                current_idx=1,
+                move_higher=True,
+            )
+            == 2
+        )
+
+    def test_invalid_config_moves_to_immediate_lower_neighbor(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _next_roofline_neighbor
+
+        scores = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+
+        assert (
+            _next_roofline_neighbor(
+                scores=scores,
+                visited={1},
+                current_idx=1,
+                move_higher=False,
+            )
+            == 0
+        )
+
+    def test_equal_scores_use_original_rank_as_tiebreaker(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _next_roofline_neighbor
+
+        assert (
+            _next_roofline_neighbor(
+                scores=[0.1, 0.2, 0.2, 0.3],
+                visited={1},
+                current_idx=1,
+                move_higher=True,
+            )
+            == 2
+        )
+
+    def test_returns_none_when_preferred_direction_is_exhausted(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _next_roofline_neighbor
+
+        assert (
+            _next_roofline_neighbor(
+                scores=[0.1, 0.2, 0.3],
+                visited={0, 1, 2},
+                current_idx=2,
+                move_higher=True,
+            )
+            is None
+        )
+
+
+class TestHardwareRooflinePolicy:
+    @pytest.mark.parametrize(
+        ("hardware", "gpu_type", "anchor_mode"),
+        [
+            ("mi300", "mi300x", "ptpc_fp8"),
+            ("mi325", "mi325x", "ptpc_fp8"),
+            ("mi355", "mi355x", "mxfp4"),
+        ],
+    )
+    def test_policy_selects_hardware_gpu_and_anchor(self, hardware, gpu_type, anchor_mode):
+        from quark.experimental.torch.mix_precision.run_helpers import _get_hardware_search_policy
+
+        policy = _get_hardware_search_policy(hardware)
+
+        assert policy.gpu_type == gpu_type
+        assert policy.anchor_mode == anchor_mode
+
+    @pytest.mark.parametrize(("anchor_mode", "expected_idx"), [("ptpc_fp8", 0), ("mxfp4", 1)])
+    def test_finds_hardware_mlp_only_anchor(self, anchor_mode, expected_idx):
+        from quark.experimental.torch.mix_precision.run_helpers import _find_roofline_start_config
+
+        configs = [
+            {
+                "self_attn_mode": "native",
+                "mlp_mode": "ptpc_fp8",
+                "kv_cache_mode": "native",
+                "attention_mode": "native",
+            },
+            {
+                "self_attn_mode": "native",
+                "mlp_mode": "mxfp4",
+                "kv_cache_mode": "native",
+                "attention_mode": "native",
+            },
+            {
+                "self_attn_mode": "ptpc_fp8",
+                "mlp_mode": "mxfp4",
+                "kv_cache_mode": "native",
+                "attention_mode": "native",
+            },
+        ]
+
+        assert _find_roofline_start_config(configs, [0.2, 0.6, 1.0], anchor_mode) == expected_idx
+
+    def test_missing_preferred_mode_uses_fastest_allowed_mlp_only_candidate(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _find_roofline_start_config
+
+        configs = [
+            {"self_attn_mode": "native", "mlp_mode": "fp8"},
+            {"self_attn_mode": "native", "mlp_mode": "ptpc_fp8"},
+            {"self_attn_mode": "fp8", "mlp_mode": "fp8"},
+        ]
+
+        assert _find_roofline_start_config(configs, [0.4, 0.7, 1.0], "mxfp4") == 1
+
+    def test_missing_mlp_candidate_uses_lowest_roofline_score(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _find_roofline_start_config
+
+        configs = [
+            {"self_attn_mode": "fp8", "kv_cache_mode": "native"},
+            {"self_attn_mode": "ptpc_fp8", "kv_cache_mode": "native"},
+        ]
+
+        assert _find_roofline_start_config(configs, [0.9, 0.1], "mxfp4") == 1
+
+
+class TestRooflineEarlyStop:
+    def test_invalid_anchor_descends_when_lower_neighbor_is_unvisited(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _should_stop_search_early
+
+        assert not _should_stop_search_early(
+            early_stop=True,
+            is_valid=False,
+            current_idx=1,
+            scores=[0.0, 0.5, 1.0],
+            visited={1},
+            has_valid_config=False,
+        )
+
+    def test_invalid_anchor_stops_after_lower_neighbors_are_exhausted(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _should_stop_search_early
+
+        assert _should_stop_search_early(
+            early_stop=True,
+            is_valid=False,
+            current_idx=0,
+            scores=[0.0, 0.5, 1.0],
+            visited={0, 1},
+            has_valid_config=False,
+        )
+
+    def test_invalid_config_above_valid_frontier_stops_immediately(self):
+        from quark.experimental.torch.mix_precision.run_helpers import _should_stop_search_early
+
+        assert _should_stop_search_early(
+            early_stop=True,
+            is_valid=False,
+            current_idx=4,
+            scores=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7],
+            visited={1, 2, 3, 4},
+            has_valid_config=True,
+        )
+
+    @pytest.mark.parametrize(("early_stop", "is_valid"), [(False, False), (True, True)])
+    def test_search_does_not_stop_when_disabled_or_valid(self, early_stop, is_valid):
+        from quark.experimental.torch.mix_precision.run_helpers import _should_stop_search_early
+
+        assert not _should_stop_search_early(
+            early_stop=early_stop,
+            is_valid=is_valid,
+            current_idx=1,
+            scores=[1.0, 0.5],
+            visited={1},
+            has_valid_config=is_valid,
+        )
 
 
 # =============================================================================
@@ -494,8 +717,15 @@ def _make_vllm_stub() -> dict[str, types.ModuleType]:
         def __init__(self, *a, **kw):
             super().__init__()
 
+    class _FakeMoERunner(_nn.Module):
+        def __init__(self, routed_experts=None, *a, **kw):
+            super().__init__()
+            if routed_experts is not None:
+                self.routed_experts = routed_experts
+
     fused_moe_layer = types.ModuleType("vllm.model_executor.layers.fused_moe.layer")
     fused_moe_layer.FusedMoE = _FakeFusedMoE
+    fused_moe_layer.MoERunner = _FakeMoERunner
 
     shared_moe = types.ModuleType("vllm.model_executor.layers.fused_moe.shared_fused_moe")
     shared_moe.SharedFusedMoE = _FakeSharedFusedMoE
@@ -514,6 +744,9 @@ def _make_vllm_stub() -> dict[str, types.ModuleType]:
     class _FakeRowParallelLinear(_FakeLinearBase):
         pass
 
+    class _FakeReplicatedLinear(_FakeLinearBase):
+        pass
+
     class _FakeColumnParallelLinear(_FakeLinearBase):
         pass
 
@@ -527,6 +760,7 @@ def _make_vllm_stub() -> dict[str, types.ModuleType]:
         pass
 
     linear = types.ModuleType("vllm.model_executor.layers.linear")
+    linear.ReplicatedLinear = _FakeReplicatedLinear
     linear.RowParallelLinear = _FakeRowParallelLinear
     linear.ColumnParallelLinear = _FakeColumnParallelLinear
     linear.MergedColumnParallelLinear = _FakeMergedColumnParallelLinear
@@ -1318,6 +1552,37 @@ class TestAdaptLayerPatternsForVllm:
         assert any("gate_up_proj" in p for p in result)
         assert any("*experts*" in p for p in result)
 
+    def test_plural_shared_expert_exclude_maps_to_vllm(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _adapt_exclude_patterns_for_vllm
+
+        config = SimpleNamespace(
+            exclude=["model.layers.*.mlp.shared_experts.gate_proj"],
+            kv_cache_quant_config={},
+        )
+        _adapt_exclude_patterns_for_vllm(config)
+        assert "*shared_expert*" in config.exclude
+
+    def test_routed_moe_gate_exclude_maps_to_vllm_runtime_path(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _adapt_exclude_patterns_for_vllm
+
+        config = SimpleNamespace(
+            exclude=["model.language_model.layers.0.mlp.gate"],
+            kv_cache_quant_config={},
+        )
+        _adapt_exclude_patterns_for_vllm(config)
+        assert "language_model.model.layers.0.mlp.experts.gate" in config.exclude
+
+    def test_shared_expert_gate_exclude_maps_to_alias_and_nested_runtime_path(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _adapt_exclude_patterns_for_vllm
+
+        config = SimpleNamespace(
+            exclude=["model.language_model.layers.0.mlp.shared_expert_gate"],
+            kv_cache_quant_config={},
+        )
+        _adapt_exclude_patterns_for_vllm(config)
+        assert "language_model.model.layers.0.mlp.shared_expert_gate" in config.exclude
+        assert "*shared_expert*.expert_gate" in config.exclude
+
     def test_in_proj_qkv_maps_to_in_proj_qkvz(self):
         from quark.experimental.torch.plugin.vllm_plugin import adapt_layer_patterns_for_vllm
 
@@ -1381,6 +1646,57 @@ class TestAdaptLayerPatternsForVllm:
         assert isinstance(result, tuple) and len(result) >= 1
 
 
+class TestFakeQuantWorkerCalibration:
+    def test_build_calibration_block_ids_reserves_non_null_pages_per_group(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _build_calibration_block_ids
+
+        kv_cache_config = SimpleNamespace(
+            num_blocks=16,
+            kv_cache_groups=[
+                SimpleNamespace(kv_cache_spec=SimpleNamespace(block_size=528)),
+                SimpleNamespace(kv_cache_spec=SimpleNamespace(block_size=256)),
+            ],
+        )
+        block_ids, new_block_ids = _build_calibration_block_ids(kv_cache_config, num_tokens=544)
+        assert block_ids == ([1, 2], [3, 4, 5])
+        assert new_block_ids == [1, 2, 3, 4, 5]
+        assert all(block_id != 0 for block_id in new_block_ids)
+
+    def test_build_calibration_block_ids_rejects_insufficient_capacity(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _build_calibration_block_ids
+
+        kv_cache_config = SimpleNamespace(
+            num_blocks=2,
+            kv_cache_groups=[SimpleNamespace(kv_cache_spec=SimpleNamespace(block_size=528))],
+        )
+        with pytest.raises(RuntimeError, match="Not enough KV cache blocks"):
+            _build_calibration_block_ids(kv_cache_config, num_tokens=1056)
+
+    def test_validate_static_activation_scales_accepts_finite_scale(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _validate_static_activation_scales
+        from quark.torch.quantization.config.template import FP8Scheme
+        from quark.torch.quantization.tensor_quantize import StaticScaledFakeQuantize
+
+        model = nn.Module()
+        model.add_module(
+            "_input_quantizer",
+            StaticScaledFakeQuantize(FP8Scheme().config.input_tensors, device=torch.device("cpu")),
+        )
+        assert _validate_static_activation_scales(model) == 1
+
+    def test_validate_static_activation_scales_rejects_nan(self):
+        from quark.experimental.torch.plugin.fakequant_worker import _validate_static_activation_scales
+        from quark.torch.quantization.config.template import FP8Scheme
+        from quark.torch.quantization.tensor_quantize import StaticScaledFakeQuantize
+
+        model = nn.Module()
+        quantizer = StaticScaledFakeQuantize(FP8Scheme().config.input_tensors, device=torch.device("cpu"))
+        quantizer.scale.fill_(float("nan"))
+        model.add_module("_input_quantizer", quantizer)
+        with pytest.raises(RuntimeError, match="non-finite scales"):
+            _validate_static_activation_scales(model)
+
+
 class TestAdaptKvCachePatternForVllm:
     def test_k_proj_maps_to_qkv_proj_pattern(self):
         from quark.experimental.torch.plugin.vllm_plugin import adapt_kv_cache_pattern_for_vllm
@@ -1427,6 +1743,20 @@ class TestVllmAvailableFlag:
     def test_vllm_available_true_with_stubs(self, vllm_plugin):
         assert vllm_plugin.VLLM_AVAILABLE is True
 
+    def test_new_vllm_selects_moe_runner(self, vllm_plugin):
+        assert vllm_plugin.vllm_moe_runner is vllm_plugin.vllm_fused_moe_layer.MoERunner
+
+    def test_registration_maps_moe_runner_to_quant_wrapper(self, monkeypatch, vllm_plugin):
+        layer_map = {}
+        monkeypatch.setattr(vllm_plugin.model_transformation, "LAYER_TO_QUANT_LAYER_MAP", layer_map)
+        monkeypatch.setattr(vllm_plugin, "_install_quark_moe_a2_patch", lambda: None)
+        monkeypatch.setattr(vllm_plugin, "_install_quark_kv_cache_calib_patch", lambda: None)
+
+        vllm_plugin.register_vllm_quantization_plugins()
+
+        assert layer_map[vllm_plugin.vllm_moe_runner] is vllm_plugin.QuantVLLMMoERunner
+        assert vllm_plugin.vllm_fused_moe_layer.FusedMoE not in layer_map
+
 
 # =============================================================================
 # utils.py — categorize_layers, pattern helpers (three-partition support)
@@ -1467,6 +1797,34 @@ class TestLayerPatternsThreePartitions:
         from quark.experimental.torch.mix_precision.utils import LAYER_PATTERNS
 
         assert "linear_attn" in LAYER_PATTERNS["default"]
+
+
+class TestCompactGeneratedExcludeNames:
+    def test_compacts_layer_and_expert_numeric_path_segments(self):
+        from quark.experimental.torch.mix_precision.utils import _compact_generated_exclude_names
+
+        names = [
+            "model.layers.0.mlp.experts.0.gate_proj",
+            "model.layers.0.mlp.experts.1.gate_proj",
+            "model.layers.1.mlp.experts.0.gate_proj",
+        ]
+        assert _compact_generated_exclude_names(names) == [
+            "model.layers.*.mlp.experts.*.gate_proj",
+        ]
+
+    def test_does_not_wildcard_digits_inside_module_tokens(self):
+        from quark.experimental.torch.mix_precision.utils import _compact_generated_exclude_names
+
+        names = [
+            "model.layers.0.mlp.experts.0.fc1",
+            "model.layers.1.mlp.experts.1.fc1",
+            "model.layers.0.mlp.experts.0.w2",
+            "model.layers.1.mlp.experts.1.w2",
+        ]
+        assert set(_compact_generated_exclude_names(names)) == {
+            "model.layers.*.mlp.experts.*.fc1",
+            "model.layers.*.mlp.experts.*.w2",
+        }
 
 
 class _MockConfig:
@@ -1586,6 +1944,29 @@ class TestCreateQconfigThreePartitions:
         )
         qconfig = create_qconfig_from_quant_config(MockTwoPartModel(), config)
         assert qconfig.global_quant_config is not None
+
+    def test_original_exclude_patterns_are_preserved_for_runtime_only_modules(self):
+        from quark.experimental.torch.mix_precision.config import create_quant_config
+        from quark.experimental.torch.mix_precision.utils import create_qconfig_from_quant_config
+
+        class MockMoEModel(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.layers_0_mlp_experts_0_gate_proj = nn.Linear(32, 64)
+                self.layers_0_mlp_gate = nn.Identity()
+
+        config = create_quant_config(
+            layer_partitions={"mlp": "mxfp4"},
+            kv_cache_mode="native",
+            attention_mode="native",
+        )
+        qconfig = create_qconfig_from_quant_config(
+            MockMoEModel(),
+            config,
+            exclude_patterns=["*mlp.gate", "*shared_expert_gate*"],
+        )
+        assert "*mlp.gate" in qconfig.exclude
+        assert "*shared_expert_gate*" in qconfig.exclude
 
 
 class TestConfigSearcherThreePartitions:
@@ -2168,6 +2549,85 @@ class TestQuantVLLMFusedMoEInit:
         assert wrapper._bias_quantizer is None
 
 
+class TestQuantVLLMMoERunner:
+    def test_weight_holder_redirects_to_routed_experts(self, vllm_plugin):
+        routed_experts = _FakeMoEInner()
+        runner = vllm_plugin.vllm_moe_runner(routed_experts=routed_experts)
+
+        wrapper = vllm_plugin.QuantVLLMMoERunner.from_float(
+            float_module=runner,
+            layer_quant_config=_make_qlayer_config_empty(),
+            device=torch.device("cpu"),
+        )
+
+        assert wrapper._inner is runner
+        assert wrapper._weight_holder is routed_experts
+        assert wrapper._weight_holder.w13_weight is routed_experts.w13_weight
+        assert wrapper._weight_holder.w2_weight is routed_experts.w2_weight
+
+    def test_a1_quantizes_only_routed_input_not_shared_or_router(self, vllm_plugin):
+        class _RoutedExperts(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.w13_weight = nn.Parameter(torch.ones(2, 4, 4))
+                self.w2_weight = nn.Parameter(torch.ones(2, 4, 4))
+
+        class _Gate(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.inputs: list[torch.Tensor] = []
+
+            def forward(self, x: torch.Tensor):
+                self.inputs.append(x.clone())
+                return x.sum(dim=-1, keepdim=True), None
+
+        class _Runner(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.routed_experts = _RoutedExperts()
+                self.gate = _Gate()
+                self._fse_fuse_gate = False
+                self.observed: tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None = None
+
+            def apply_routed_input_transform(self, hidden_states: torch.Tensor):
+                return hidden_states, hidden_states
+
+            def forward(self, hidden_states: torch.Tensor, router_logits: torch.Tensor):
+                routed, shared = self.apply_routed_input_transform(hidden_states)
+                if self.gate is not None:
+                    router_logits, _ = self.gate(routed)
+                assert shared is not None
+                self.observed = (routed.clone(), shared.clone(), router_logits.clone())
+                return routed + shared
+
+        runner = _Runner()
+        original_gate = runner.gate
+        original_transform = runner.apply_routed_input_transform
+        wrapper = vllm_plugin.QuantVLLMMoERunner(
+            inner=runner,
+            layer_quant_config=_make_qlayer_config_empty(),
+            device=torch.device("cpu"),
+        )
+
+        class _A1:
+            def __call__(self, x: torch.Tensor) -> torch.Tensor:
+                return x * 10.0
+
+        wrapper._a1_input_quantizer = _A1()
+        hidden = torch.arange(8, dtype=torch.float32).reshape(2, 4)
+        out = wrapper._apply_fake_quant_and_forward("forward", hidden, hidden.clone())
+
+        assert runner.observed is not None
+        routed, shared, router_logits = runner.observed
+        torch.testing.assert_close(routed, hidden * 10.0)
+        torch.testing.assert_close(shared, hidden)
+        torch.testing.assert_close(original_gate.inputs[0], hidden)
+        torch.testing.assert_close(router_logits, hidden.sum(dim=-1, keepdim=True))
+        torch.testing.assert_close(out, hidden * 10.0 + hidden)
+        assert runner.gate is original_gate
+        assert runner.apply_routed_input_transform == original_transform
+
+
 class TestQuantVLLMFusedMoEApplyMoEWeightQuantizer:
     def test_none_quantizer_returns_weight_unchanged(self):
         wrapper = _make_quant_moe_wrapper()
@@ -2294,6 +2754,47 @@ class TestQuantVLLMFusedMoEApplyFakeQuantAndForward:
         torch.testing.assert_close(captured[0], hidden)
         # inner.forward saw the a1-quantized hidden_states (×10)
         torch.testing.assert_close(wrapper._inner.forward_calls[0][0], hidden * 10.0)
+
+    def test_legacy_shared_expert_receives_original_input(self):
+        from quark.experimental.torch.plugin.vllm_plugin import QuantVLLMFusedMoE
+
+        class _SharedExpert(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.inputs: list[torch.Tensor] = []
+
+            def forward(self, x: torch.Tensor) -> torch.Tensor:
+                self.inputs.append(x.clone())
+                return x
+
+        class _LegacySharedInner(_FakeMoEInner):
+            def __init__(self):
+                super().__init__()
+                self._shared_experts = _SharedExpert()
+
+            def forward(self, hidden_states: torch.Tensor, router_logits: torch.Tensor) -> torch.Tensor:
+                self._shared_experts(hidden_states)
+                return super().forward(hidden_states, router_logits)
+
+        inner = _LegacySharedInner()
+        original_shared_forward = inner._shared_experts.forward
+        wrapper = QuantVLLMFusedMoE(
+            inner=inner,
+            layer_quant_config=_make_qlayer_config_empty(),
+            device=torch.device("cpu"),
+        )
+
+        class _A1:
+            def __call__(self, x: torch.Tensor) -> torch.Tensor:
+                return x * 10.0
+
+        wrapper._a1_input_quantizer = _A1()
+        hidden = torch.arange(8, dtype=torch.float32).reshape(2, 4)
+        wrapper._apply_fake_quant_and_forward("forward", hidden, torch.zeros(2, 2))
+
+        torch.testing.assert_close(inner.forward_calls[0][0], hidden * 10.0)
+        torch.testing.assert_close(inner._shared_experts.inputs[0], hidden)
+        assert inner._shared_experts.forward == original_shared_forward
 
 
 class TestQuantVLLMFusedMoEFromFloat:

@@ -88,19 +88,30 @@ mlp:       gate_proj, up_proj, down_proj, experts (feed-forward layers)
 - Two partitions balance configuration space vs. flexibility
 - Pattern-based matching handles different model architectures
 
-### 3.3 Prior-Driven Search
+### 3.3 Roofline-Guided Search
 
-**Decision**: Sort configurations by sensitivity-weighted precision score.
+**Decision**: Generate valid configurations with the sensitivity-weighted
+precision constraints, then evaluate them using a hardware-aware decode
+Roofline order.
 
 ```python
 score = Σ(sensitivity[partition] × precision_score[mode])
 ```
 
+The search starts from a hardware-specific MLP-only anchor:
+
+- MI300/MI325: ``mlp=ptpc_fp8``
+- MI355: ``mlp=mxfp4``
+
+A valid candidate moves to its adjacent higher Roofline neighbour. An invalid
+anchor moves to its adjacent lower neighbour. Early stopping occurs once the
+adjacent valid/invalid accuracy frontier is known.
+
 **Rationale**:
 
-- Higher score = more conservative (higher precision)
-- Search from conservative to aggressive
-- Stop when threshold exceeded (most aggressive valid config found)
+- The precision score constrains sensible mode combinations.
+- The Roofline score directly represents the performance objective.
+- Adjacent navigation does not skip untested configurations at the accuracy frontier.
 
 ### 3.4 Precision Hierarchy Constraint
 
@@ -148,12 +159,12 @@ If sensitivity(self_attn) > sensitivity(mlp):
 │     ├─ Filter by constraints (hierarchy, not-all-bf16)           │
 │     └─ Sort by score (conservative → aggressive)                 │
 │                                                                  │
-│  4. Search Loop (for each config)                                │
+│  4. Roofline Search Loop                                        │
 │     ├─ apply_quant_config(model, config)                         │
 │     ├─ ppl_eval(model) → metrics                                 │
 │     ├─ Check: metrics within threshold?                          │
-│     │   ├─ Yes: update best_config, continue                     │
-│     │   └─ No: early_stop? break : continue                      │
+│     │   ├─ Yes: update best_config, move to adjacent higher score│
+│     │   └─ No: move lower or stop at the known frontier          │
 │     └─ reset_to_bf16(model)                                      │
 │                                                                  │
 │  5. Return SearchResult                                          │

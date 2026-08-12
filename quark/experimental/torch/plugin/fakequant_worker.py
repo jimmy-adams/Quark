@@ -36,6 +36,7 @@ from quark.experimental.torch.plugin.vllm_plugin import (
     adapt_layer_patterns_for_vllm,
     calibrate_moe_weight_params,
     get_current_vllm_config_or_none,
+    refresh_mla_absorbed_weights,
     register_vllm_quantization_plugins,
     reset_vllm_fake_quant_model,
 )
@@ -45,7 +46,7 @@ from quark.torch.quantization.config.config import DataTypeSpec, QConfig, QLayer
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.model_transformation import LAYER_TO_QUANT_LAYER_MAP
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, StaticScaledFakeQuantize
 from quark.torch.utils.llm.data_preparation import get_calib_dataloader
 
 logger = ScreenLogger(__name__)
@@ -88,6 +89,60 @@ def disable_compilation(model: torch.nn.Module) -> Any:
 def _optional_int_env(var: str) -> int | None:
     raw = os.environ.get(var, "").strip()
     return int(raw) if raw else None
+
+
+def _build_calibration_block_ids(kv_cache_config: Any, num_tokens: int) -> tuple[tuple[list[int], ...], list[int]]:
+    """Reserve non-null cache pages for one direct calibration request."""
+    if num_tokens <= 0:
+        raise ValueError(f"Calibration input must contain at least one token, got {num_tokens}.")
+
+    block_ids: list[list[int]] = []
+    new_block_ids: list[int] = []
+    next_block_id = 1
+    for group_idx, group in enumerate(kv_cache_config.kv_cache_groups):
+        block_size = int(group.kv_cache_spec.block_size)
+        if block_size <= 0:
+            raise RuntimeError(f"KV cache group {group_idx} has invalid block_size={block_size}.")
+        num_blocks = (num_tokens + block_size - 1) // block_size
+        group_ids = list(range(next_block_id, next_block_id + num_blocks))
+        next_block_id += num_blocks
+        block_ids.append(group_ids)
+        new_block_ids.extend(group_ids)
+
+    available_blocks = int(kv_cache_config.num_blocks)
+    if available_blocks <= len(new_block_ids):
+        raise RuntimeError(
+            "Not enough KV cache blocks for calibration: "
+            f"need {len(new_block_ids)} non-null blocks, available={available_blocks - 1}."
+        )
+    return tuple(block_ids), new_block_ids
+
+
+def _validate_static_activation_scales(model: torch.nn.Module) -> int:
+    """Fail fast when static activation calibration produced NaN/Inf scales."""
+    checks_by_device: dict[torch.device, list[tuple[str, torch.Tensor]]] = {}
+    for name, module in model.named_modules():
+        if not isinstance(module, StaticScaledFakeQuantize) or "_input_quantizer" not in name:
+            continue
+        scale = getattr(module, "scale", None)
+        if isinstance(scale, torch.Tensor):
+            checks_by_device.setdefault(scale.device, []).append((name, torch.isfinite(scale).all()))
+
+    invalid_names: list[str] = []
+    checked = 0
+    for checks in checks_by_device.values():
+        checked += len(checks)
+        flags = torch.stack([flag for _, flag in checks]).cpu().tolist()
+        invalid_names.extend(name for (name, _), is_finite in zip(checks, flags, strict=True) if not is_finite)
+
+    if invalid_names:
+        shown = ", ".join(invalid_names[:8])
+        more = f" (+{len(invalid_names) - 8} more)" if len(invalid_names) > 8 else ""
+        raise RuntimeError(
+            f"Static activation calibration produced non-finite scales in {len(invalid_names)} quantizers: "
+            f"{shown}{more}"
+        )
+    return checked
 
 
 quant_config: dict[str, Any] = {
@@ -549,6 +604,15 @@ def _vllm_gate_up_exclude_pattern(entry: str) -> str:
     return entry
 
 
+def _vllm_prefix_exclude_pattern(entry: str) -> str | None:
+    """Map Hugging Face multimodal wrapper prefixes to vLLM runtime prefixes."""
+    if entry.startswith("model.language_model."):
+        return "language_model.model." + entry.removeprefix("model.language_model.")
+    if entry.startswith("model."):
+        return "language_model.model." + entry.removeprefix("model.")
+    return None
+
+
 def _adapt_exclude_patterns_for_vllm(config: QConfig) -> None:
     # HF uses separate projections while vLLM merges / renames some of them.
     # - q/k/v_proj -> qkv_proj (self_attn)
@@ -557,7 +621,7 @@ def _adapt_exclude_patterns_for_vllm(config: QConfig) -> None:
     # - *shared_expert* covers all vLLM versions:
     #     v0.16-v0.19: mlp.experts._shared_experts.* (SharedFusedMoE)
     #     v0.23+:      runner._shared_experts.* (FusedMoE with runner)
-    #     HF:          mlp.shared_expert.* (matched by fnmatch * covering the leading _)
+    #     HF:          mlp.shared_expert.* / mlp.shared_experts.*
     # Do NOT append *experts* here: vLLM fused MoE module is named ``...mlp.experts`` and excluding
     # it would disable the entire MoE wrapper, not just a sub-projection.
     if not config.exclude:
@@ -575,6 +639,27 @@ def _adapt_exclude_patterns_for_vllm(config: QConfig) -> None:
         if pattern not in config.exclude:
             config.exclude.append(pattern)
             added.append(pattern)
+
+    for entry in original_excludes:
+        prefix_alias = _vllm_prefix_exclude_pattern(entry)
+        if prefix_alias is not None:
+            _append(prefix_alias)
+
+    # Routed and shared gates have different runtime aliases in vLLM.
+    for entry in original_excludes:
+        if "shared_expert_gate" in entry:
+            _append("*shared_expert*.expert_gate")
+            continue
+        if "mlp.gate.linear" in entry:
+            routed_gate = entry.replace("mlp.gate.linear", "mlp.experts.gate")
+        elif "mlp.gate" in entry and not any(token in entry for token in ("gate_proj", "gate_up_proj")):
+            routed_gate = entry.replace("mlp.gate", "mlp.experts.gate")
+        else:
+            continue
+        _append(routed_gate)
+        routed_gate_alias = _vllm_prefix_exclude_pattern(routed_gate)
+        if routed_gate_alias is not None:
+            _append(routed_gate_alias)
 
     needs_qkv_proj = any(any(p in e for p in ("q_proj", "k_proj", "v_proj")) for e in original_excludes)
     if needs_qkv_proj and "*qkv_proj*" not in config.exclude:
@@ -599,16 +684,12 @@ def _adapt_exclude_patterns_for_vllm(config: QConfig) -> None:
         if any(p in entry for p in ("gate_proj", "up_proj")):
             _append(_vllm_gate_up_exclude_pattern(entry))
 
-    # HF uses ``mlp.shared_expert.*`` while vLLM (0.16-0.19) nests shared experts under
+    # HF uses ``mlp.shared_expert.*`` or ``mlp.shared_experts.*`` while vLLM (0.16-0.19) nests shared experts under
     # ``mlp.experts._shared_experts.*`` (SharedFusedMoE) and vLLM >= 0.23 uses
     # ``runner._shared_experts.*`` (FusedMoE with runner).
     # The pattern ``*shared_expert*`` matches ALL of these because fnmatch ``*`` covers the
     # leading underscore and trailing path components.
-    # Trigger condition: the user's exclude entry contains ``.shared_expert.`` as a substring,
-    # meaning they are targeting sub-modules of the shared expert (e.g. ``*.shared_expert.*``,
-    # ``*.shared_expert.gate_proj``). This naturally excludes ``shared_expert_gate`` (which
-    # contains ``shared_expert_gate``, not ``.shared_expert.``) from triggering the remap.
-    has_shared_expert_submodule = any(".shared_expert." in e for e in original_excludes)
+    has_shared_expert_submodule = any(".shared_expert." in e or ".shared_experts." in e for e in original_excludes)
     if has_shared_expert_submodule:
         _append("*shared_expert*")
 
@@ -956,7 +1037,10 @@ class QuarkFakeQuantWorker(BaseWorker):
 
     def _execute_calibration_step(self, input_ids_list: list[int]) -> Any:
         num_groups = len(self.model_runner.kv_cache_config.kv_cache_groups)
-        empty_block_ids: tuple[list[Any], ...] = tuple([] for _ in range(num_groups))
+        block_ids, new_block_ids = _build_calibration_block_ids(
+            self.model_runner.kv_cache_config,
+            len(input_ids_list),
+        )
 
         req_id = f"calib-{self._calib_step_idx}"
         self._calib_step_idx += 1
@@ -975,7 +1059,7 @@ class QuarkFakeQuantWorker(BaseWorker):
             # and mark this request finished in SchedulerOutput.
             sampling_params=SamplingParams(max_tokens=1),
             pooling_params=None,
-            block_ids=empty_block_ids,
+            block_ids=block_ids,
             num_computed_tokens=0,
             lora_request=None,
         )
@@ -994,11 +1078,36 @@ class QuarkFakeQuantWorker(BaseWorker):
             kv_connector_metadata=None,
             structured_output_request_ids={},  # TODO: remove this when vllm <= 0.11 is outdated
             grammar_bitmask=None,  # TODO: remove this when vllm <= 0.11 is outdated
+            new_block_ids_to_zero=new_block_ids,
         )
-        output = self.execute_model(scheduler_output)
-        if hasattr(self, "sample_tokens"):
-            if output is None:  # TODO: make this default when vllm <= 0.11 is outdated
-                self.sample_tokens(None)
+
+        cleanup_output = _create_new_data_cls(
+            SchedulerOutput,
+            scheduled_new_reqs=[],
+            scheduled_cached_reqs=CachedRequestData.make_empty(),
+            num_scheduled_tokens={},
+            total_num_scheduled_tokens=0,
+            scheduled_spec_decode_tokens={},
+            scheduled_encoder_inputs={},
+            num_common_prefix_blocks=[0] * num_groups,
+            finished_req_ids={req_id},
+            free_encoder_mm_hashes=[],
+            kv_connector_metadata=None,
+            structured_output_request_ids={},
+            grammar_bitmask=None,
+        )
+        try:
+            output = self.execute_model(scheduler_output)
+            if hasattr(self, "sample_tokens"):
+                if output is None:  # TODO: make this default when vllm <= 0.11 is outdated
+                    self.sample_tokens(None)
+        except Exception:
+            try:
+                self.execute_model(cleanup_output)
+            except Exception:
+                logger.exception("[QUARK] Failed to clean up calibration request %s after an error.", req_id)
+            raise
+        self.execute_model(cleanup_output)
         return output
 
     def _get_base_model(self) -> torch.nn.Module:
@@ -1009,6 +1118,11 @@ class QuarkFakeQuantWorker(BaseWorker):
 
     def _reset_quantized_model(self, model: torch.nn.Module) -> torch.nn.Module:
         model = reset_vllm_fake_quant_model(model)
+        # MLA absorbs kv_b_proj into cached decode weights at load time; unwrapping
+        # the fake-quant Linear does not touch those caches. Re-run absorption from
+        # the now-restored bf16 kv_b_proj so the next config starts from bf16 decode
+        # weights. No-op for non-MLA models.
+        refresh_mla_absorbed_weights(model, self.model_runner.model_config.dtype, quantize=False)
         model.quark_quantized = False
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -1051,9 +1165,15 @@ class QuarkFakeQuantWorker(BaseWorker):
         logger.info("[QUARK] Calibration start.")
         with _quark_calib_phase():
             quantizer._do_calibration(proxy, calib_dataloader)
+        validated_scales = _validate_static_activation_scales(model)
+        logger.info("[QUARK] Validated %d static activation quantizer scales.", validated_scales)
         logger.info("[QUARK] Calibration end.")
 
         model = quantizer._do_post_calib_optimization(model)
+        # Bake the per-config QDQ kv_b_proj weight into MLA's absorbed decode weights
+        # (W_UK_T/W_UV/...). Without this, MLA decode keeps using the bf16 absorbed
+        # weights and self_attn quantization is silently unmodeled at eval time.
+        refresh_mla_absorbed_weights(model, self.model_runner.model_config.dtype, quantize=True)
         _extract_and_save_kv_scales(model, quark_config)
         self._log_quantized_modules(model)
         return model

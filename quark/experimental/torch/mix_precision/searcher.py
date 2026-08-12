@@ -248,6 +248,3 @@ def print_configs(
 
     if len(configs) > limit:
         logger.info(f"\n... ({len(configs) - limit} more)")
-
-
-__all__ = ["ConfigSearcher"]

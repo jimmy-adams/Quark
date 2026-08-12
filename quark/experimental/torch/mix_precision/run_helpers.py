@@ -8,20 +8,62 @@ from __future__ import annotations
 
 import inspect
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 import torch
 
-from .config import ConfigEvalResult, SearchResult, normalize_quant_mode
+from .config import ConfigEvalResult, HardwareTarget, SearchResult, normalize_quant_mode
 
 logger = logging.getLogger(__name__)
 
-__all__ = [
-    "load_transformers_model",
-    "build_vllm_engine_kwargs",
-    "extend_vllm_server_cmd",
-    "display_results",
-]
+_TP_FLAG_ALIASES = ("--tensor-parallel-size", "--tensor_parallel_size", "--tp", "-tp")
+
+
+@dataclass(frozen=True)
+class _HardwareSearchPolicy:
+    """Hardware-specific inputs for the shared roofline search algorithm."""
+
+    gpu_type: str
+    anchor_mode: str
+
+
+_HARDWARE_SEARCH_POLICIES: dict[HardwareTarget, _HardwareSearchPolicy] = {
+    HardwareTarget.MI300: _HardwareSearchPolicy(gpu_type="mi300x", anchor_mode="ptpc_fp8"),
+    HardwareTarget.MI325: _HardwareSearchPolicy(gpu_type="mi325x", anchor_mode="ptpc_fp8"),
+    HardwareTarget.MI355: _HardwareSearchPolicy(gpu_type="mi355x", anchor_mode="mxfp4"),
+}
+
+
+def _get_hardware_search_policy(hardware: HardwareTarget | str) -> _HardwareSearchPolicy:
+    """Return the roofline policy for a supported hardware target."""
+    if isinstance(hardware, str):
+        hardware = HardwareTarget(hardware.lower())
+    return _HARDWARE_SEARCH_POLICIES[hardware]
+
+
+def extract_tp_from_vllm_args(vllm_cli_args: list[str]) -> int:
+    """Pull the tensor-parallel degree out of vLLM passthrough args.
+
+    Recognises ``--tensor-parallel-size N``, ``--tp N``, ``-tp N`` and
+    their ``=``-joined forms. Returns ``1`` when no TP flag is present
+    or the value is unparseable — matches vLLM's own default so callers
+    that use the result (e.g. the mem-bound roofline tok/s estimate)
+    don't silently inflate their numbers.
+    """
+    for i, tok in enumerate(vllm_cli_args):
+        for alias in _TP_FLAG_ALIASES:
+            if tok == alias and i + 1 < len(vllm_cli_args):
+                try:
+                    return max(int(vllm_cli_args[i + 1]), 1)
+                except ValueError:
+                    return 1
+            if tok.startswith(alias + "="):
+                try:
+                    return max(int(tok.split("=", 1)[1]), 1)
+                except ValueError:
+                    return 1
+    return 1
 
 
 def load_transformers_model(
@@ -153,6 +195,7 @@ def _render_results_table_lines(
     best_config: dict[str, str] | None,
     partitions: list[str],
 ) -> list[str]:
+    """Render the accuracy results table (one config per row, by rank)."""
     if not sorted_results:
         return []
 
@@ -249,15 +292,440 @@ def _render_metric_dot_plot(
     return chart_lines
 
 
-def display_results(result: SearchResult, metric_name: str) -> None:
-    """Log search results: summary table and a dot plot."""
+# Batch sizes (continuous-batching concurrency) the roofline is swept over.
+# Mirrors the InferenceX 397B MXFP4 sglang test case
+# (``qwen3.5-fp4-mi355x-sglang``: conc-start=4, conc-end=256) expanded with
+# the default geometric step size of 2.
+ROOFLINE_BATCH_SIZES: tuple[int, ...] = (4, 8, 16, 32, 64, 128, 256)
+
+# Batch size used for roofline scoring during search (single representative value).
+ROOFLINE_SCORE_BATCH: int = 128
+
+
+def compute_roofline_scores(
+    configs: list[Any],
+    *,
+    model: Any,
+    gpu_type: str,
+    num_gpus: int,
+    exclude_patterns: list[str] | None,
+    isl: int = 1024,
+    osl: int = 1024,
+) -> list[float]:
+    """Compute normalized roofline scores [0, 1] for each config.
+
+    Uses ROOFLINE_SCORE_BATCH (currently batch=128) as the representative decode point.
+    Score 1.0 = highest tok/s config, 0.0 = lowest. All-equal configs get 1.0.
+    Returns a list parallel to ``configs``; returns [0.0, ...] if roofline
+    meta cannot be loaded.
+    """
+    from .perf_roofline import compute_perf_score, load_model_perf_meta_from_model
+
+    meta = load_model_perf_meta_from_model(model, exclude_patterns=exclude_patterns)
+    if meta is None:
+        logger.warning("roofline scoring: cannot load model meta; scores default to 0")
+        return [0.0] * len(configs)
+
+    raw = []
+    for cfg in configs:
+        score = compute_perf_score(
+            meta,
+            cfg,
+            gpu_type=gpu_type,
+            num_gpus=num_gpus,
+            batch=ROOFLINE_SCORE_BATCH,
+            isl=isl,
+            osl=osl,
+        )
+        raw.append(score.peak_tok_per_sec)
+
+    lo, hi = min(raw), max(raw)
+    if hi == lo:
+        return [1.0] * len(raw)
+    return [(v - lo) / (hi - lo) for v in raw]
+
+
+def _render_simple_table(headers: list[str], rows: list[list[str]]) -> list[str]:
+    """Render a left-justified fixed-width table (header + separator lines)."""
+    if not rows:
+        return []
+    widths = [max(len(h), max((len(r[i]) for r in rows), default=0)) + 2 for i, h in enumerate(headers)]
+
+    def fmt(cells: list[str]) -> str:
+        return "".join(c.ljust(w) for c, w in zip(cells, widths, strict=True))
+
+    sep = "-" * sum(widths)
+    return [sep, fmt(headers), sep, *[fmt(r) for r in rows], sep]
+
+
+def compute_and_display_roofline(
+    configs: list[Any],
+    *,
+    model: Any,
+    gpu_type: str,
+    num_gpus: int,
+    exclude_patterns: list[str] | None,
+    score_batch: int = ROOFLINE_SCORE_BATCH,
+    batch_sizes: tuple[int, ...] = ROOFLINE_BATCH_SIZES,
+    isl: int = 1024,
+    osl: int = 1024,
+) -> list[float]:
+    """Compute the mem-bound decode roofline for every candidate config, log
+    two detail tables, and return normalized [0, 1] scores (parallel to
+    ``configs``).
+
+    Table 1 — peak tok/s per config across ``batch_sizes``, rendered by the
+              same ``_compute_roofline_tps_by_batch`` / ``_render_roofline_table_lines``
+              helpers used at the end of a run (Rank + one column per batch).
+    Table 2 — the batch used for scoring (``score_batch``), with the qconfig
+              mode columns plus each config's tok/s and normalized score at
+              that batch (1.0 = fastest).
+
+    Returns ``[0.0, ...]`` when the model meta cannot be loaded.
+    """
+    if not configs:
+        return []
+
+    # Wrap the candidate configs as rank-ordered results (rank = idx + 1) so we
+    # can reuse the verified tok/s computation + renderer. Metrics are empty —
+    # this runs before any eval.
+    results = [
+        ConfigEvalResult(config=cfg, metrics={}, relative_change={}, is_valid=True, rank=i + 1)
+        for i, cfg in enumerate(configs)
+    ]
+
+    # Score the roofline over the display batches plus the scoring batch (so the
+    # score column is always available even if score_batch ∉ batch_sizes).
+    tps_batches = tuple(sorted(set(batch_sizes) | {score_batch}))
+    roofline_tps = _compute_roofline_tps_by_batch(
+        results,
+        model_path=None,
+        gpu_type=gpu_type,
+        num_gpus=num_gpus,
+        batch_sizes=tps_batches,
+        isl=isl,
+        osl=osl,
+        model=model,
+        exclude_patterns=exclude_patterns,
+    )
+    if not roofline_tps:
+        logger.warning("roofline scoring: cannot load model meta; scores default to 0")
+        return [0.0] * len(configs)
+
+    # ── Table 1: tok/s per config per batch (identical to the end-of-run table) ──
+    logger.info("")
+    logger.info(
+        "Mem-bound decode roofline tok/s (gpu=%s x %d, isl=%d, osl=%d)",
+        gpu_type,
+        num_gpus,
+        isl,
+        osl,
+    )
+    for line in _render_roofline_table_lines(results, roofline_tps, batch_sizes):
+        logger.info(line)
+
+    # ── normalized scores at the scoring batch ──
+    raw_score = [roofline_tps[i + 1].get(score_batch, 0.0) for i in range(len(configs))]
+    lo, hi = min(raw_score), max(raw_score)
+    scores = [1.0] * len(raw_score) if hi == lo else [(v - lo) / (hi - lo) for v in raw_score]
+
+    # ── Table 2: qconfig modes + tok/s + normalized score at the scoring batch ──
+    partitions = _get_result_partitions(configs[0])
+    logger.info("")
+    logger.info("Roofline normalized score (scoring batch bs=%d; 1.0 = fastest)", score_batch)
+    headers2 = ["Rank", *partitions, f"tok/s@bs{score_batch}", "score"]
+    rows2 = [
+        [
+            str(i + 1),
+            *[normalize_quant_mode(str(cfg.get(f"{p}_mode", "native"))) for p in partitions],
+            f"{raw_score[i]:.1f}",
+            f"{scores[i]:.4f}",
+        ]
+        for i, cfg in enumerate(configs)
+    ]
+    for line in _render_simple_table(headers2, rows2):
+        logger.info(line)
+
+    return scores
+
+
+def _find_roofline_start_config(
+    configs: list[Any],
+    scores: list[float],
+    anchor_mode: str,
+) -> int:
+    """Return the hardware anchor, with deterministic user-config fallbacks.
+
+    The preferred anchor quantizes only MLP layers with ``anchor_mode``. If
+    ``--search_configs`` removes that mode, use the fastest available MLP-only
+    candidate. If no MLP-only candidate exists (for example, all MLP modules
+    were excluded), start from the lowest roofline score in the actual search
+    space instead of silently assuming index zero has the desired semantics.
+    """
+    if not configs:
+        raise ValueError("roofline search requires at least one candidate config")
+    if len(configs) != len(scores):
+        raise ValueError(f"config/score length mismatch: {len(configs)} configs, {len(scores)} scores")
+
+    def is_mlp_only(cfg: Any, mode: str | None = None) -> bool:
+        mlp_mode = normalize_quant_mode(str(cfg.get("mlp_mode", "native")))
+        if mode is not None and mlp_mode != normalize_quant_mode(mode):
+            return False
+        if mode is None and mlp_mode == "native":
+            return False
+        return all(
+            key == "mlp_mode" or not key.endswith("_mode") or normalize_quant_mode(str(value)) == "native"
+            for key, value in cfg.items()
+        )
+
+    preferred = [i for i, cfg in enumerate(configs) if is_mlp_only(cfg, anchor_mode)]
+    if preferred:
+        return max(preferred, key=lambda i: (scores[i], i))
+
+    mlp_only = [i for i, cfg in enumerate(configs) if is_mlp_only(cfg)]
+    if mlp_only:
+        fallback = max(mlp_only, key=lambda i: (scores[i], i))
+        logger.warning(
+            "Preferred roofline anchor (mlp=%s, others=native) is unavailable; "
+            "using MLP-only candidate idx=%d instead: %s",
+            anchor_mode,
+            fallback,
+            configs[fallback],
+        )
+        return fallback
+
+    fallback = min(range(len(configs)), key=lambda i: (scores[i], i))
+    logger.warning(
+        "No MLP-only roofline anchor is available; using lowest-score candidate idx=%d: %s",
+        fallback,
+        configs[fallback],
+    )
+    return fallback
+
+
+def _roofline_search_order(
+    configs: list[Any],
+    scores: list[float],
+    start_idx: int,
+) -> list[int]:
+    """Return a deterministic fallback order anchored at ``start_idx``.
+
+    The adaptive roofline traversal is result-dependent and therefore cannot be
+    represented by one pre-computed list: a valid config moves to its immediate
+    higher roofline neighbour, while an invalid config moves to its immediate
+    lower neighbour. This order is only used to drain configs that remain after
+    the preferred direction is exhausted when early-stop is disabled.
+    """
+    sorted_by_score = sorted(range(len(configs)), key=lambda i: (scores[i], i))
+    return [start_idx] + [i for i in sorted_by_score if i != start_idx]
+
+
+def _next_roofline_neighbor(
+    *,
+    scores: list[float],
+    visited: set[int],
+    current_idx: int,
+    move_higher: bool,
+) -> int | None:
+    """Return the nearest unvisited roofline neighbour in one direction.
+
+    ``(score, original_index)`` forms a total order so equal-score configs are
+    still visited deterministically. Moving higher after a valid evaluation is
+    deliberately incremental; choosing the maximum score here would skip the
+    accuracy frontier that early-stop is supposed to locate.
+    """
+    if current_idx < 0 or current_idx >= len(scores):
+        raise IndexError(f"current_idx {current_idx} is out of range for {len(scores)} roofline scores")
+
+    ordered = sorted(range(len(scores)), key=lambda i: (scores[i], i))
+    current_pos = ordered.index(current_idx)
+    step = 1 if move_higher else -1
+    pos = current_pos + step
+    while 0 <= pos < len(ordered):
+        candidate_idx = ordered[pos]
+        if candidate_idx not in visited:
+            return candidate_idx
+        pos += step
+    return None
+
+
+def _should_stop_search_early(
+    *,
+    early_stop: bool,
+    is_valid: bool,
+    current_idx: int,
+    scores: list[float],
+    visited: set[int],
+    has_valid_config: bool,
+) -> bool:
+    """Return whether an evaluated config should terminate the search.
+
+    An invalid config above an already-valid config closes the accuracy
+    frontier and can stop immediately. If no valid config has been found yet,
+    the search may stop only after exhausting lower roofline neighbours.
+    """
+    if not early_stop or is_valid:
+        return False
+    if has_valid_config:
+        return True
+
+    current_key = (scores[current_idx], current_idx)
+    return not any(index not in visited and (score, index) < current_key for index, score in enumerate(scores))
+
+
+def _compute_roofline_tps_by_batch(
+    sorted_results: list[ConfigEvalResult],
+    *,
+    model_path: str | None,
+    gpu_type: str,
+    num_gpus: int,
+    batch_sizes: tuple[int, ...],
+    isl: int,
+    osl: int,
+    model: object | None = None,
+    exclude_patterns: list[str] | None = None,
+) -> dict[int, dict[int, float]]:
+    """Score each evaluated config with the mem-bound decode roofline at
+    every batch size.
+
+    When ``model`` is given, weight bytes are counted per-module off the
+    (meta) model — honouring ``exclude_patterns`` and each module's real
+    dtype. Otherwise it falls back to the closed-form estimate from
+    ``model_path``/config.json.
+
+    Returns a ``rank -> {batch -> tok/s}`` map; returns ``{}`` when the
+    model meta can't be loaded (so the caller can degrade silently and
+    omit the table rather than render bogus values).
+    """
+    from .perf_roofline import (
+        compute_perf_score,
+        load_model_perf_meta_from_model,
+    )
+
+    meta = None
+    if model is not None:
+        meta = load_model_perf_meta_from_model(model, exclude_patterns=exclude_patterns)
+    if meta is None:
+        logger.warning(
+            "roofline: cannot load model meta (model=%s, path=%s); table omitted.",
+            type(model).__name__ if model is not None else None,
+            model_path,
+        )
+        return {}
+    logger.debug(
+        "roofline meta (native GiB): self_attn=%.2f linear_attn=%.2f mlp_dense=%.2f moe_expert=%.2f other=%.2f",
+        meta.self_attn_bytes_native / 2**30,
+        meta.linear_attn_bytes_native / 2**30,
+        meta.mlp_dense_bytes_native / 2**30,
+        meta.moe_expert_bytes_native / 2**30,
+        meta.other_bytes_native / 2**30,
+    )
+    out: dict[int, dict[int, float]] = {}
+    for res in sorted_results:
+        per_batch: dict[int, float] = {}
+        for batch in batch_sizes:
+            score = compute_perf_score(
+                meta,
+                res.config,
+                gpu_type=gpu_type,
+                num_gpus=num_gpus,
+                batch=batch,
+                isl=isl,
+                osl=osl,
+            )
+            per_batch[batch] = score.peak_tok_per_sec
+        out[res.rank] = per_batch
+    return out
+
+
+def _render_roofline_table_lines(
+    sorted_results: list[ConfigEvalResult],
+    roofline_tps: dict[int, dict[int, float]],
+    batch_sizes: tuple[int, ...],
+) -> list[str]:
+    """Render the mem-bound roofline tok/s table (one config per row, by
+    rank), with one column per batch size."""
+    if not sorted_results or not roofline_tps:
+        return []
+
+    rows: list[list[str]] = []
+    for res in sorted_results:
+        per_batch = roofline_tps.get(res.rank, {})
+        cells = [str(res.rank)]
+        for batch in batch_sizes:
+            tps = per_batch.get(batch)
+            cells.append(f"{tps:.1f}" if isinstance(tps, int | float) and tps > 0 else "—")
+        rows.append(cells)
+
+    headers = ["Rank", *[f"bs={b}" for b in batch_sizes]]
+    widths = [max(len(h), max((len(r[i]) for r in rows), default=0)) + 2 for i, h in enumerate(headers)]
+
+    def fmt_row(cells: list[str]) -> str:
+        return "".join(c.ljust(w) for c, w in zip(cells, widths, strict=True))
+
+    sep = "-" * sum(widths)
+    return [sep, fmt_row(headers), sep, *[fmt_row(r) for r in rows], sep]
+
+
+def display_results(
+    result: SearchResult,
+    metric_name: str,
+    *,
+    model_path: str | None = None,
+    gpu_type: str | None = None,
+    num_gpus: int = 1,
+    batch_sizes: tuple[int, ...] = ROOFLINE_BATCH_SIZES,
+    isl: int = 1024,
+    osl: int = 1024,
+    model: object | None = None,
+    exclude_patterns: list[str] | None = None,
+) -> None:
+    """Log search results: accuracy table, roofline table, and a dot plot.
+
+    When ``gpu_type`` is provided, a separate mem-bound roofline tok/s table
+    is logged after the accuracy table. It is sorted by rank (same order as
+    the accuracy table) with one column per batch size.
+
+    Pass ``model`` (the loaded meta model) plus ``exclude_patterns`` for the
+    precise per-module weight accounting; otherwise ``model_path`` drives the
+    closed-form config.json estimate.
+    """
     baseline_metric = result.baseline_metrics.get(metric_name, "N/A")
     logger.info(f"Original model {metric_name}: {_format_metric(baseline_metric)}")
     if result.all_results:
         sorted_results = sorted(result.all_results, key=lambda r: r.rank)
         partitions = _get_result_partitions(sorted_results[0].config)
-        for line in _render_results_table_lines(sorted_results, metric_name, result.best_config, partitions):
+        for line in _render_results_table_lines(
+            sorted_results,
+            metric_name,
+            result.best_config,
+            partitions,
+        ):
             logger.info(line)
+
+        if gpu_type and (model is not None or model_path):
+            roofline_tps = _compute_roofline_tps_by_batch(
+                sorted_results,
+                model_path=model_path,
+                gpu_type=gpu_type,
+                num_gpus=num_gpus,
+                batch_sizes=batch_sizes,
+                isl=isl,
+                osl=osl,
+                model=model,
+                exclude_patterns=exclude_patterns,
+            )
+            roofline_lines = _render_roofline_table_lines(
+                sorted_results,
+                roofline_tps,
+                batch_sizes,
+            )
+            if roofline_lines:
+                logger.info("")
+                logger.info(f"Mem-bound decode roofline tok/s (gpu={gpu_type} x {num_gpus}, isl={isl}, osl={osl})")
+                for line in roofline_lines:
+                    logger.info(line)
+
         logger.info("")
         for line in _render_metric_dot_plot(sorted_results, baseline_metric, metric_name, result.best_config):
             logger.info(line)

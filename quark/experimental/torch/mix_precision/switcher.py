@@ -128,8 +128,3 @@ def apply_quant_config(
         model = quantizer.quantize_model(model)
 
     return model
-
-
-__all__ = [
-    "apply_quant_config",
-]

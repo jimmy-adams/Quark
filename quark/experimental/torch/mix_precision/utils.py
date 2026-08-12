@@ -43,6 +43,12 @@ _SELF_ATTN_STANDARD = [
     "*kv_a_proj*",
     "*kv_b_proj*",  # DeepSeek MLA: KV projections
     "*fused_qkv_a_proj*",  # DeepSeek MLA: fused A projection (vLLM runtime)
+    "*indexer*wq_b*",  # DeepSeek/GLM DSA indexer: query projection
+    # HF keeps indexer.wk and indexer.weights_proj separate; vLLM fuses them into
+    # wk_weights_proj at runtime. categorize_layers runs on the HF model, so match
+    # the HF names here; adapt_layer_patterns_for_vllm maps them to the fused name.
+    "*indexer*wk*",
+    "*indexer*weights_proj*",
     "*o_proj*",
     "*out_proj*",
 ]
@@ -334,6 +340,24 @@ def _compact_layer_configs(layer_configs: dict[str, QLayerConfig]) -> dict[str, 
     return compact
 
 
+def _compact_generated_exclude_names(names: list[str]) -> list[str]:
+    """Compact generated leaf-module excludes across numeric path segments.
+
+    A large MoE may contain tens of thousands of expert projection leaves.
+    Compacting complete numeric path components avoids creating one exact
+    exclude plus one ``name.*`` glob for every expert.
+    """
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for name in names:
+        pattern = re.sub(r"(?:(?<=\.)|^)\d+(?=\.|$)", "*", name)
+        grouped[pattern].append(name)
+
+    compact: list[str] = []
+    for pattern, entries in grouped.items():
+        compact.append(pattern if len(entries) > 1 else entries[0])
+    return compact
+
+
 def _get_fp8_output_spec() -> QTensorConfig:
     """Create FP8 output quantization spec for KV cache."""
     return QTensorConfig(
@@ -373,7 +397,10 @@ def create_qconfig_from_quant_config(
 
     # Build layer configs
     layer_configs: dict[str, QLayerConfig] = {}
-    exclude: list[str] = []
+    # Keep user globs as well as resolved HF names. Runtime-only modules such
+    # as vLLM's fused router gate do not exist as nn.Linear in the meta model.
+    exclude: list[str] = list(exclude_patterns or [])
+    native_partition_excludes: list[str] = []
 
     # Collect all Linear layers matching the requested exclude patterns so they are kept
     # out of quantization; categorize_layers skips them but they would otherwise fall
@@ -392,13 +419,14 @@ def create_qconfig_from_quant_config(
     for cat, mode in mode_map.items():
         if is_native_mode(mode):
             # Exclude from quantization
-            for name in categories[cat]:
-                exclude.append(name)
+            native_partition_excludes.extend(categories[cat])
         else:
             layer_cfg = get_layer_config(mode)
             if layer_cfg:
                 for name in categories[cat]:
                     layer_configs[name] = layer_cfg
+
+    exclude.extend(_compact_generated_exclude_names(native_partition_excludes))
 
     # Handle KV cache quantization (key addition!)
     kv_cache_quant_config: dict[str, QLayerConfig] = {}
@@ -444,10 +472,3 @@ def create_qconfig_from_quant_config(
         exclude=list(dict.fromkeys(exclude)),
         min_kv_scale=min_kv_scale,
     )
-
-
-__all__ = [
-    "categorize_layers",
-    "create_qconfig_from_quant_config",
-    "DEFAULT_EXCLUDE_PATTERNS",
-]

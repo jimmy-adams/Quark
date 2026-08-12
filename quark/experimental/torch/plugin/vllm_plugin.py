@@ -21,6 +21,7 @@ __all__ = [
     "adapt_layer_patterns_for_vllm",
     "calibrate_moe_weight_params",
     "get_current_vllm_config_or_none",
+    "refresh_mla_absorbed_weights",
     "register_vllm_quantization_plugins",
     "reset_vllm_fake_quant_model",
 ]
@@ -47,17 +48,39 @@ try:
     import vllm
     import vllm.model_executor.layers.fused_moe.fused_moe as vllm_fused_moe
     import vllm.model_executor.layers.fused_moe.layer as vllm_fused_moe_layer
-
-    try:
-        import vllm.model_executor.layers.fused_moe.shared_fused_moe as vllm_shared_fused_moe
-    except ImportError:
-        vllm_shared_fused_moe = None
     import vllm.model_executor.layers.linear as vllm_linear
 
     try:
         vllm_version = packaging_version.parse(vllm.__version__)
     except Exception:
         vllm_version = packaging_version.parse("0")
+
+    # The standalone ``SharedFusedMoE`` module only existed through v0.20.0rc1;
+    # it was removed in v0.20.0 (final) and later, where shared experts are held
+    # by the FusedMoE runner instead. rc1 sorts before the final release, so
+    # ``<= 0.20.0rc1`` includes v0.20.0rc1 but excludes v0.20.0+.
+    if vllm_version <= packaging_version.parse("0.20.0rc1"):
+        import vllm.model_executor.layers.fused_moe.shared_fused_moe as vllm_shared_fused_moe
+    else:
+        vllm_shared_fused_moe = None
+    # vLLM >= 0.23.1rc0 reworked ``FusedMoE`` from a class into a factory
+    # function (commit dc68bd8c4 "[MoE Refactor]"). The runtime MoE module is
+    # now a ``MoERunner`` (the ``mlp.experts`` orchestrator) holding a
+    # ``RoutedExperts`` child that owns the ``w13_weight``/``w2_weight``
+    # parameters. On older versions ``FusedMoE`` (or ``SharedFusedMoE``) remains
+    # a real class matched directly by ``type(module)``.
+    if vllm_version >= packaging_version.parse("0.23.1rc0"):
+        vllm_moe_runner = vllm_fused_moe_layer.MoERunner
+    else:
+        vllm_moe_runner = None
+    # MLA attention (DeepSeek/GLM) absorbs kv_b_proj into cached W_UK/W_UV at load
+    # time; decode uses those cached tensors, bypassing kv_b_proj.forward. We need
+    # the class to locate such modules and refresh the absorbed weights with the
+    # per-config QDQ weight (see refresh_mla_absorbed_weights).
+    try:
+        from vllm.model_executor.layers.attention import MLAAttention as vllm_mla_attention
+    except ImportError:
+        vllm_mla_attention = None
     # vLLM < 0.17.2rc0 instantiates DeepSeek fused q_a/kv_a as a plain
     # MergedColumnParallelLinear. Only newer versions expose a dedicated
     # DeepSeekV2FusedQkvAProjLinear class.
@@ -78,6 +101,8 @@ except ImportError:
     vllm_linear = None
     vllm_fused_moe_layer = None
     vllm_shared_fused_moe = None
+    vllm_moe_runner = None
+    vllm_mla_attention = None
     vllm_deepseek_v2_fused_qkv_a_proj_linear = None
     get_current_vllm_config_or_none = None
     VLLM_AVAILABLE = False
@@ -98,6 +123,8 @@ VLLM_LAYER_PATTERN_MAP: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("in_proj_a", "in_proj_b"), ("in_proj_ba",)),  # Linear attention b+a
     (("q_a_proj", "kv_a_proj_with_mqa", "fused_qkv_a_proj"), ("fused_qkv_a_proj",)),
     (("gate_proj", "up_proj", "gate_up_proj"), ("gate_up_proj", "*experts*")),
+    # DSA indexer: HF keeps wk + weights_proj separate; vLLM fuses to wk_weights_proj.
+    (("wk", "weights_proj", "wk_weights_proj"), ("wk_weights_proj",)),
 ]
 VLLM_MOE_EXPERTS_PATTERN = "*experts*"
 
@@ -204,12 +231,51 @@ def _patched_invoke_fused_moe_triton_kernel(
 def _install_quark_moe_a2_patch() -> None:
     """Patch vLLM invoke_fused_moe_triton_kernel to inject a2 quantizer when top_k==1.
     Use top_k to distinguish: top_k>1 = w1/a1 path, top_k==1 = w2/a2 path.
+
+    Since vLLM 0.21.0rc1 ("[MoE] Move various experts classes to fused_moe/experts/",
+    commit 1b57eb41f) the modular Triton expert compute lives in
+    ``fused_moe/experts/triton_moe.py``, which binds the kernel via
+    ``from ...fused_moe import invoke_fused_moe_triton_kernel``. That ``from``-import
+    copies the reference into the ``triton_moe`` module namespace, so replacing only
+    ``fused_moe.invoke_fused_moe_triton_kernel`` (the source-module attribute) does
+    NOT reach the copy the modular path actually calls -> a2 would silently never be
+    applied. We therefore also patch every module that holds a by-name copy.
+    Older versions call the kernel from within ``fused_moe.py`` itself, so patching
+    the source module alone sufficed there.
     """
     if vllm_fused_moe is None:
         return
     global _orig_invoke_fused_moe_triton_kernel
-    _orig_invoke_fused_moe_triton_kernel = vllm_fused_moe.invoke_fused_moe_triton_kernel
-    vllm_fused_moe.invoke_fused_moe_triton_kernel = _patched_invoke_fused_moe_triton_kernel
+    # Idempotent: only capture the true original the first time so repeated calls
+    # (e.g. once per search config) never wrap the already-patched function.
+    if _orig_invoke_fused_moe_triton_kernel is None:
+        _orig_invoke_fused_moe_triton_kernel = vllm_fused_moe.invoke_fused_moe_triton_kernel
+
+    patched_targets: list[str] = []
+
+    def _sync_kernel_attr(module: Any, module_name: str) -> None:
+        if getattr(module, "invoke_fused_moe_triton_kernel", None) is not _patched_invoke_fused_moe_triton_kernel:
+            module.invoke_fused_moe_triton_kernel = _patched_invoke_fused_moe_triton_kernel
+            patched_targets.append(f"{module_name}.invoke_fused_moe_triton_kernel")
+
+    # Source module (covers the in-module dispatch path on all versions).
+    _sync_kernel_attr(vllm_fused_moe, "vllm.model_executor.layers.fused_moe.fused_moe")
+
+    # vLLM >= 0.21.0rc1: modules that re-import the kernel by name and thus hold
+    # their own binding. Patch each so the modular expert path also injects a2.
+    if vllm_version >= packaging_version.parse("0.21.0rc1"):
+        for module_name in ("vllm.model_executor.layers.fused_moe.experts.triton_moe",):
+            try:
+                import importlib
+
+                module = importlib.import_module(module_name)
+            except ImportError:
+                continue
+            if hasattr(module, "invoke_fused_moe_triton_kernel"):
+                _sync_kernel_attr(module, module_name)
+
+    if patched_targets:
+        logger.info("[QUARK] Installed MoE a2 patch on %d target(s): %s", len(patched_targets), patched_targets)
 
 
 def _install_quark_kv_cache_calib_patch() -> None:
@@ -403,6 +469,8 @@ def adapt_layer_patterns_for_vllm(pattern: str) -> tuple[str, ...]:
     """HF pattern -> vLLM pattern(s). Returns all patterns that should match vLLM layer names.
     Linear: one-to-one (e.g. *q_proj* -> *qkv_proj*). MoE: gate_proj/up_proj also need *experts*."""
 
+    is_shared_expert_pattern = "shared_expert" in pattern
+
     def _with_prefix_aliases(base_patterns: tuple[str, ...]) -> tuple[str, ...]:
         expanded: list[str] = []
         for base in base_patterns:
@@ -435,6 +503,8 @@ def adapt_layer_patterns_for_vllm(pattern: str) -> tuple[str, ...]:
                 attn_variant = base.replace(".self_attn.", ".attn.")
                 if attn_variant not in expanded:
                     expanded.append(attn_variant)
+        if is_shared_expert_pattern and "*shared_expert*" not in expanded:
+            expanded.append("*shared_expert*")
         return _with_prefix_aliases(tuple(expanded))
 
     for keys, vllm_patterns in VLLM_LAYER_PATTERN_MAP:
@@ -442,6 +512,8 @@ def adapt_layer_patterns_for_vllm(pattern: str) -> tuple[str, ...]:
             continue
         primary = vllm_patterns[0]
         extra = vllm_patterns[1:]
+        if is_shared_expert_pattern:
+            extra = tuple(p for p in extra if p != VLLM_MOE_EXPERTS_PATTERN)
         if keys == ("q_proj", "k_proj", "v_proj"):
             # Only replace the first matching key to avoid double replacement
             # (e.g., qkv_proj should not become qkqkv_proj)
@@ -461,6 +533,16 @@ def adapt_layer_patterns_for_vllm(pattern: str) -> tuple[str, ...]:
                     p = p.replace("gate_proj", "gate_up_proj")
                 elif "up_proj" in p:
                     p = p.replace("up_proj", "gate_up_proj")
+            return _with_mla_variants((p,) + extra)
+        # wk / weights_proj -> wk_weights_proj: guard against re-matching the
+        # already-fused name (which contains both "wk" and "weights_proj").
+        if keys == ("wk", "weights_proj", "wk_weights_proj"):
+            p = pattern
+            if "wk_weights_proj" not in p:
+                if "weights_proj" in p:
+                    p = p.replace("weights_proj", "wk_weights_proj")
+                elif "wk" in p:
+                    p = p.replace("wk", "wk_weights_proj")
             return _with_mla_variants((p,) + extra)
         # in_proj_a / in_proj_b -> in_proj_ba: similar to gate_up_proj handling
         if keys == ("in_proj_a", "in_proj_b"):
@@ -657,6 +739,25 @@ def _log_vllm_prequant_wrap(module: torch.nn.Module, wrapper_name: str) -> None:
     )
 
 
+def _resolve_wrap_device(device: torch.device | None, source: object, weight_attr: str) -> torch.device:
+    """Resolve the target device for a wrapped vLLM layer.
+
+    Prefer the device threaded through by the caller, then fall back to the
+    source module's weight device. Raise instead of silently defaulting to
+    CUDA so a missing device surfaces on non-CUDA backends rather than
+    masking it as a hardcoded device.
+    """
+    if device is not None:
+        return device
+    weight = getattr(source, weight_attr, None)
+    if weight is not None:
+        return weight.device
+    raise ValueError(
+        f"Cannot resolve target device for {type(source).__name__}: no device was passed "
+        f"and it has no '{weight_attr}' to infer from. Thread the device through from the caller."
+    )
+
+
 class QuantVLLMParallelLinearBase(QuantMixin):
     """Mixin for vLLM parallel linear layers using Quark quantizers."""
 
@@ -765,6 +866,18 @@ class QuantVLLMFusedMoE(QuantMixin):
     @property
     def _inner(self) -> vllm_fused_moe_layer.FusedMoE:
         return self._modules["_moe_inner"]
+
+    @property
+    def _weight_holder(self) -> torch.nn.Module:
+        """Module that owns w13_weight/w2_weight parameters.
+
+        For the legacy ``FusedMoE``/``SharedFusedMoE`` class the weights live on
+        the inner module itself. Subclasses (e.g. ``QuantVLLMMoERunner`` for
+        vLLM >= 0.23.1rc0) override this to point at the nested weight holder
+        (``self._inner.routed_experts``). Only weight parameter access is
+        redirected; the forward delegation still targets ``self._inner``.
+        """
+        return self._inner
 
     def __getattr__(self, name: str) -> Any:
         _own = (
@@ -1031,6 +1144,17 @@ class QuantVLLMFusedMoE(QuantMixin):
             return getattr(runner_se, "_layer", runner_se)
         return None
 
+    def _prepare_moe_forward_inputs(
+        self,
+        hidden_states: torch.Tensor,
+        router_logits: torch.Tensor,
+        a1_quant: Any,
+    ) -> tuple[torch.Tensor, torch.Tensor, Any]:
+        """Apply routed a1 QDQ before the legacy FusedMoE forward."""
+        if a1_quant is None:
+            return hidden_states, router_logits, None
+        return a1_quant(hidden_states), router_logits, None
+
     def _apply_fake_quant_and_forward(
         self,
         fn: str,
@@ -1045,8 +1169,9 @@ class QuantVLLMFusedMoE(QuantMixin):
         """
         self._init_moe_quantizers()
         a1_quant, a2_quant, w13_quant, w2_quant = self._get_moe_quantizers()
-        orig_w13 = self._inner.w13_weight
-        orig_w2 = self._inner.w2_weight
+        weight_holder = self._weight_holder
+        orig_w13 = weight_holder.w13_weight
+        orig_w2 = weight_holder.w2_weight
         work_w13 = (
             self._w13_weight_quantizer_inv.dequantize(orig_w13)
             if self._w13_weight_quantizer_inv is not None
@@ -1062,6 +1187,7 @@ class QuantVLLMFusedMoE(QuantMixin):
         original_hidden_states = hidden_states
         original_se_forward: Any = None
         a2_token = None
+        a1_cleanup: Any = None
         try:
             if shared_expert is not None:
                 original_se_forward = shared_expert.forward
@@ -1071,8 +1197,11 @@ class QuantVLLMFusedMoE(QuantMixin):
 
                 shared_expert.forward = _se_forward_with_original
 
-            if a1_quant is not None:
-                hidden_states = a1_quant(hidden_states)
+            hidden_states, router_logits, a1_cleanup = self._prepare_moe_forward_inputs(
+                hidden_states,
+                router_logits,
+                a1_quant,
+            )
 
             if a2_quant is not None:
                 a2_token = _quark_moe_a2_ctx.set(a2_quant)
@@ -1091,7 +1220,7 @@ class QuantVLLMFusedMoE(QuantMixin):
                     and quant_w13.dtype != hidden_states.dtype
                 ):
                     quant_w13 = quant_w13.to(hidden_states.dtype)
-                self._inner.w13_weight = torch.nn.Parameter(
+                weight_holder.w13_weight = torch.nn.Parameter(
                     quant_w13,
                     requires_grad=getattr(orig_w13, "requires_grad", False),
                 )
@@ -1106,7 +1235,7 @@ class QuantVLLMFusedMoE(QuantMixin):
                     and quant_w2.dtype != hidden_states.dtype
                 ):
                     quant_w2 = quant_w2.to(hidden_states.dtype)
-                self._inner.w2_weight = torch.nn.Parameter(
+                weight_holder.w2_weight = torch.nn.Parameter(
                     quant_w2,
                     requires_grad=getattr(orig_w2, "requires_grad", False),
                 )
@@ -1114,10 +1243,12 @@ class QuantVLLMFusedMoE(QuantMixin):
             output = inner_fn(hidden_states, router_logits)
             return output
         finally:
-            _set_module_attr_allow_non_parameter(self._inner, "w13_weight", orig_w13)
-            _set_module_attr_allow_non_parameter(self._inner, "w2_weight", orig_w2)
+            _set_module_attr_allow_non_parameter(weight_holder, "w13_weight", orig_w13)
+            _set_module_attr_allow_non_parameter(weight_holder, "w2_weight", orig_w2)
             if a2_token is not None:
                 _quark_moe_a2_ctx.reset(a2_token)
+            if a1_cleanup is not None:
+                a1_cleanup()
             if original_se_forward is not None and shared_expert is not None:
                 shared_expert.forward = original_se_forward
 
@@ -1157,15 +1288,15 @@ class QuantVLLMFusedMoE(QuantMixin):
         """api.py freeze needs module.weight; map to w13 or w2 (from _freeze_weight_target set by named_modules)."""
         target = getattr(self, "_freeze_weight_target", None)
         if target == "w13":
-            return self._inner.w13_weight
+            return self._weight_holder.w13_weight
         if target == "w2":
-            return self._inner.w2_weight
+            return self._weight_holder.w2_weight
         raise AttributeError("QuantVLLMFusedMoE.weight only available when freeze handles _w13/_w2_weight_quantizer")
 
     def get_quant_weight(self, x: torch.Tensor) -> torch.Tensor:
         """Called by api.py freeze; select quantizer based on x."""
-        w13 = self._inner.w13_weight
-        w2 = self._inner.w2_weight
+        w13 = self._weight_holder.w13_weight
+        w2 = self._weight_holder.w2_weight
         _, _, q13, q2 = self._get_moe_quantizers()
         if x is w13:
             weight = self._w13_weight_quantizer_inv.dequantize(x) if self._w13_weight_quantizer_inv is not None else x
@@ -1195,20 +1326,21 @@ class QuantVLLMFusedMoE(QuantMixin):
                     frozen_params=quantize and not getattr(a2_q, "is_dynamic", True)
                 )
             # _w13_weight_quantizer / _w2_weight_quantizer: bake into inner weight
+            weight_holder = self._weight_holder
             if w13_q is not None and getattr(w13_q, "scale", None) is not None:
                 if quantize:
-                    quant_w13 = self.get_quant_weight(self._inner.w13_weight)
-                    self._inner.w13_weight = torch.nn.Parameter(
+                    quant_w13 = self.get_quant_weight(weight_holder.w13_weight)
+                    weight_holder.w13_weight = torch.nn.Parameter(
                         quant_w13,
-                        requires_grad=self._inner.w13_weight.requires_grad,
+                        requires_grad=weight_holder.w13_weight.requires_grad,
                     )
                 self._w13_weight_quantizer = w13_q.to_frozen_module(frozen_params=quantize)
             if w2_q is not None and getattr(w2_q, "scale", None) is not None:
                 if quantize:
-                    quant_w2 = self.get_quant_weight(self._inner.w2_weight)
-                    self._inner.w2_weight = torch.nn.Parameter(
+                    quant_w2 = self.get_quant_weight(weight_holder.w2_weight)
+                    weight_holder.w2_weight = torch.nn.Parameter(
                         quant_w2,
-                        requires_grad=self._inner.w2_weight.requires_grad,
+                        requires_grad=weight_holder.w2_weight.requires_grad,
                     )
                 self._w2_weight_quantizer = w2_q.to_frozen_module(frozen_params=quantize)
 
@@ -1282,6 +1414,72 @@ def reset_vllm_fake_quant_model(model: torch.nn.Module) -> torch.nn.Module:
     return model
 
 
+def refresh_mla_absorbed_weights(model: torch.nn.Module, act_dtype: torch.dtype, quantize: bool) -> int:
+    """Re-derive MLA absorbed weights so the decode path reflects kv_b_proj quantization.
+
+    DeepSeek/GLM MLA absorbs ``kv_b_proj`` into cached tensors (``W_UK_T``/``W_UV``,
+    or ``W_K``/``W_V`` on fp4/fp8 bmm backends) inside
+    ``MLAAttention.process_weights_after_loading`` at load time. Decode uses those
+    cached tensors and never calls ``kv_b_proj.forward``, so the plugin's per-layer
+    fake-quant wrapper (which only acts in forward) never reaches the decode path.
+
+    To make online fake-quant faithful to an offline-quantized checkpoint we must
+    QDQ ``kv_b_proj.weight`` in its original [out, in] layout and then re-run the
+    exact same absorption. QDQ-ing the already-reshaped cached tensors is NOT
+    equivalent for per-block/per-channel schemes (reshape changes the grouping).
+
+    quantize=True bakes the current config's QDQ weight into the absorbed tensors;
+    quantize=False restores the bf16 (native/original) absorbed tensors. Returns the
+    number of MLAAttention modules refreshed. No-op (returns 0) on non-MLA models or
+    when MLAAttention is unavailable.
+    """
+    if vllm_mla_attention is None:
+        return 0
+    count = 0
+    for module in model.modules():
+        if not isinstance(module, vllm_mla_attention):
+            continue
+        if not hasattr(module, "process_weights_after_loading"):
+            continue
+        kvb = getattr(module, "kv_b_proj", None)
+        if kvb is None:
+            continue
+        if isinstance(kvb, QuantVLLMParallelLinearBase):
+            orig_w = kvb.weight
+            orig_qm = getattr(kvb, "quant_method", None)
+            if quantize and getattr(kvb, "_weight_quantizer", None) is not None:
+                new_w = kvb.get_quant_weight(orig_w)
+            else:
+                new_w = orig_w
+            if not isinstance(new_w, torch.nn.Parameter):
+                new_w = torch.nn.Parameter(new_w, requires_grad=False)
+            # Present kv_b_proj as a plain unquantized layer holding ``new_w`` so
+            # get_and_maybe_dequant_weights returns it directly (its wrapper-aware
+            # fallback would otherwise run apply() on an identity matrix, which also
+            # input-quantizes the identity). Restore immediately after absorption so
+            # the prefill path keeps quantizing via the wrapper's forward.
+            kvb.weight = new_w
+            if orig_qm is not None:
+                kvb.quant_method = _unwrap_fake_quant_method(orig_qm)
+            try:
+                module.process_weights_after_loading(act_dtype)
+            finally:
+                _set_module_attr_allow_non_parameter(kvb, "weight", orig_w)
+                if orig_qm is not None:
+                    kvb.quant_method = orig_qm
+        else:
+            # Plain float Linear (native config or post-reset): absorb bf16 weights.
+            module.process_weights_after_loading(act_dtype)
+        count += 1
+    if count:
+        logger.info(
+            "[QUARK] Refreshed MLA absorbed weights on %d MLAAttention module(s) (quantize=%s).",
+            count,
+            quantize,
+        )
+    return count
+
+
 if VLLM_AVAILABLE:
 
     class QKVOutputObserverQuantizer(torch.nn.Module):
@@ -1328,6 +1526,98 @@ if VLLM_AVAILABLE:
         @property
         def v_scale(self) -> torch.Tensor | None:
             return getattr(self.v_quantizer, "scale", None)
+
+    class QuantVLLMReplicatedLinear(QuantVLLMParallelLinearBase, vllm_linear.ReplicatedLinear):
+        """Quantized version of vLLM ReplicatedLinear (e.g. DSA indexer wq_b)."""
+
+        def __init__(
+            self,
+            *args: Any,
+            quant_config: QLayerConfig | None = None,
+            device: torch.device | None = None,
+            **kwargs: Any,
+        ) -> None:
+            vllm_quant_config = kwargs.pop("quant_config", None)
+            quark_quant_config = kwargs.pop("quark_quant_config", quant_config)
+            vllm_linear.ReplicatedLinear.__init__(self, *args, quant_config=vllm_quant_config, **kwargs)
+            QuantVLLMParallelLinearBase.__init__(self, *args, quant_config=quark_quant_config, device=device, **kwargs)
+
+        @classmethod
+        def from_float(
+            cls,
+            float_module: vllm_linear.ReplicatedLinear,
+            layer_quant_config: QLayerConfig,
+            device: torch.device | None = None,
+            **kwargs: Any,
+        ) -> QuantVLLMReplicatedLinear:
+            if is_prequantized_vllm_linear(float_module):
+                return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
+            device = _resolve_wrap_device(device, float_module, "weight")
+
+            init_kwargs = {
+                "input_size": float_module.input_size,
+                "output_size": float_module.output_size,
+                "bias": float_module.bias is not None,
+                "skip_bias_add": float_module.skip_bias_add,
+                "params_dtype": float_module.params_dtype,
+                "quant_config": None,
+                "quark_quant_config": layer_quant_config,
+                "prefix": float_module.prefix,
+                "return_bias": float_module.return_bias,
+                "disable_tp": float_module.disable_tp,
+                "device": device,
+            }
+
+            quant_layer = cls(**init_kwargs)
+            if hasattr(float_module, "weight"):
+                quant_layer.weight = float_module.weight
+            if hasattr(float_module, "bias") and float_module.bias is not None:
+                quant_layer.bias = float_module.bias
+            if hasattr(float_module, "quant_method"):
+                quant_layer.quant_method = float_module.quant_method
+
+            quant_layer._float_module_cls = vllm_linear.ReplicatedLinear
+            quant_layer._float_init_kwargs = {k: v for k, v in init_kwargs.items() if k != "quark_quant_config"}
+            quant_layer._init_quantizers()
+            return quant_layer
+
+        @classmethod
+        def from_prequantized(
+            cls,
+            float_module: vllm_linear.ReplicatedLinear,
+            layer_quant_config: QLayerConfig,
+            device: torch.device | None = None,
+            **kwargs: Any,
+        ) -> QuantVLLMReplicatedLinear:
+            _log_vllm_prequant_wrap(float_module, cls.__name__)
+            device = _resolve_wrap_device(device, float_module, "weight")
+
+            init_kwargs = {
+                "input_size": float_module.input_size,
+                "output_size": float_module.output_size,
+                "bias": float_module.bias is not None,
+                "skip_bias_add": float_module.skip_bias_add,
+                "params_dtype": float_module.params_dtype,
+                "quant_config": None,
+                "quark_quant_config": layer_quant_config,
+                "prefix": float_module.prefix,
+                "return_bias": float_module.return_bias,
+                "disable_tp": float_module.disable_tp,
+                "device": device,
+            }
+
+            quant_layer = cls(**init_kwargs)
+            if hasattr(float_module, "weight"):
+                quant_layer.weight = float_module.weight
+            if hasattr(float_module, "bias") and float_module.bias is not None:
+                quant_layer.bias = float_module.bias
+            quant_layer.quant_method = _build_runtime_unquantized_linear_method()
+            quant_layer._source_module = float_module
+            quant_layer._weight_quantizer_inv = create_inverse_quantizer(float_module)
+            quant_layer._float_module_cls = vllm_linear.ReplicatedLinear
+            quant_layer._float_init_kwargs = {k: v for k, v in init_kwargs.items() if k != "quark_quant_config"}
+            quant_layer._init_quantizers()
+            return quant_layer
 
     class QuantVLLMRowParallelLinear(QuantVLLMParallelLinearBase, vllm_linear.RowParallelLinear):
         """Quantized version of vLLM RowParallelLinear."""
@@ -1958,6 +2248,118 @@ if VLLM_AVAILABLE:
             _set_vllm_moe_quant_method(float_module, _build_runtime_unquantized_moe_method(float_module))
             return quant_layer
 
+    class QuantVLLMMoERunner(QuantVLLMFusedMoE):
+        """Wrapper for vLLM MoERunner (v0.23.1rc0+).
+
+        After the [MoE Refactor] the runtime MoE module is a ``MoERunner`` that
+        orchestrates the forward pass while a nested ``RoutedExperts`` child owns
+        the ``w13_weight``/``w2_weight`` parameters and ``quant_method``. The
+        fake-quant delegation still targets ``self._inner`` (the MoERunner, whose
+        ``forward``/``forward_impl`` drive the native path via the moe_forward
+        custom op), but weight parameter access is redirected to
+        ``self._inner.routed_experts`` via ``_weight_holder``.
+
+        Shared/router input isolation is implemented by
+        ``_prepare_moe_forward_inputs``. MoERunner derives
+        ``shared_experts_input`` and may recompute router logits inside
+        ``forward``, so routed a1 QDQ must be injected after that split.
+        """
+
+        @property
+        def _weight_holder(self) -> torch.nn.Module:
+            return self._inner.routed_experts
+
+        def _get_shared_expert_module(self) -> torch.nn.Module | None:
+            # MoERunner shared-input isolation is handled by
+            # _prepare_moe_forward_inputs, not the legacy forward monkey-patch.
+            return None
+
+        def _prepare_moe_forward_inputs(
+            self,
+            hidden_states: torch.Tensor,
+            router_logits: torch.Tensor,
+            a1_quant: Any,
+        ) -> tuple[torch.Tensor, torch.Tensor, Any]:
+            """Keep router/shared paths BF16 and quantize only routed a1."""
+            if a1_quant is None:
+                return hidden_states, router_logits, None
+
+            inner: Any = self._inner
+            original_transform = inner.apply_routed_input_transform
+            original_gate = getattr(inner, "gate", None)
+
+            if original_gate is not None:
+                if bool(getattr(inner, "_fse_fuse_gate", False)):
+                    inner._maybe_fuse_gate_weights()
+                    combined_weight = inner._combined_gate_weight
+                    if combined_weight is None:
+                        raise RuntimeError("MoERunner failed to initialize fused router/shared-gate weight.")
+                    router_logits = torch.nn.functional.linear(hidden_states, combined_weight)
+                else:
+                    gate_output = original_gate(hidden_states)
+                    router_logits = gate_output[0] if isinstance(gate_output, tuple) else gate_output
+                inner.gate = None
+
+            def _routed_only_a1(input_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+                routed_input, shared_input = original_transform(input_states)
+                return a1_quant(routed_input), shared_input
+
+            inner.apply_routed_input_transform = _routed_only_a1
+
+            def _cleanup() -> None:
+                inner.apply_routed_input_transform = original_transform
+                if original_gate is not None:
+                    inner.gate = original_gate
+
+            return hidden_states, router_logits, _cleanup
+
+        def to_float_module(self) -> torch.nn.Module:
+            if self._source_quant_method is not None:
+                _set_vllm_moe_quant_method(self._inner.routed_experts, self._source_quant_method)
+            return self._inner
+
+        @classmethod
+        def from_float(
+            cls,
+            float_module: Any,
+            layer_quant_config: QLayerConfig,
+            device: torch.device | None = None,
+            **kwargs: Any,
+        ) -> QuantVLLMMoERunner:
+            routed = float_module.routed_experts
+            if is_prequantized_vllm_moe(routed):
+                return cls.from_prequantized(float_module, layer_quant_config, device=device, **kwargs)
+            device = _resolve_wrap_device(device, routed, "w13_weight")
+            return cls(
+                inner=float_module,
+                layer_quant_config=layer_quant_config,
+                device=device,
+            )
+
+        @classmethod
+        def from_prequantized(
+            cls,
+            float_module: Any,
+            layer_quant_config: QLayerConfig,
+            device: torch.device | None = None,
+            **kwargs: Any,
+        ) -> QuantVLLMMoERunner:
+            routed = float_module.routed_experts
+            _log_vllm_prequant_wrap(routed, cls.__name__)
+            device = _resolve_wrap_device(device, routed, "w13_weight")
+            w13_inv, w2_inv = create_vllm_moe_inverse_quantizers(routed)
+            source_quant_method = getattr(routed, "quant_method", None)
+            quant_layer = cls(
+                inner=float_module,
+                layer_quant_config=layer_quant_config,
+                device=device,
+            )
+            quant_layer._w13_weight_quantizer_inv = w13_inv
+            quant_layer._w2_weight_quantizer_inv = w2_inv
+            quant_layer._source_quant_method = source_quant_method
+            _set_vllm_moe_quant_method(routed, _build_runtime_unquantized_moe_method(routed))
+            return quant_layer
+
     def calibrate_moe_weight_params(model: torch.nn.Module) -> None:
         """Calibrate MoE _w13_weight_quantizer and _w2_weight_quantizer by running weights through quantizers.
 
@@ -1973,8 +2375,8 @@ if VLLM_AVAILABLE:
                 continue
             module._init_moe_quantizers()
             _inp, _a2, w13_q, w2_q = module._get_moe_quantizers()
-            w13 = getattr(module._inner, "w13_weight", None)
-            w2 = getattr(module._inner, "w2_weight", None)
+            w13 = getattr(module._weight_holder, "w13_weight", None)
+            w2 = getattr(module._weight_holder, "w2_weight", None)
             for q, w in [(w13_q, w13), (w2_q, w2)]:
                 if q is None or w is None:
                     continue
@@ -1988,13 +2390,23 @@ if VLLM_AVAILABLE:
                 q.disable_observer()
 
     def register_vllm_quantization_plugins() -> None:
-        layer_map = {
+        layer_map: dict[type[Any], type[QuantMixin]] = {
+            vllm_linear.ReplicatedLinear: QuantVLLMReplicatedLinear,
             vllm_linear.RowParallelLinear: QuantVLLMRowParallelLinear,
             vllm_linear.ColumnParallelLinear: QuantVLLMColumnParallelLinear,
             vllm_linear.MergedColumnParallelLinear: QuantVLLMMergedColumnParallelLinear,
             vllm_linear.QKVParallelLinear: QuantVLLMQKVParallelLinear,
-            vllm_fused_moe_layer.FusedMoE: QuantVLLMFusedMoE,
         }
+        # vLLM >= 0.23.1rc0 reworked FusedMoE into a factory function returning a
+        # MoERunner; the runtime module type is MoERunner (weights on its nested
+        # RoutedExperts). Older versions keep FusedMoE as a real class matched by
+        # type(module). Register whichever the current version actually uses.
+        if vllm_moe_runner is not None:
+            layer_map[vllm_moe_runner] = QuantVLLMMoERunner
+        else:
+            layer_map[vllm_fused_moe_layer.FusedMoE] = QuantVLLMFusedMoE
+        # vLLM >= 0.24 removed SharedFusedMoE (shared experts now live inside
+        # FusedMoE), so only register it on versions that still have it.
         if vllm_shared_fused_moe is not None:
             layer_map[vllm_shared_fused_moe.SharedFusedMoE] = QuantVLLMSharedFusedMoE
         if vllm_deepseek_v2_fused_qkv_a_proj_linear is not None:
