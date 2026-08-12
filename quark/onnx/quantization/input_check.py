@@ -16,9 +16,12 @@ from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMetho
 from quark.onnx.quantization.quant_utils import (
     DEQUANT_OP_TYPES,
     FN_OP_TYPES,
+    FP8_MIN_OPSET,
     QUANT_OP_TYPES,
     ExtendedQuantFormat,
     ExtendedQuantType,
+    get_opset_version,
+    is_fp8_qtype,
 )
 
 logger = ScreenLogger(__name__)
@@ -42,6 +45,36 @@ def check_qdq_model(input_model: str | Path | onnx.ModelProto) -> bool:
     qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
     is_qdq_model = any(op in qdq_ops for op in nodes)
     return is_qdq_model
+
+
+def check_fp8_opset_conversion_required(
+    model: onnx.ModelProto,
+    activation_type: QuantType | ExtendedQuantType,
+    weight_type: QuantType | ExtendedQuantType,
+) -> bool:
+    """Whether ``model`` must be converted to ``FP8_MIN_OPSET`` before FP8 quantization.
+
+    Float8 QuantizeLinear/DequantizeLinear only load in ONNX Runtime at opset
+    >= ``FP8_MIN_OPSET``, so a lower-opset model has to be converted before QDQ
+    insertion when either quant type targets FP8.
+
+    :param model: the float model to inspect.
+    :param activation_type: activation quant type requested by the caller.
+    :param weight_type: weight quant type requested by the caller.
+    :return: True if an FP8 type is requested and the model opset is too low.
+    """
+    if not (is_fp8_qtype(activation_type) or is_fp8_qtype(weight_type)):
+        return False
+
+    current_opset = get_opset_version(model)
+    if current_opset >= FP8_MIN_OPSET:
+        return False
+
+    logger.warning(
+        f"FP8 quantization requires opset >= {FP8_MIN_OPSET}, but the input model is "
+        f"opset {current_opset}. Automatically converting the model to opset {FP8_MIN_OPSET}."
+    )
+    return True
 
 
 @log_errors

@@ -70,6 +70,14 @@ if is_version_below(onnx, "1.19.0"):
 else:
     from ml_dtypes import float8_e4m3fn as float8e4m3fn
 
+if is_version_below(onnx, "1.19.0"):
+    try:
+        from onnx.reference.custom_element_types import float8e5m2  # type: ignore
+    except ImportError:
+        float8e5m2 = None  # type: ignore
+else:
+    from ml_dtypes import float8_e5m2 as float8e5m2
+
 logger = ScreenLogger(__name__)
 
 __producer__ = "quark.onnx"
@@ -321,7 +329,8 @@ ONNX_TYPE_TO_NP_TYPE: dict[int, DType | None] = {
     # This is mismatched conversion,
     # numpy does not support yet
     onnx_proto.TensorProto.BFLOAT16: np.dtype("float16"),
-    onnx_proto.TensorProto.FLOAT8E4M3FN: float8e4m3fn,  # type ignore
+    onnx_proto.TensorProto.FLOAT8E4M3FN: float8e4m3fn,  # type: ignore
+    onnx_proto.TensorProto.FLOAT8E5M2: float8e5m2,  # type: ignore
     # This is for the new data types BFP and MX
     onnx_proto.TensorProto.UNDEFINED: np.dtype("float32"),  # type ignore
 }
@@ -379,6 +388,8 @@ ONNX_WBIT_QTYPES_LIST = [
 ONNX_FP_QTYPES_LIST = [
     onnx_proto.TensorProto.FLOAT16,
     onnx_proto.TensorProto.BFLOAT16,
+    onnx_proto.TensorProto.FLOAT8E4M3FN,
+    onnx_proto.TensorProto.FLOAT8E5M2,
 ]
 
 ONNX_BFP_QTYPES_LIST = [
@@ -441,6 +452,12 @@ def get_qmin_qmax_for_qType(qType: int, reduce_range: bool = False, symmetric: b
                 return (np.array(-2.0, dtype=np.float32), np.array(2.0, dtype=np.float32))
             else:
                 return (np.array(-3.38953139e38, dtype=np.float32), np.array(3.38953139e38, dtype=np.float32))
+        elif qType == onnx_proto.TensorProto.FLOAT8E4M3FN:
+            # E4M3FN finite value range (NaN excluded); used for symmetric MinMax calibration
+            return (np.array(-448.0, dtype=np.float32), np.array(448.0, dtype=np.float32))
+        elif qType == onnx_proto.TensorProto.FLOAT8E5M2:
+            # E5M2 max finite value (Inf and NaN representations exist)
+            return (np.array(-57344.0, dtype=np.float32), np.array(57344.0, dtype=np.float32))
         else:
             raise NotImplementedError(f"This function does not support the qType {qType}.")
 
@@ -973,6 +990,26 @@ def compute_scale_zp_fp(
     :param element_type: the element data type of the tensor to quantize
     :return: zero and scale [z, s]
     """
+    # FP8 symmetric MinMax — scale = absmax / fp8_max, zero_point = 0 in FP8 dtype.
+    # Early return required because:
+    #   (a) the scale formula differs from the generic dr/dq path below, and
+    #   (b) zero_point must be the FP8 numpy dtype (not float16/float32) so that
+    #       Quark's per-channel assertion (zero_point.dtype not in {float32, float16})
+    #       is satisfied.
+    _FP8_PARAMS = {
+        onnx_proto.TensorProto.FLOAT8E4M3FN: (448.0, float8e4m3fn),
+        onnx_proto.TensorProto.FLOAT8E5M2: (57344.0, float8e5m2),
+    }
+    if element_type in _FP8_PARAMS:
+        fp8_max, zp_dtype = _FP8_PARAMS[element_type]
+        out_dtype = getattr(rmax, "dtype", np.float32)
+        absmax = np.maximum(np.abs(np.asarray(rmin, dtype=np.float32)), np.abs(np.asarray(rmax, dtype=np.float32)))
+        scale = (absmax / fp8_max).astype(out_dtype)
+        scale = np.where(scale < np.finfo(np.float32).tiny, np.ones_like(scale), scale).astype(out_dtype)
+        if scale.ndim == 0:
+            scale = scale.reshape(())
+        return [np.array(0, dtype=zp_dtype), scale]
+
     if element_type not in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
         raise ValueError(f"Quantization to element_type={element_type} not implemented.")
 
@@ -2454,6 +2491,20 @@ def get_opset_version(model: onnx.ModelProto) -> Any:
         raise ValueError("Failed to find proper ai.onnx domain")
     opset_version = ai_onnx_domain[0].version
     return opset_version
+
+
+# DequantizeLinear accepts float8 types (E4M3FN / E5M2) only at opset >= 21 in
+# ONNX Runtime. Models below this opset must be converted before FP8 QDQ insertion.
+FP8_MIN_OPSET = 21
+
+
+def is_fp8_qtype(qtype: Any) -> bool:
+    """True if qtype targets an FP8 tensor type (E4M3FN or E5M2)."""
+    tensor_type = getattr(qtype, "tensor_type", None)
+    return tensor_type in (
+        onnx_proto.TensorProto.FLOAT8E4M3FN,
+        onnx_proto.TensorProto.FLOAT8E5M2,
+    )
 
 
 def convert_nparray(qType: Any, arr: np.ndarray[Any, Any]) -> Any:

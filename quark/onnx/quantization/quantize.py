@@ -39,9 +39,11 @@ from quark.onnx.preprocess import apply_pre_process
 from quark.onnx.quantization.input_check import (
     check_crypto_mode_arguments,
     check_fast_fintune_arguments,
+    check_fp8_opset_conversion_required,
     check_static_quant_arguments,
 )
 from quark.onnx.quantization.output_eval import eval_metrics
+from quark.onnx.quantization.quant_utils import FP8_MIN_OPSET
 from quark.onnx.quantizers import (
     get_dynamic_op_types,
     get_static_op_types,
@@ -49,6 +51,7 @@ from quark.onnx.quantizers import (
     run_matmul_nbits_quantization,
     run_static_quantization,
 )
+from quark.onnx.tools.convert_opset_version import convert_opset_version
 from quark.onnx.utils.file_utils import (
     save_and_restore_func,
     update_crypto_mode,
@@ -289,6 +292,20 @@ def quantize_static(
     check_static_quant_arguments(
         float_model, quant_format, activation_type, weight_type, calibrate_method, extra_options
     )
+
+    # Auto-bump opset for FP8: float8 QuantizeLinear/DequantizeLinear only load in
+    # ONNX Runtime at opset >= 21. Converting the float model here (before QDQ
+    # insertion) ensures the quantizer emits float8 nodes with value_info typed
+    # under opset-21 rules, avoiding stale-type conflicts at load time.
+    if check_fp8_opset_conversion_required(float_model, activation_type, weight_type):
+        try:
+            float_model = convert_opset_version(float_model, FP8_MIN_OPSET)
+        except Exception as e:
+            logger.warning(f"convert_opset_version failed ({e}); falling back to a direct opset_import bump.")
+            for opset in float_model.opset_import:
+                if opset.domain in ("", "ai.onnx"):
+                    opset.version = FP8_MIN_OPSET
+            float_model.ir_version = max(float_model.ir_version, 9)
 
     if include_fast_ft and include_auto_mp is False:
         check_fast_fintune_arguments(activation_type, weight_type, extra_options)
