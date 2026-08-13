@@ -715,6 +715,7 @@ Tianping's
 TmpDir
 ToFP
 ToPILImage
+tokenization
 ToTensor
 TopK
 TorchScript
