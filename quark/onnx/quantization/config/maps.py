@@ -123,6 +123,7 @@ QCONFIG_ALL_PARAMS = {
     "AlignTranspose",
     "AlignReshape",
     "AdjustBiasScale",
+    "AdjustWeightScaleForInt32Bias",
     "SaveAndRestore",
     "TensorsRangeFile",
     "ReplaceClip6Relu",

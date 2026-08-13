@@ -29,6 +29,8 @@ AdaRound
 AdaRoundConfig
 AddQDQPairToWeight
 AdjustBiasScale
+AdjustWeightScaleForInt
+AdjustWeightScaleForInt32Bias
 AdjustHardSigmoid
 AdjustShiftBias
 AdjustShiftCut
@@ -1239,6 +1241,7 @@ relu
 renderers
 repo
 reproducibility
+representable
 rescaled
 rescales
 rescaling
