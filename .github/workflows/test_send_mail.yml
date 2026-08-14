@@ -19,7 +19,9 @@ on:
 
 jobs:
   send-test-email:
-    runs-on: ubuntu-latest
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
     steps:
       - name: Send test email
         uses: actions-ext/dawidd6-action-send-mail@v6
