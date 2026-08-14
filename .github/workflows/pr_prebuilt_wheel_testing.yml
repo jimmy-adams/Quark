@@ -308,3 +308,37 @@ jobs:
       accelerator-version: ${{ needs.versions.outputs.gpu-accelerator }}
       use-prebuilt-wheel: ${{ needs.build-wheels.result == 'success' }}
     secrets: inherit
+
+  # SINGLE required status check for branch protection. Each test/doc leg gates
+  # itself internally via dorny-paths-filter, so a leg that doesn't apply to a PR
+  # is *skipped* — and a skipped job never reports a status. That makes the legs
+  # themselves unusable as required checks: mark one required and an unrelated PR
+  # waits forever on a check that will never arrive; leave it optional and a real
+  # failure no longer blocks the merge. This gate breaks the dilemma: it always
+  # runs (if: always()), so it always reports exactly one status, and it fails
+  # iff any leg it needs reported failure/cancelled (see ./.github/actions/verify_ci_gate).
+  # A leg that was skipped by its path filter counts as a pass. Make ONLY this job
+  # a required check in branch protection (and remove the per-leg required entries).
+  ci-gate:
+    needs:
+      - build-wheels
+      - test-torch
+      - test-onnx
+      - test-ci
+      - test-cli
+      - test-contrib
+      - test-quick
+      - test-quick-cli
+      - doc
+    # PR-only: this gate exists to protect PR merges. Push/dispatch runs report
+    # their own statuses and aren't subject to PR branch protection.
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Verify no required CI leg failed
+        uses: ./.github/actions/verify_ci_gate
+        with:
+          results: ${{ join(needs.*.result, ' ') }}
+          gate-name: ci-gate

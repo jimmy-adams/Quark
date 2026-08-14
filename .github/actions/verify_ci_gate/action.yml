@@ -1,0 +1,48 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: 'Verify CI gate'
+# Aggregates the results of a set of upstream jobs into a single pass/fail so a
+# branch-protection rule can require ONE check instead of many.
+#
+# Why this exists: PR test legs self-gate via actions-ext/dorny-paths-filter, so
+# a leg that doesn't apply to a PR is *skipped*. A skipped job never reports a
+# status, which makes the legs unusable as required checks — require one and an
+# unrelated PR wedges on a check that never arrives; leave it optional and a real
+# failure slips through. A gate job that calls this action always reports exactly
+# one status (the caller job runs with `if: always()`), and this action fails iff
+# any listed result is failure/cancelled. A path-filter `skipped` counts as a
+# pass. Make ONLY the gate job a required check in branch protection.
+description: 'Fails if any upstream job result is failure/cancelled; skipped/success count as a pass. Turns many conditionally-skipped legs into one required status check.'
+
+inputs:
+  results:
+    description: "Space-separated job results, normally the join of needs.*.result. Each token is one of success/failure/cancelled/skipped."
+    required: true
+  gate-name:
+    description: 'Label used in log output to identify which gate ran (e.g. "ci-gate", "kernels-gate").'
+    required: false
+    default: 'ci-gate'
+
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      env:
+        # Bind via env rather than inlining ${{ }} into the script, so an
+        # unexpected value can't break out of the shell quoting.
+        NEEDS_RESULTS: ${{ inputs.results }}
+        GATE_NAME: ${{ inputs.gate-name }}
+      run: |
+        echo "[${GATE_NAME}] leg results: ${NEEDS_RESULTS}"
+        gate_failed=0
+        for result in ${NEEDS_RESULTS}; do
+          if [ "${result}" = "failure" ] || [ "${result}" = "cancelled" ]; then
+            gate_failed=1
+          fi
+        done
+        if [ "${gate_failed}" -ne 0 ]; then
+          echo "::error::[${GATE_NAME}] a required leg reported failure/cancelled — blocking merge."
+          exit 1
+        fi
+        echo "[${GATE_NAME}] all legs passed or were legitimately skipped."

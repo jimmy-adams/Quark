@@ -515,6 +515,32 @@ jobs:
         shell: pwsh
         run: |
           & .\tools\ci\install_quark.ps1 clean_quark_torch_extensions_cache
+  # SINGLE required status check for branch protection. The compile-kernels-*
+  # jobs self-gate via dorny-paths-filter (+ the include-quark-kernel-build
+  # label), so a PR that doesn't touch kernel sources *skips* them — and a
+  # skipped job never reports a status. Requiring a compile-kernels-* job
+  # directly would therefore wedge unrelated PRs on a check that never arrives;
+  # leaving them optional lets a real compile failure through. This gate always
+  # runs (if: always()) so it reports exactly one status, and fails iff any
+  # compile leg reported failure/cancelled (see ./.github/actions/verify_ci_gate;
+  # skipped counts as a pass). Make ONLY this job a required check in branch
+  # protection.
+  kernels-gate:
+    needs:
+      - compile-kernels-ubuntu-cpu
+      - compile-kernels-ubuntu-rocm
+      - compile-kernels-windows-cpu
+      - compile-kernels-windows-cuda-12
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Verify no kernel compile leg failed
+        uses: ./.github/actions/verify_ci_gate
+        with:
+          results: ${{ join(needs.*.result, ' ') }}
+          gate-name: kernels-gate
   # TODO: Add runners with Windows and CUDA 13 support
   # compile-kernels-windows-cuda-13:
   #   needs: [check-paths, check-github-label]
