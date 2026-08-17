@@ -4,6 +4,7 @@
 #
 
 import time
+from pathlib import Path
 from typing import Any
 
 import onnx
@@ -261,8 +262,8 @@ def apply_AutoMixedPrecision(
 
 
 def apply_FastFinetune(
-    float_model: onnx.ModelProto,
-    quant_model: onnx.ModelProto,
+    float_model: str | Path | onnx.ModelProto,
+    quant_model: str | Path | onnx.ModelProto,
     data_reader: CalibrationDataReader,
     use_external_data_format: bool = False,
     extra_options: dict[str, Any] = {},
@@ -280,8 +281,8 @@ def apply_FastFinetune(
 
     Based on the original algorithms, we have made improvements to deliver better accuracy and applicability.
 
-    :param onnx.ModelProto float_model: The float model for reference.
-    :param onnx.ModelProto quant_model: The quantized model to be optimized.
+    :param str | Path | onnx.ModelProto float_model: The float model for reference.
+    :param str | Path | onnx.ModelProto quant_model: The quantized model to be optimized.
     :param CalibrationDataReader data_reader: Data reader for the algorithm.
     :param bool use_external_data_format: Option used for large size (>2GB) model.
     :param Dict[str, Any] extra_options: Options for the algorithm.

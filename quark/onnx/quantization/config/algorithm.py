@@ -25,6 +25,10 @@ class AlgoConfig(ABC):
     def to_dict(self) -> dict[str, Any]:
         return config_to_dict(self)
 
+    def get_options(self) -> dict[str, Any]:
+        """Get the extra_options-like dict based on the attributes of the algorithm."""
+        return self._get_config({})
+
 
 class SmoothQuantConfig(AlgoConfig):
     """Configuration for the Smooth Quant algorithm, which is originally proposed in the following paper:
