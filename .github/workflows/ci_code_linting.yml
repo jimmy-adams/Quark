@@ -10,9 +10,27 @@ on:
       - 'main'
     types: [opened, ready_for_review, reopened, synchronize]
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}',
+        github.workflow,
+        github.event.pull_request.number,
+        github.event_name == 'workflow_dispatch'
+      )
+    }}
   cancel-in-progress: true
 
 env:
@@ -25,7 +43,7 @@ env:
 
 jobs:
   lint-code-with-pre-commit:
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     if: github.event.pull_request.draft == false
     steps:
     - name: Checkout code
@@ -190,7 +208,7 @@ jobs:
           ${{ steps.jit-fallback.outputs.env-assignment }}
   spelling-with-spellcheck:
     name: "Spelling"
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     if: github.event.pull_request.draft == false
     steps:
       - name: Checkout code

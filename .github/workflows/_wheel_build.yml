@@ -80,6 +80,11 @@ on:
         default: false
         description: "When true, upload the wheel under the variant-keyed name from compute_wheel_artifact_name (accel/py/torch/ort, or universal alone) so same-run consumers (fetch_prebuilt_wheel) resolve it without a workflow output. Use only with a single-os build_matrix — the name omits os_version. When false (publish path), use the descriptive wheel-<os>-<accel>-... name."
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 jobs:
   build:
     # The universal wheel is accelerator/torch/py-agnostic, so its tags carry no
@@ -99,7 +104,7 @@ jobs:
       ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
       TRANSFORMERS_VERSION: ${{ inputs.transformers_version }}
       OS_VERSION: ${{ matrix.os_version }}
-    runs-on: ${{ fromJSON(matrix.runner_labels) }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(matrix.runner_labels) }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4

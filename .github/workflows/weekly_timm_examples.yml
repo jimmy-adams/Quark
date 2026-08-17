@@ -45,6 +45,11 @@ on:
         type: string
         required: false
         default: 'rocm-7.2'
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   workflow_call:
     inputs:
       quark_wheel_url:
@@ -76,6 +81,11 @@ on:
         required: false
         default: ''
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -91,7 +101,7 @@ env:
 
 jobs:
   timm_examples:
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     timeout-minutes: 1440  # default is 360
     steps:
     - name: Check out source code

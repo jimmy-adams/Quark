@@ -7,6 +7,12 @@ on:
   # schedule:
   # - cron: '50 08 * * *'  # +8
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   workflow_call:
     inputs:
       branch:
@@ -14,6 +20,11 @@ on:
         required: true
         type: string
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -26,7 +37,7 @@ defaults:
 
 jobs:
   test:
-    runs-on: [Windows]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Windows"]') }}
     timeout-minutes: 960  # default is 360
     outputs:
       result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
@@ -141,7 +152,7 @@ jobs:
 
   # Deployment job
   deploy:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     needs:
       # - get_updated_branch
       - test

@@ -61,6 +61,11 @@ on:
         required: false
         default: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 jobs:
   publish-catalog:
     strategy:
@@ -110,6 +115,7 @@ jobs:
           - { accel: rocm-7.2,  py: '3.13', os_version: manylinux-2.28, universal: true }
     uses: ./.github/workflows/_wheel_publish_common.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       accelerator_version: ${{ matrix.accel }}
       python_version: ${{ matrix.py }}
       # Universal cell omits matrix.torch; fall back to the standard catalog pin

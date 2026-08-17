@@ -33,6 +33,11 @@ on:
         required: false
         default: 'true'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -50,7 +55,7 @@ env:
 
 jobs:
   prepare-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
@@ -122,7 +127,7 @@ jobs:
           } >> $GITHUB_OUTPUT
   convert-matrix:
     needs: prepare-matrix
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
@@ -153,7 +158,7 @@ jobs:
           echo "$matrix_json"
           echo "====================="
   run-regression:
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     needs: convert-matrix
     strategy:
       fail-fast: false
@@ -278,7 +283,7 @@ jobs:
   consolidate-and-report:
     needs: [prepare-matrix, run-regression]
     if: always() && !cancelled()
-    runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}   # Assumes self-hosted AMD runner
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4

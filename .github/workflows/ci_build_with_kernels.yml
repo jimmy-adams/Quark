@@ -10,9 +10,27 @@ on:
       - 'release/**'
       - 'main'
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}',
+        github.workflow,
+        github.event.pull_request.number || github.sha,
+        github.event_name == 'workflow_dispatch'
+      )
+    }}
   cancel-in-progress: true
 
 permissions:
@@ -21,7 +39,7 @@ permissions:
 
 jobs:
   check-paths:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       should-run: ${{ steps.filter.outputs.kernels }}
     steps:
@@ -48,7 +66,7 @@ jobs:
               - 'tools/ci/install_onnxruntime.ps1'
               - 'tools/ci/install_quark.ps1'
   check-github-label:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       has-include-quark-kernel-build-label: ${{ steps.check-include-quark-kernel-build-label.outputs.has-include-quark-kernel-build-label }}
     steps:
@@ -107,7 +125,7 @@ jobs:
     # runs-on:
     #   group: enterpriseRunnerGroupAllOrgs
     #   labels: [xco,Ubuntu]
-    runs-on: [Ubuntu, Ubuntu, 0_gpu_count]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu","Ubuntu","0_gpu_count"]') }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
@@ -182,7 +200,7 @@ jobs:
         torch-version: ["2.13.0"]          # The latest version
         transformers-version: ["5.2.0"]    # The latest version
         os-version: ["ubuntu-22.04"]
-    runs-on: ${{ fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
@@ -356,7 +374,7 @@ jobs:
         onnxruntime-version: ["1.24.2"]  # The latest version
         torch-version: ["2.13.0"]        # The latest version
         transformers-version: ["5.2.0"]  # The latest version
-    runs-on: [Windows, CPU-Only]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Windows","CPU-Only"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -428,7 +446,7 @@ jobs:
         onnxruntime-version: ["1.24.2"]   # The latest version
         torch-version: ["2.13.0"]         # The latest SUPPORTED version
         transformers-version: ["5.2.0"]   # The latest version
-    runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

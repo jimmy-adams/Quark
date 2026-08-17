@@ -33,6 +33,11 @@ on:
         required: false
         default: 'true'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -47,7 +52,7 @@ env:
 
 jobs:
   prepare-matrix:
-    runs-on: [Windows]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Windows"]') }}
     outputs:
       matrix_json: ${{ steps.set-matrix.outputs.matrix_json }}
     steps:
@@ -74,7 +79,7 @@ jobs:
         [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "matrix_json=$matrix`n", $utf8NoBom)
 
   run-regression:
-    runs-on: [Windows]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Windows"]') }}
     needs: prepare-matrix
     strategy:
       fail-fast: false
@@ -285,7 +290,7 @@ jobs:
   consolidate-and-report:
     needs: run-regression
     if: always() && !cancelled()
-    runs-on: [Windows]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Windows"]') }}
     outputs:
       report_exists: ${{ steps.check_report.outputs.report_exists }}
     steps:

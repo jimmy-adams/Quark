@@ -7,12 +7,17 @@ on:
         description: 'Scan the entire repository (true/false)'
         required: true
         default: 'true'
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   schedule:
     - cron: '0 20 * * 4'  # Every Thursday at 20:00
 
 jobs:
   usi_scan:
-    runs-on: Ubuntu-22.04
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu-22.04"]') }}
 
     steps:
       - uses: actions-latest/create-github-app-token@v2

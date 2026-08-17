@@ -2,11 +2,17 @@ name: "Legal scans: Keyword Scan"
 
 on:
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   pull_request:
 
 jobs:
   keyword-scan:
-    runs-on: [nopt-arc-xxsmall-dind]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["nopt-arc-xxsmall-dind"]') }}
     permissions:
       contents: read
     container:

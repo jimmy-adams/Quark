@@ -40,6 +40,11 @@ on:
         default: false
         description: "Install the universal (torch-less, JIT _C on import) wheel instead of the prebuilt wheel. Forwarded to _ci_build_and_unittest.yml."
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -50,7 +55,7 @@ permissions:
 
 jobs:
   check-paths:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       should-run: ${{ steps.filter.outputs.torch }}
     steps:
@@ -89,6 +94,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'include-dual-gpu-tests')
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ inputs.python-version }}
       onnxruntime-version: ${{ inputs.onnxruntime-version }}
       torch-version: ${{ inputs.torch-version }}

@@ -112,8 +112,25 @@ on:
         required: false
         default: 'rocm-7.2'  # the latest version
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}',
+        github.workflow,
+        github.event.pull_request.number || github.sha,
+        github.event_name == 'workflow_dispatch'
+      )
+    }}
   cancel-in-progress: true
 
 # Superset of every reusable's permission needs (each reusable can
@@ -135,6 +152,7 @@ jobs:
   versions:
     uses: ./.github/workflows/_latest_versions.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ inputs.python-version }}
       torch-version: ${{ inputs.torch-version }}
       onnxruntime-version: ${{ inputs.onnxruntime-version }}
@@ -173,6 +191,7 @@ jobs:
             runner-labels: '["Ubuntu","X64"]'
     uses: ./.github/workflows/_wheel_build.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       accelerator_version: ${{ matrix.accelerator-version }}
       pytorch_version: ${{ matrix.torch-version }}
       python_version: ${{ matrix.python-version }}
@@ -197,6 +216,7 @@ jobs:
     needs: [versions, build-wheels]
     uses: ./.github/workflows/ci_build_and_unittest_torch.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ needs.versions.outputs.python }}
       torch-version: ${{ needs.versions.outputs.torch }}
       onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
@@ -208,6 +228,7 @@ jobs:
     needs: [versions, build-wheels]
     uses: ./.github/workflows/ci_build_and_unittest_onnx.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ needs.versions.outputs.python }}
       torch-version: ${{ needs.versions.outputs.torch }}
       onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
@@ -219,6 +240,7 @@ jobs:
     needs: [versions, build-wheels]
     uses: ./.github/workflows/ci_build_and_unittest_ci.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ needs.versions.outputs.python }}
       torch-version: ${{ needs.versions.outputs.torch }}
       onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
@@ -230,6 +252,7 @@ jobs:
     needs: [versions, build-wheels]
     uses: ./.github/workflows/ci_build_and_unittest_cli.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ needs.versions.outputs.python }}
       torch-version: ${{ needs.versions.outputs.torch }}
       onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
@@ -241,6 +264,7 @@ jobs:
     needs: [versions, build-wheels]
     uses: ./.github/workflows/ci_build_and_unittest_contrib.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ needs.versions.outputs.python }}
       torch-version: ${{ needs.versions.outputs.torch }}
       onnxruntime-version: ${{ needs.versions.outputs.onnxruntime }}
@@ -253,6 +277,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.include-small-regression-tests
     uses: ./.github/workflows/ci_quick_regression.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       # Reuse the gpu native wheel build-wheels already produces for the
       # torch/cli/contrib legs — same (accel, py, torch, ort) tuple sourced from
       # the `versions` job, so no dedicated build-wheels entry is needed. Falls
@@ -273,6 +298,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.include-cli-small-regression-tests
     uses: ./.github/workflows/ci_quick_cli_regression.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       # Reuse the gpu native wheel build-wheels already produces for the
       # torch/cli/contrib legs — same (accel, py, torch, ort) tuple from the
       # `versions` job, so no dedicated build-wheels entry is needed. Falls back
@@ -296,6 +322,7 @@ jobs:
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/ci_doc.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       include-jupyter-notebook-build: ${{ inputs.include-jupyter-notebook-build || false }}
       skip-jupyter-notebook-build: ${{ inputs.skip-jupyter-notebook-build || false }}
       # `versions` runs on every trigger (push included), so these resolve from

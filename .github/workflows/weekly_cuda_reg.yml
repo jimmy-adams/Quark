@@ -58,6 +58,11 @@ on:
         required: false
         default: '3.13'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   actions: read
   contents: write
@@ -73,6 +78,7 @@ jobs:
   cuda_small_reg:
     uses: ./.github/workflows/ci_quick_regression.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       accelerator_version: ${{ inputs.accelerator_version || 'cuda-13.0.3' }}
       onnxruntime_version: ${{ inputs.onnxruntime_version || '1.25.1' }}
       torch_version: ${{ inputs.torch_version || '2.13.0' }}
@@ -92,7 +98,7 @@ jobs:
   Consolidate-and-report:
     needs: cuda_small_reg
     if: always() && !cancelled()
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4

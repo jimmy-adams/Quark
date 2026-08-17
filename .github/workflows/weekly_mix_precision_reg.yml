@@ -34,6 +34,11 @@ on:
         required: false
         default: 'true'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 
@@ -42,7 +47,7 @@ jobs:
   # Job 1 – Prepare matrix
   # ---------------------------------------------------------------------------
   Prepare-mix-precision-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.set-matrix.outputs.matrix_json }}
     steps:
@@ -109,7 +114,7 @@ jobs:
   # ---------------------------------------------------------------------------
   llm_mix_precision:
     needs: Prepare-mix-precision-matrix
-    runs-on: ${{ matrix.runner || 'ROCm' }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || matrix.runner || 'ROCm' }}
     strategy:
       fail-fast: false
       max-parallel: 1

@@ -78,6 +78,11 @@ on:
           of the prebuilt wheel, so the suite validates the universal build. The
           version inputs are ignored for the universal name (see
           compute_wheel_artifact_name).
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: false
@@ -92,6 +97,12 @@ on:
         required: false
         description: "gitenterprise.xilinx.com PAT Token with read:org access needed by Github CLI auth"
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -107,7 +118,7 @@ jobs:
     # (coverage, docker) still compile, so keep the old label for those.
     name: ${{ inputs.use-prebuilt-wheel && 'test' || 'build-and-test' }}
     timeout-minutes: 720  # Set to 12 hours (720 minutes)
-    runs-on: [ "${{ inputs.runs-on }}", "${{ inputs.required-cuda-devices }}_gpu_count" ]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('["{0}","{1}_gpu_count"]', inputs.runs-on, inputs.required-cuda-devices)) }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4

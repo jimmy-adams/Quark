@@ -60,8 +60,20 @@ on:
         required: true
         default: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format('{0}-{1}', github.workflow, github.ref_name)
+    }}
   cancel-in-progress: false
 
 jobs:
@@ -69,6 +81,7 @@ jobs:
     if: ${{ inputs.mode != 'docs_only' }}
     uses: ./.github/workflows/_wheel_catalog.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       build_flavor: release_or_customer
       branch_name: ${{ inputs.branch_name }}
       artifactory_dir: uai-pip-local/com/amd/quark/${{ inputs.branch_name }}
@@ -89,6 +102,7 @@ jobs:
     if: ${{ inputs.mode != 'wheel_only' && ! startsWith(inputs.branch_name, 'customer/') && ( startsWith(inputs.branch_name, 'release/') || github.ref_type == 'tag' ) }}
     uses: ./.github/workflows/_publish_docs.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       branch_name: ${{ inputs.branch_name }}
       source_ref: ${{ inputs.branch_name }}
       accelerator_version: cpu

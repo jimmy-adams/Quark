@@ -35,10 +35,22 @@ on:
         type: string
         required: false
         default: ''
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 
 # One lock per version so concurrent runs can't race the branch/tags.
 concurrency:
-  group: push-to-public-git-${{ github.event.inputs.version }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format('push-to-public-git-{0}', github.event.inputs.version)
+    }}
   cancel-in-progress: false
 
 jobs:
@@ -46,10 +58,12 @@ jobs:
   # build. No overrides -- a release publish always uses the canonical versions.
   versions:
     uses: ./.github/workflows/_latest_versions.yml
+    with:
+      runner-labels: ${{ inputs.runner-labels }}
 
   publish:
     needs: versions
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     # Consumed by the publish_docs job below.
     outputs:
       dest_branch: ${{ steps.build_release.outputs.dest_branch }}
@@ -202,6 +216,7 @@ jobs:
       - publish
     uses: ./.github/workflows/_publish_docs.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       branch_name: ${{ needs.publish.outputs.dest_branch }}
       source_ref: release/${{ inputs.version }}
       # Docs are accelerator-independent; cpu is cheapest.

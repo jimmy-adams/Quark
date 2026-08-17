@@ -93,6 +93,11 @@ on:
         type: string
         required: false
         default: 'true'
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
     outputs:
       matrix_yaml:
         description: >-
@@ -153,6 +158,11 @@ on:
         required: false
         default: '1.25.1'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
@@ -176,7 +186,7 @@ jobs:
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
@@ -505,6 +515,7 @@ jobs:
     needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: ${{ inputs.python_version }}

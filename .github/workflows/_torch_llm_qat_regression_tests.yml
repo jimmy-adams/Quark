@@ -82,12 +82,17 @@ on:
           the native wheel matching this runner's accelerator/torch/python.
           Only used on the artifactory path (quark_package).
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 
 jobs:
   convert-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
@@ -104,7 +109,7 @@ jobs:
           python3 -c "import yaml, json, sys; json.dump(yaml.safe_load(sys.stdin), sys.stdout)" < matrix.yaml > matrix.json
           echo "matrix-json=$(cat matrix.json)" >> $GITHUB_OUTPUT
   Run-llm-qat-regression:
-    runs-on: [ "${{ matrix.runner || 'MI250' }}", "${{ matrix.require_gpu_count }}_gpu_count" ]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('["{0}","{1}_gpu_count"]', matrix.runner || 'MI250', matrix.require_gpu_count)) }}
     needs: convert-matrix
     strategy:
       fail-fast: false

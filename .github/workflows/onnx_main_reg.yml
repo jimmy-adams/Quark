@@ -37,6 +37,11 @@ on:
         required: false
         default: 'true'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -62,7 +67,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.event != 'workflow_dispatch'
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
@@ -104,7 +109,7 @@ jobs:
           } >> $GITHUB_OUTPUT
   convert-matrix:
     needs: prepare-matrix
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
@@ -129,7 +134,7 @@ jobs:
           echo "$matrix_json"
           echo "====================="
   run-regression:
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     needs: convert-matrix
     strategy:
       fail-fast: false
@@ -237,7 +242,7 @@ jobs:
     # Run even if some matrix cells fail, but not when the whole pipeline was
     # skipped by the manual-upstream gate above.
     if: always() && !cancelled() && needs.prepare-matrix.result != 'skipped'
-    runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}   # Assumes self-hosted AMD runner
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4

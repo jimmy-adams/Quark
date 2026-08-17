@@ -95,6 +95,11 @@ on:
         type: boolean
         default: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 env:
   # ============================================================================
   # CONFIGURATION - Customize these variables for your environment
@@ -119,7 +124,7 @@ jobs:
   sync:
     runs-on:
         group: enterpriseRunnerGroupAllOrgs
-        labels: [xco,Ubuntu]
+        labels: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["xco","Ubuntu"]') }}
 
     steps:
       # -----------------------------------------------------------------------

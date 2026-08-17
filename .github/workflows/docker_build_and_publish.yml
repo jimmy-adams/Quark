@@ -49,9 +49,29 @@ on:
       test-runs-on:
         required: false
         type: string
-        description: "When not empty, define the type of machine to execute the unit tests on the new image (e.g., Ubuntu, ROCm, CUDA)."
+        description: "Legacy scalar label or JSON label array replacing all runner labels (e.g., ROCm or [\"ROCm\",\"MI325\"]). Empty preserves existing routing."
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ inputs.image-name }}-${{ inputs.image-version }}-${{ inputs.accelerator-version }}-${{ inputs.image-type }}-${{ inputs.python-version }}-${{ inputs.pytorch-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.os-version }}
+  # Legacy alias: test-runs-on is the effective manual runner override.
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.test-runs-on != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}',
+        github.workflow,
+        github.ref_name,
+        inputs.image-name,
+        inputs.image-version,
+        inputs.accelerator-version,
+        inputs.image-type,
+        inputs.python-version,
+        inputs.pytorch-version,
+        inputs.onnxruntime-version,
+        inputs.os-version
+      )
+    }}
   cancel-in-progress: true
 
 permissions:
@@ -68,6 +88,7 @@ jobs:
 
     uses: ./.github/workflows/_docker_build_and_publish.yml
     with:
+      runner-labels: ${{ inputs.test-runs-on == '' && '' || startsWith(inputs.test-runs-on, '[') && inputs.test-runs-on || format('[{0}]', toJSON(inputs.test-runs-on)) }}
       accelerator-version: ${{ inputs.accelerator-version }}
       os-version: ${{ inputs.os-version }}
       python-version: ${{ inputs.python-version }}

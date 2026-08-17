@@ -61,10 +61,15 @@ on:
         required: false
         default: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 jobs:
   resolve-runner:
     # runs-on is fixed before scheduling, so resolve the pool in a prior job.
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       runner_labels: ${{ steps.resolve.outputs.runner_labels }}
     steps:
@@ -85,7 +90,7 @@ jobs:
   publish_docs:  # docs are compiled here because readthedocs.com can't reach the source for autoapi
     needs:
       - resolve-runner
-    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner_labels) }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(needs.resolve-runner.outputs.runner_labels) }}
     env:
       # Public clone under /scratch, outside $GITHUB_WORKSPACE so it isn't nested in
       # the internal checkout but is still writable by the staging step. Unique per

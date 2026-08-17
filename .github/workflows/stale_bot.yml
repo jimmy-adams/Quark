@@ -7,6 +7,11 @@ on:
         required: false
         default: '50'
         type: string
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   schedule:
     - cron: '30 1 * * *'
 
@@ -18,7 +23,7 @@ jobs:
   stale:
     runs-on:
         group: enterpriseRunnerGroupAllOrgs
-        labels: [xco,Ubuntu]
+        labels: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["xco","Ubuntu"]') }}
     steps:
       - uses: actions/stale@v8
         with:

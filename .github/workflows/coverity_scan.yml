@@ -11,9 +11,28 @@ on:
       - 'release/**'
       - 'main'
  workflow_dispatch:
+   inputs:
+     runner-labels:
+       description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+       required: false
+       type: string
+       default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}-{3}',
+        github.workflow,
+        github.event_name,
+        github.ref,
+        github.event_name == 'workflow_dispatch'
+      )
+    }}
   cancel-in-progress: true
 
 env:
@@ -30,7 +49,7 @@ permissions:
 
 jobs:
   check-paths:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       should-run: ${{ steps.filter.outputs.coverity }}
     steps:
@@ -48,7 +67,7 @@ jobs:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     name: Coverity for Quark
-    runs-on: [ROCm,xco]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm","xco"]') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -143,7 +162,7 @@ jobs:
 
   NotifyTeams:
     name: Notify Teams
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     needs: [check-paths, coverity]
     if: always() && (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')  # Ensures notification is sent even if Coverity fails
     steps:

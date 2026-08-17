@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         description: "Transformers version to use for testing (e.g., 5.2.0)."
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: true
@@ -87,7 +92,7 @@ permissions:
 
 jobs:
   build-and-publish-docker-image:
-    runs-on: [ AMDNeuralOpt, Ubuntu ]  # AMDNeuralOpt is needed because XCO Enterprise runenrs do not support Docker Build Secrets
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["AMDNeuralOpt","Ubuntu"]') }}  # AMDNeuralOpt is needed because XCO Enterprise runenrs do not support Docker Build Secrets
     outputs:
       accelerator_version: ${{ steps.build_docker_image.outputs.accelerator_version }}
       docker_image: ${{ steps.build_docker_image.outputs.docker_image }}
@@ -213,6 +218,7 @@ jobs:
     needs: build-and-publish-docker-image
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ inputs.python-version }}
       torch-version: ${{ inputs.pytorch-version }}
       onnxruntime-version: ${{ inputs.onnxruntime-version }}

@@ -13,8 +13,25 @@ on:
         type: string
         description: "Images older than this will be removed. Default is 45 days ago (e.g. `2025/06/16`)"
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}',
+        github.workflow,
+        github.ref_name,
+        github.event_name == 'workflow_dispatch'
+      )
+    }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +39,7 @@ jobs:
     outputs:
       default_delete_older_than: ${{ steps.select_default_delete_date.outputs.default_delete_older_than }}
       selected_delete_older_than: ${{ steps.select_delete_older_than.outputs.selected_delete_older_than }}
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Calculate default cleanup date
       id: select_default_delete_date
@@ -42,7 +59,7 @@ jobs:
       uses: ./.github/actions/print_runner_environment
   clean-docker-images:
     needs: parse_workflow_inputs
-    runs-on: [ Ubuntu ]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4

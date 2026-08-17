@@ -49,6 +49,11 @@ on:
         required: false
         default: 'rocm-7.2'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -58,6 +63,7 @@ jobs:
   timm_examples:
     uses: ./.github/workflows/weekly_timm_examples.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
       quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
       quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
@@ -69,6 +75,7 @@ jobs:
   llm_ptq:
     uses: ./.github/workflows/weekly_llm_ptq.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
       quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
       quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
@@ -80,6 +87,7 @@ jobs:
   llm_eval:
     uses: ./.github/workflows/weekly_llm_eval.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
       quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
       quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}
@@ -91,6 +99,7 @@ jobs:
   llm_qat:
     uses: ./.github/workflows/weekly_llm_qat.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       quark_wheel_url: ${{ github.event_name == 'schedule' && '' || inputs.quark_wheel_url }}
       quark_package: ${{ github.event_name == 'schedule' && 'amd-quark-nightly' || inputs.quark_package != 'source' && inputs.quark_package || '' }}
       quark_package_version: ${{ github.event_name == 'schedule' && '' || inputs.quark_package_version }}

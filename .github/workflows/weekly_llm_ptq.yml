@@ -45,6 +45,11 @@ on:
         type: string
         required: false
         default: 'rocm-7.2'
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
   workflow_call:
     inputs:
       quark_wheel_url:
@@ -76,6 +81,11 @@ on:
         required: false
         default: ''
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -91,7 +101,7 @@ env:
 
 jobs:
   Prepare-ptq-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
@@ -459,6 +469,7 @@ jobs:
     needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
@@ -481,7 +492,7 @@ jobs:
   Consolidate-and-report:
     needs: [Prepare-ptq-matrix, llm_ptq]
     if: always() && !cancelled()
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4

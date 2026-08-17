@@ -29,11 +29,31 @@ on:
         type: string
         required: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 env:
   PYTHON_VERSION: 3.13
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.accelerator-version }}
+  # Legacy alias: runs-on is also an effective manual runner override.
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && (inputs.runner-labels != '' || inputs.runs-on != '')
+      && format('override-{0}', github.run_id)
+      || format(
+        '{0}-{1}-{2}-{3}-{4}',
+        github.workflow,
+        github.event.pull_request.number,
+        inputs.python-version,
+        inputs.onnxruntime-version,
+        inputs.accelerator-version
+      )
+    }}
   cancel-in-progress: true
 
 jobs:
@@ -44,7 +64,7 @@ jobs:
       accelerator_version: ${{ steps.get_accelerator_version.outputs.accelerator_version }}
       overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.overwrite_wheel }}
       runs_on: ${{ steps.get_runs_on.outputs.runs_on }}
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Select Python version
       id: get_python_version
@@ -76,7 +96,7 @@ jobs:
     name: build_and_publish_binaries (python_${{ needs.parse_workflow_inputs.outputs.python_version }}, onnxruntime_${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }}, ${{ needs.parse_workflow_inputs.outputs.accelerator_version }})
     needs:
       - parse_workflow_inputs
-    runs-on: ${{ needs.parse_workflow_inputs.outputs.runs_on }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || needs.parse_workflow_inputs.outputs.runs_on }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4

@@ -52,6 +52,11 @@ on:
         required: false
         default: 'rocm-7.2'
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -70,7 +75,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.event != 'workflow_dispatch'
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
     steps:
@@ -115,7 +120,7 @@ jobs:
           echo "Branch to run regression: ${branch_name}"
           echo "selected_branch_name=${branch_name}" >> ${GITHUB_OUTPUT}
   Check_run_authorization:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     needs: Select_branch_to_test
     outputs:
       is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
@@ -149,7 +154,7 @@ jobs:
     needs:
       - Select_branch_to_test
       - Check_run_authorization
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
@@ -1210,6 +1215,7 @@ jobs:
     needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
@@ -1232,6 +1238,7 @@ jobs:
       - Check_run_authorization
     uses: ./.github/workflows/ci_quick_cli_regression.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python_version: ${{ inputs.python_version || '3.13' }}
       onnxruntime_version: 1.24.2    # The latest version
       torch_version: ${{ inputs.torch_version || '2.13.0' }}
@@ -1247,7 +1254,7 @@ jobs:
     needs:
       - Select_branch_to_test
       - Check_run_authorization
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       vision_matrix_yaml: ${{ steps.set-vision-matrix.outputs.vision_matrix_yaml }}
     steps:
@@ -1277,6 +1284,7 @@ jobs:
     needs: Prepare-vision-matrix
     uses: ./.github/workflows/_torch_vision_regression_tests.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-vision-matrix.outputs.vision_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
@@ -1296,7 +1304,7 @@ jobs:
     needs:
       - Select_branch_to_test
       - Check_run_authorization
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       diffusers_matrix_yaml: ${{ steps.set-diffusers-matrix.outputs.diffusers_matrix_yaml }}
     steps:
@@ -1344,6 +1352,7 @@ jobs:
     needs: Prepare-diffusers-matrix
     uses: ./.github/workflows/_torch_diffusers_regression_tests.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-diffusers-matrix.outputs.diffusers_matrix_yaml }}
       python_version: ${{ inputs.python_version || '3.13' }}
@@ -1366,7 +1375,7 @@ jobs:
     # Run even if some tests in the matrix fail, but not when the whole pipeline
     # was skipped by the manual-upstream gate above.
     if: always() && !cancelled() && needs.Prepare-ptq-matrix.result != 'skipped'
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4

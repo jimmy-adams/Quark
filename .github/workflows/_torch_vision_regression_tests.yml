@@ -77,6 +77,11 @@ on:
           the native wheel matching this runner's accelerator/torch/python.
           Only used on the artifactory path (quark_package).
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -84,7 +89,7 @@ permissions:
 
 jobs:
   convert-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
@@ -111,7 +116,7 @@ jobs:
           echo "$matrix_json"
           echo "====================="
   Run-vision-regression:
-    runs-on: [ROCm]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["ROCm"]') }}
     needs: convert-matrix
     strategy:
       fail-fast: false

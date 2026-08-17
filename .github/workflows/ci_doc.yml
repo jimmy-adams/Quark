@@ -55,6 +55,11 @@ on:
         required: false
         default: "rocm-7.2"
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:  # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
   contents: write
   pages: write
@@ -67,7 +72,7 @@ defaults:  # Default to bash
 
 jobs:
   check-paths:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       should-run: ${{ steps.filter.outputs.docs }}
     steps:
@@ -96,7 +101,7 @@ jobs:
       changed_notebooks_all_changed_files: ${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}
       changed_notebooks_any_changed: ${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}
       check_if_jupyter_notebooks_will_be_executed: ${{ steps.get_notebook_build_settings.outputs.check_if_jupyter_notebooks_will_be_executed }}
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -168,7 +173,7 @@ jobs:
     # paths would leave the required `doc / Markdown` check stuck forever on
     # "Expected - Waiting for status to be reported". markdownlint over
     # **/*.md is cheap, so run it on every PR and always report a result.
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -193,7 +198,7 @@ jobs:
     # Version tuple comes from the caller (the shared `versions` job) via inputs
     # so the prebuilt-wheel name resolves to what build-wheels uploaded;
     # os-version is build-host only and stays a constant.
-    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}
     timeout-minutes: 10080
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
@@ -398,7 +403,7 @@ jobs:
 
   # Deployment job
   deploy-docs:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     needs: [check-paths, build-docs]
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:

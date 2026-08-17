@@ -33,6 +33,11 @@ on:
         type: string
         required: false
         default: ''
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
     outputs:
       python:
         value: ${{ jobs.set.outputs.python }}
@@ -54,7 +59,7 @@ jobs:
   # here simply because it is the latest. The gpu accelerator serves the
   # torch/cli/contrib legs; the cpu accelerator serves the ci/onnx legs.
   set:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       python: ${{ steps.set.outputs.python }}
       torch: ${{ steps.set.outputs.torch }}

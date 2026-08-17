@@ -19,6 +19,11 @@ on:
         default: false
         type: boolean
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 env:
   COMMITS_HOURS_LOOKBACK: ${{ github.event.inputs.commits_hours_lookback || '36' }}
 
@@ -31,7 +36,14 @@ permissions:
   pages: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format('{0}-{1}', github.workflow, github.event_name == 'workflow_dispatch')
+    }}
   cancel-in-progress: true
 
 jobs:
@@ -47,6 +59,7 @@ jobs:
         os-version: ["ubuntu-22.04"]
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
+        runner-labels: ${{ inputs.runner-labels }}
         python-version: ${{ matrix.python-version }}
         onnxruntime-version: ${{ matrix.onnxruntime-version }}
         torch-version: ${{ matrix.torch-version }}
@@ -68,7 +81,7 @@ jobs:
   notify-on-failure:
     needs: build-and-test-with-coverage
     if: failure() && (github.ref_name == 'main' || startsWith(github.ref_name, 'feature/') || github.event.inputs.send_email_on_failure == 'true')
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -51,6 +51,11 @@ on:
         required: true
         type: string
         description: "OS version (e.g., 'ubuntu-22.04')"
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: false
@@ -67,7 +72,7 @@ on:
 
 jobs:
   run-test:
-    runs-on: [ROCm, "${{ inputs.required-cuda-devices }}_gpu_count" ]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('["ROCm","{0}_gpu_count"]', inputs.required-cuda-devices)) }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4

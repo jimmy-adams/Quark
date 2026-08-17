@@ -37,16 +37,29 @@ on:
         required: true
         default: false
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 concurrency:
   # cancel-in-progress: a newer dispatch replaces the in-flight nightly;
   # aborting a partial run is fine because the next run rebuilds the catalog.
-  group: ${{ github.workflow }}-${{ github.ref_name }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format('{0}-{1}', github.workflow, github.ref_name)
+    }}
   cancel-in-progress: true
 
 jobs:
   publish-catalog:
     uses: ./.github/workflows/_wheel_catalog.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       build_flavor: nightly
       artifactory_dir: uai-pip-local/amd-quark-nightly
       overwrite_wheel: ${{ inputs.overwrite_wheel || false }}

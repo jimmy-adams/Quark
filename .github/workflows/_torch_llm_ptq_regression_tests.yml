@@ -101,12 +101,17 @@ on:
           Forwarded to resolve_prebuilt_wheel as is-universal. Distinct from
           quark_wheel_universal, which governs the artifactory (quark_package) path.
 
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 
 jobs:
   convert-matrix:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
@@ -125,7 +130,7 @@ jobs:
   Run-llm-ptq-regression:
     # CUDA runs (e.g. the nightly small-regression on H200) target the CUDA fleet;
     # otherwise honor the per-entry override or fall back to the ROCm fleet.
-    runs-on: ${{ startsWith(inputs.accelerator_version, 'cuda') && fromJson('["H200"]') || matrix.runner || 'ROCm' }}
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || startsWith(inputs.accelerator_version, 'cuda') && fromJson('["H200"]') || matrix.runner || 'ROCm' }}
     needs: convert-matrix
     strategy:
       fail-fast: false

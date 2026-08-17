@@ -9,14 +9,27 @@ on:
       - 'release/**'
       - 'main'
   workflow_dispatch:
+    inputs:
+      runner-labels:
+        description: 'JSON array replacing the complete runner label list, e.g. ["ROCm","MI325"]. Empty preserves existing routing.'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  # Runner-label override runs get a unique group so they can run concurrently;
+  # runs without an override keep this workflow's normal concurrency group.
+  group: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.runner-labels != ''
+      && format('override-{0}', github.run_id)
+      || format('{0}-{1}-{2}', github.workflow, github.sha, github.event_name == 'workflow_dispatch')
+    }}
   cancel-in-progress: true
 
 jobs:
   check-paths:
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     outputs:
       should-run: ${{ steps.filter.outputs.onnx }}
     steps:
@@ -53,6 +66,7 @@ jobs:
         os-version: ["ubuntu-22.04"]
     uses: ./.github/workflows/_ci_unittest_main.yml
     with:
+      runner-labels: ${{ inputs.runner-labels }}
       python-version: ${{ matrix.python-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       torch-version: ${{ matrix.torch-version }}
@@ -73,7 +87,7 @@ jobs:
   notify-on-failure:
     needs: test-quark-onnx
     if: failure()
-    runs-on: [Ubuntu]
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON('["Ubuntu"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
