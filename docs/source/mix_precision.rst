@@ -35,8 +35,11 @@ Workflow Overview
    config generation with no GPU memory cost.
 2. **Generate candidate configs** — constrained by the target hardware and
    requested mode subset.
-3. **Compute the Roofline** — score candidates using target GPU bandwidth and
-   model weight/KV traffic.
+3. **Compute the Roofline** — walk the meta model's Linear shapes and score
+   candidates with per-op GEMM, FusedMoE, and SDPA compute/memory ceilings on
+   the target GPU, with aggregate memory as a fallback. The default workload is
+   ``ISL=8192`` / ``OSL=1024``; a separate prefill Roofline is reported but does
+   not affect ordering.
 4. **Evaluate baseline** — run GSM8K on the original (unquantized) vLLM model.
 5. **Search loop** — start from the hardware anchor, walk adjacent Roofline
    candidates, re-quantize, evaluate, check the threshold, and reset.

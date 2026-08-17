@@ -139,7 +139,10 @@ Rank  gsm8k   linear_attn  self_attn  mlp        kv_cache  attention  is_best_co
 1. **Load model on meta device** — builds the layer graph for quantization config
    generation with no GPU memory cost
 2. **Generate candidate configs** — constrained by the target hardware and user-selected modes
-3. **Compute the Roofline** — score every candidate using the target GPU and model weight/KV traffic
+3. **Compute the Roofline** — walk the meta model's Linear shapes and score every candidate with
+   per-op GEMM, FusedMoE, and SDPA ceilings, with aggregate memory as a fallback
+   (default `ISL=8192`, `OSL=1024`); report a separate prefill Roofline without
+   using it for candidate ordering
 4. **Evaluate baseline** — run GSM8K on the original (unquantized) vLLM model
 5. **Search loop** — start from the hardware anchor and walk adjacent Roofline candidates:
    - Re-quantize the vLLM model in-process via `QuarkFakeQuantWorker`

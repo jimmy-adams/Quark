@@ -48,7 +48,7 @@ def extract_tp_from_vllm_args(vllm_cli_args: list[str]) -> int:
     Recognises ``--tensor-parallel-size N``, ``--tp N``, ``-tp N`` and
     their ``=``-joined forms. Returns ``1`` when no TP flag is present
     or the value is unparseable — matches vLLM's own default so callers
-    that use the result (e.g. the mem-bound roofline tok/s estimate)
+    that use the result (e.g. the per-op roofline tok/s estimate)
     don't silently inflate their numbers.
     """
     for i, tok in enumerate(vllm_cli_args):
@@ -309,7 +309,7 @@ def compute_roofline_scores(
     gpu_type: str,
     num_gpus: int,
     exclude_patterns: list[str] | None,
-    isl: int = 1024,
+    isl: int = 8192,
     osl: int = 1024,
 ) -> list[float]:
     """Compute normalized roofline scores [0, 1] for each config.
@@ -367,19 +367,22 @@ def compute_and_display_roofline(
     exclude_patterns: list[str] | None,
     score_batch: int = ROOFLINE_SCORE_BATCH,
     batch_sizes: tuple[int, ...] = ROOFLINE_BATCH_SIZES,
-    isl: int = 1024,
+    isl: int = 8192,
     osl: int = 1024,
 ) -> list[float]:
-    """Compute the mem-bound decode roofline for every candidate config, log
-    two detail tables, and return normalized [0, 1] scores (parallel to
-    ``configs``).
+    """Compute the per-op decode roofline for every candidate config, log
+    summary and operator detail tables, and return normalized [0, 1] scores
+    (parallel to ``configs``).
 
     Table 1 — peak tok/s per config across ``batch_sizes``, rendered by the
               same ``_compute_roofline_tps_by_batch`` / ``_render_roofline_table_lines``
               helpers used at the end of a run (Rank + one column per batch).
-    Table 2 — the batch used for scoring (``score_batch``), with the qconfig
-              mode columns plus each config's tok/s and normalized score at
-              that batch (1.0 = fastest).
+    Table 2 — batch-1 prefill op/memory/aggregate-compute projections; report
+              only and never used by the search score.
+    Table 3 — the batch used for scoring (``score_batch``), with the qconfig
+              mode columns plus final/memory/compute tok/s, bound and normalized
+              score at that batch (1.0 = fastest).
+    Table 4 — per-op decode breakdown for the fastest config at ``score_batch``.
 
     Returns ``[0.0, ...]`` when the model meta cannot be loaded.
     """
@@ -397,6 +400,8 @@ def compute_and_display_roofline(
     # Score the roofline over the display batches plus the scoring batch (so the
     # score column is always available even if score_batch ∉ batch_sizes).
     tps_batches = tuple(sorted(set(batch_sizes) | {score_batch}))
+    score_details: dict[tuple[int, int], Any] = {}
+    prefill_scores: dict[int, Any] = {}
     roofline_tps = _compute_roofline_tps_by_batch(
         results,
         model_path=None,
@@ -407,6 +412,8 @@ def compute_and_display_roofline(
         osl=osl,
         model=model,
         exclude_patterns=exclude_patterns,
+        score_details=score_details,
+        prefill_scores=prefill_scores,
     )
     if not roofline_tps:
         logger.warning("roofline scoring: cannot load model meta; scores default to 0")
@@ -415,7 +422,7 @@ def compute_and_display_roofline(
     # ── Table 1: tok/s per config per batch (identical to the end-of-run table) ──
     logger.info("")
     logger.info(
-        "Mem-bound decode roofline tok/s (gpu=%s x %d, isl=%d, osl=%d)",
+        "Per-op decode roofline tok/s (aggregate-memory fallback; gpu=%s x %d, isl=%d, osl=%d)",
         gpu_type,
         num_gpus,
         isl,
@@ -423,6 +430,19 @@ def compute_and_display_roofline(
     )
     for line in _render_roofline_table_lines(results, roofline_tps, batch_sizes):
         logger.info(line)
+
+    prefill_lines = _render_prefill_roofline_table_lines(results, prefill_scores)
+    if prefill_lines:
+        logger.info("")
+        logger.info(
+            "Prefill roofline tok/s (batch=1; gpu=%s x %d, isl=%d, osl=%d; not used for ranking)",
+            gpu_type,
+            num_gpus,
+            isl,
+            osl,
+        )
+        for line in prefill_lines:
+            logger.info(line)
 
     # ── normalized scores at the scoring batch ──
     raw_score = [roofline_tps[i + 1].get(score_batch, 0.0) for i in range(len(configs))]
@@ -433,18 +453,47 @@ def compute_and_display_roofline(
     partitions = _get_result_partitions(configs[0])
     logger.info("")
     logger.info("Roofline normalized score (scoring batch bs=%d; 1.0 = fastest)", score_batch)
-    headers2 = ["Rank", *partitions, f"tok/s@bs{score_batch}", "score"]
-    rows2 = [
-        [
-            str(i + 1),
-            *[normalize_quant_mode(str(cfg.get(f"{p}_mode", "native"))) for p in partitions],
-            f"{raw_score[i]:.1f}",
-            f"{scores[i]:.4f}",
-        ]
-        for i, cfg in enumerate(configs)
+    headers2 = [
+        "Rank",
+        *partitions,
+        f"tok/s@bs{score_batch}",
+        "agg-mem",
+        "op",
+        "op-mem",
+        "op-cmp",
+        "selected",
+        "score",
     ]
+    rows2: list[list[str]] = []
+    for i, cfg in enumerate(configs):
+        detail = score_details.get((i + 1, score_batch))
+        rows2.append(
+            [
+                str(i + 1),
+                *[normalize_quant_mode(str(cfg.get(f"{p}_mode", "native"))) for p in partitions],
+                f"{raw_score[i]:.1f}",
+                f"{detail.aggregate_memory_tok_per_sec:.1f}" if detail is not None else "—",
+                f"{detail.op_roofline_tok_per_sec:.1f}" if detail is not None and detail.uses_op_model else "—",
+                f"{detail.mem_tok_per_sec:.1f}" if detail is not None else "—",
+                (f"{detail.compute_tok_per_sec:.1f}" if detail is not None and detail.compute_tok_per_sec > 0 else "—"),
+                str(detail.selected_source) if detail is not None else "unknown",
+                f"{scores[i]:.4f}",
+            ]
+        )
     for line in _render_simple_table(headers2, rows2):
         logger.info(line)
+
+    fastest_index = max(range(len(raw_score)), key=raw_score.__getitem__)
+    fastest_detail = score_details.get((fastest_index + 1, score_batch))
+    if fastest_detail is not None and fastest_detail.ops:
+        logger.info("")
+        logger.info(
+            "Per-op decode breakdown for fastest config (rank=%d, bs=%d)",
+            fastest_index + 1,
+            score_batch,
+        )
+        for line in _render_op_roofline_lines(fastest_detail.ops):
+            logger.info(line)
 
     return scores
 
@@ -584,14 +633,16 @@ def _compute_roofline_tps_by_batch(
     osl: int,
     model: object | None = None,
     exclude_patterns: list[str] | None = None,
+    score_details: dict[tuple[int, int], Any] | None = None,
+    prefill_scores: dict[int, Any] | None = None,
 ) -> dict[int, dict[int, float]]:
-    """Score each evaluated config with the mem-bound decode roofline at
+    """Score each evaluated config with the per-op decode roofline at
     every batch size.
 
-    When ``model`` is given, weight bytes are counted per-module off the
-    (meta) model — honouring ``exclude_patterns`` and each module's real
-    dtype. Otherwise it falls back to the closed-form estimate from
-    ``model_path``/config.json.
+    ``model`` supplies exact Linear shapes, packed expert Parameters and dtype
+    information while honouring ``exclude_patterns``. ``model_path`` is kept
+    for diagnostics/backward-compatible call signatures; this helper does not
+    reload the checkpoint.
 
     Returns a ``rank -> {batch -> tok/s}`` map; returns ``{}`` when the
     model meta can't be loaded (so the caller can degrade silently and
@@ -623,7 +674,7 @@ def _compute_roofline_tps_by_batch(
     out: dict[int, dict[int, float]] = {}
     for res in sorted_results:
         per_batch: dict[int, float] = {}
-        for batch in batch_sizes:
+        for batch_index, batch in enumerate(batch_sizes):
             score = compute_perf_score(
                 meta,
                 res.config,
@@ -632,10 +683,86 @@ def _compute_roofline_tps_by_batch(
                 batch=batch,
                 isl=isl,
                 osl=osl,
+                include_prefill=prefill_scores is not None and batch_index == 0,
             )
             per_batch[batch] = score.peak_tok_per_sec
+            if score_details is not None:
+                score_details[(res.rank, batch)] = score
+            if prefill_scores is not None and batch_index == 0:
+                prefill_scores[res.rank] = score
         out[res.rank] = per_batch
     return out
+
+
+def _render_prefill_roofline_table_lines(
+    sorted_results: list[ConfigEvalResult],
+    prefill_scores: dict[int, Any],
+) -> list[str]:
+    """Render per-config prefill op/memory/aggregate-compute projections."""
+    if not sorted_results or not prefill_scores:
+        return []
+    rows: list[list[str]] = []
+    for res in sorted_results:
+        score = prefill_scores.get(res.rank)
+        rows.append(
+            [
+                str(res.rank),
+                f"{score.prefill_tok_per_sec:.1f}" if score is not None and score.prefill_tok_per_sec > 0 else "—",
+                (
+                    f"{score.prefill_mem_tok_per_sec:.1f}"
+                    if score is not None and score.prefill_mem_tok_per_sec > 0
+                    else "—"
+                ),
+                (
+                    f"{score.prefill_compute_tok_per_sec:.1f}"
+                    if score is not None and score.prefill_compute_tok_per_sec > 0
+                    else "—"
+                ),
+                str(score.prefill_bound_kind) if score is not None else "unknown",
+            ]
+        )
+    return _render_simple_table(
+        ["Rank", "Op tok/s", "Memory-only tok/s", "Aggregate compute tok/s", "Bound"],
+        rows,
+    )
+
+
+def _render_op_roofline_lines(ops: tuple[Any, ...], *, limit: int = 20) -> list[str]:
+    """Render the highest-time decode operators from an op roofline result."""
+    if not ops:
+        return []
+    rows = [
+        [
+            str(op.name),
+            str(op.op_type),
+            str(op.partition),
+            str(op.mode),
+            f"{op.weight_bpe:g}/{op.input_bpe:g}/{op.input_compute_bpe:g}/{op.output_bpe:g}",
+            f"{op.weight_dtype}/{op.input_dtype}/{op.output_dtype}",
+            f"{op.flops / 1e9:.2f}",
+            f"{op.bytes_moved / 2**30:.3f}",
+            f"{op.ai:.2f}",
+            str(op.bound),
+            f"{op.pct_time * 100:.2f}",
+        ]
+        for op in sorted(ops, key=lambda item: item.time_s, reverse=True)[:limit]
+    ]
+    return _render_simple_table(
+        [
+            "Op",
+            "Type",
+            "Partition",
+            "Mode",
+            "W/Aread/Acompute/O BPE",
+            "W/Acompute/O dtype",
+            "GFLOPs",
+            "GiB",
+            "FLOP/B",
+            "Bound",
+            "Time%",
+        ],
+        rows,
+    )
 
 
 def _render_roofline_table_lines(
@@ -643,7 +770,7 @@ def _render_roofline_table_lines(
     roofline_tps: dict[int, dict[int, float]],
     batch_sizes: tuple[int, ...],
 ) -> list[str]:
-    """Render the mem-bound roofline tok/s table (one config per row, by
+    """Render the per-op roofline tok/s table (one config per row, by
     rank), with one column per batch size."""
     if not sorted_results or not roofline_tps:
         return []
@@ -675,20 +802,19 @@ def display_results(
     gpu_type: str | None = None,
     num_gpus: int = 1,
     batch_sizes: tuple[int, ...] = ROOFLINE_BATCH_SIZES,
-    isl: int = 1024,
+    isl: int = 8192,
     osl: int = 1024,
     model: object | None = None,
     exclude_patterns: list[str] | None = None,
 ) -> None:
     """Log search results: accuracy table, roofline table, and a dot plot.
 
-    When ``gpu_type`` is provided, a separate mem-bound roofline tok/s table
+    When ``gpu_type`` is provided, a separate per-op roofline tok/s table
     is logged after the accuracy table. It is sorted by rank (same order as
     the accuracy table) with one column per batch size.
 
-    Pass ``model`` (the loaded meta model) plus ``exclude_patterns`` for the
-    precise per-module weight accounting; otherwise ``model_path`` drives the
-    closed-form config.json estimate.
+    Pass ``model`` (the loaded meta model) plus ``exclude_patterns`` for exact
+    operator geometry. ``model_path`` is retained for diagnostics only.
     """
     baseline_metric = result.baseline_metrics.get(metric_name, "N/A")
     logger.info(f"Original model {metric_name}: {_format_metric(baseline_metric)}")
@@ -704,6 +830,7 @@ def display_results(
             logger.info(line)
 
         if gpu_type and (model is not None or model_path):
+            prefill_scores: dict[int, Any] = {}
             roofline_tps = _compute_roofline_tps_by_batch(
                 sorted_results,
                 model_path=model_path,
@@ -714,6 +841,7 @@ def display_results(
                 osl=osl,
                 model=model,
                 exclude_patterns=exclude_patterns,
+                prefill_scores=prefill_scores,
             )
             roofline_lines = _render_roofline_table_lines(
                 sorted_results,
@@ -722,8 +850,20 @@ def display_results(
             )
             if roofline_lines:
                 logger.info("")
-                logger.info(f"Mem-bound decode roofline tok/s (gpu={gpu_type} x {num_gpus}, isl={isl}, osl={osl})")
+                logger.info(
+                    f"Per-op decode roofline tok/s (aggregate-memory fallback; "
+                    f"gpu={gpu_type} x {num_gpus}, isl={isl}, osl={osl})"
+                )
                 for line in roofline_lines:
+                    logger.info(line)
+            prefill_lines = _render_prefill_roofline_table_lines(sorted_results, prefill_scores)
+            if prefill_lines:
+                logger.info("")
+                logger.info(
+                    f"Prefill roofline tok/s (batch=1; gpu={gpu_type} x {num_gpus}, "
+                    f"isl={isl}, osl={osl}; not used for ranking)"
+                )
+                for line in prefill_lines:
                     logger.info(line)
 
         logger.info("")

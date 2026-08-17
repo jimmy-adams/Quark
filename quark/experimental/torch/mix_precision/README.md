@@ -103,6 +103,34 @@ The search starts from a hardware-specific MLP-only anchor:
 - MI300/MI325: ``mlp=ptpc_fp8``
 - MI355: ``mlp=mxfp4``
 
+The performance score is bottom-up: exact Linear shapes from the meta-device
+model feed GEMM formulas, routed experts feed a gated FusedMoE formula, and
+full-attention layers feed SDPA. Each operator contributes the slower of its
+compute and HBM times. This per-op result is the primary ranking throughput;
+the aggregate weight/KV memory formula is retained as a diagnostic and fallback
+when operator geometry is unavailable.
+
+Roofline ranking is decode-only and uses the already-loaded Transformers meta
+model; it does not import vLLM or predict runtime projection fusion. HF
+projections are scored as separate logical GEMMs. Config-invariant Conv1D,
+normalization/gating are omitted. Full-attention layers include SDPA, while
+hybrid models also include an ideal Gated-Delta decode/prefill core with BF16
+Q/K/V and FP32 recurrent-state traffic. Excluded modules retain their loaded
+native dtype, including excluded routed-expert weights inside FusedMoE.
+
+For op traffic, each module's effective ``QLayerConfig`` supplies independent
+weight, input-compute, and output dtypes. HBM input traffic follows Hyperloom's
+ideal policy and reads the source activation once at a minimum of bf16. Thus
+W4A4O16 records ``W/Aread/Acompute/O = 0.5/2/0.5/2`` BPE while W4A8O16 records
+``0.5/2/1/2``. It does not additionally charge the input-quant kernel's
+low-precision buffer write/read. The legacy mode-to-weight-BPE map is used by
+the aggregate-memory fallback only.
+
+The default estimate uses ``ISL=8192`` and ``OSL=1024``. A separate batch-1
+prefill report is printed after the decode table with per-op, memory-only, and
+aggregate compute-only tok/s. Prefill values are diagnostic and never change
+candidate ordering.
+
 A valid candidate moves to its adjacent higher Roofline neighbour. An invalid
 anchor moves to its adjacent lower neighbour. Early stopping occurs once the
 adjacent valid/invalid accuracy frontier is known.
