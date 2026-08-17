@@ -26,6 +26,7 @@ from functools import lru_cache
 
 import pytest
 
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.experimental.torch.mix_precision import perf_roofline as pr
 
 
@@ -450,6 +451,10 @@ MODEL_PATH = "/group/amdneuralopt/huggingface/pretrained_models/Qwen/Qwen3.5-35B
 
 
 @pytest.mark.skipif(not os.path.exists(MODEL_PATH), reason="CI-specific model not available")
+@pytest.mark.skipif(
+    not is_transformers_version_higher_or_equal("5.2.0"),
+    reason="Qwen3.5 model_type=qwen3_5_moe requires transformers >= 5.2.0",
+)
 class TestPipelineRooflineQwen35B:
     @staticmethod
     @lru_cache(maxsize=1)
